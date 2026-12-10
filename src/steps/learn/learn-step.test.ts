@@ -355,3 +355,21 @@ describe('learnStep.run again on the same videos', () => {
     expect(second.preset).toEqual(first.preset)
   })
 })
+
+describe('learnStep.run says how long it will take', () => {
+  const tempDir = useTempDirs('learn-estimate-')
+
+  it('tells a rough time from how much video there is to measure, before it starts', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    writeFileSync(join(folder, 'b.mp4'), 'x')
+    const lines: string[] = []
+    // two half-hour videos (the cuts are the calm reference's: only the length matters here)
+    const ffmpeg = calmReference({ probe: () => ({ seconds: 1800, fps: 25 }), shotChanges: () => [] })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]), log: (line) => { lines.push(line) } }
+
+    await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(lines[0]).toBe('2 videos, 60 min of video to measure: this takes roughly 15 to 60 min.')
+  })
+})
