@@ -36,6 +36,14 @@ describe('fitWordsToSpeech', () => {
     expect(fitted).toEqual([{ text: 'Umm', start: 1, end: 1.21 }])
   })
 
+  it('moves a word in a silence that follows a sentence end to the start of the next speech, not the end of the last', () => {
+    const words = [{ text: 'it.', start: 0.6, end: 1.5 }, { text: 'Let', start: 1.5, end: 1.8 }]
+
+    const fitted = fitWordsToSpeech(words, [{ start: 1, end: 3 }], 4)
+
+    expect(fitted).toEqual([{ text: 'it.', start: 0.6, end: 1 }, { text: 'Let', start: 3, end: 3.21 }])
+  })
+
   it('shares the time between words that were squeezed into the same speech, in order and without overlap (gapless whisper-style input)', () => {
     const words = [
       { text: 'a', start: 2, end: 2.5 },
