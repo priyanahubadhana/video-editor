@@ -30,16 +30,58 @@ export interface LearnedPreset {
 /** A learned style: the preset to save as JSON, and the plain-words report card. */
 export interface LearnedStyle { readonly preset: LearnedPreset; readonly report: string }
 
+/** One number learned across the videos: each video's own value (videos that did not show it left out) and their median. */
+interface Learned { readonly perVideo: readonly number[]; readonly value: number }
+
+/** Each video's value (its median when it gives many), then the median across videos; undefined when no video showed it. */
+function learn(videos: readonly VideoMeasures[], read: (video: VideoMeasures) => number | undefined): Learned | undefined {
+  const perVideo = videos.map(read).filter(isNumber)
+  const value = median(perVideo)
+  return value === undefined ? undefined : { perVideo, value }
+}
+
 /** Turns the measures of the reference videos into a preset and a report. Pure. */
 export function learnStyle(id: string, videos: readonly VideoMeasures[]): LearnedStyle {
-  const pause = median(videos.map((video) => median(video.cutPauses)).filter(isNumber))
-  const padding = pause === undefined ? undefined : pause / 2
-  const cut = padding === undefined ? {} : { cut: { minSilence: round(minSilenceFor(padding)), padding: round(padding) } }
-  const punch = median(videos.map((video) => median(video.punches)).filter(isNumber))
-  const zoom = punch === undefined ? {} : { zoom: { strength: round(Math.min(MAX_ZOOM_STRENGTH, Math.max(1, punch))) } }
-  const base = padding === undefined ? DEFAULT_STYLE : closestInPace(padding)
-  return { preset: { id, version: STYLE_PRESET_VERSION, extends: base.id, ...cut, ...zoom }, report: '' }
+  const pause = learn(videos, (video) => median(video.cutPauses))
+  const punch = learn(videos, (video) => median(video.punches))
+  const cutEvery = learn(videos, (video) => (video.shotChanges > 0 ? video.seconds / video.shotChanges : undefined))
+  const pace = learn(videos, (video) => (video.words === undefined ? undefined : video.words / (video.seconds / 60)))
+  const lufs = learn(videos, (video) => video.lufs)
+
+  const cut = pause === undefined ? undefined : { minSilence: round(minSilenceFor(pause.value / 2)), padding: round(pause.value / 2) }
+  const strength = punch === undefined ? undefined : round(Math.min(MAX_ZOOM_STRENGTH, Math.max(1, punch.value)))
+  const base = cut === undefined ? DEFAULT_STYLE : closestInPace(cut.padding)
+  const preset: LearnedPreset = {
+    id, version: STYLE_PRESET_VERSION, extends: base.id,
+    ...(cut === undefined ? {} : { cut }),
+    ...(strength === undefined ? {} : { zoom: { strength } }),
+  }
+
+  const names = videos.map((video) => video.name)
+  const lines = [
+    `# Learned style: ${id}`,
+    '',
+    `Learned from ${videos.length} ${videos.length === 1 ? 'video' : 'videos'}: ${names.join(', ')}.`,
+    '',
+    cut === undefined || pause === undefined
+      ? `- Pauses kept at cuts: not seen (no pause at a cut), so the cut comes from ${base.id}.`
+      : `- Pauses kept at cuts: about ${seconds(pause.value)}, so padding ${seconds(cut.padding)}; pauses from ${seconds(cut.minSilence)} are cut.`,
+    cutEvery === undefined ? '- Cuts: none seen.' : `- A cut every ${cutEvery.value.toFixed(1)} s (${Math.round(60 / cutEvery.value)} a minute).`,
+    strength === undefined
+      ? `- Punch-in zoom at cuts: not seen, so the zoom comes from ${base.id}.`
+      : `- Punch-in zoom at cuts: ${strength} (${Math.round((strength - 1) * 100)}% closer).`,
+    pace === undefined ? '- Speech: not heard.' : `- Speech: about ${Math.round(pace.value)} words a minute.`,
+    lufs === undefined ? '- Loudness: not measured (no sound).' : `- Loudness: about ${Math.round(lufs.value)} LUFS (in this report only: the editor has no voice setting yet).`,
+    `- Built on: ${base.id}, the closest built-in style in pace.`,
+    '',
+    'Unsure: none.',
+    '',
+  ]
+  return { preset, report: lines.join('\n') }
 }
+
+/** Seconds as a person reads them: 0.12 s, 0.4 s. */
+const seconds = (value: number): string => `${round(value)} s`
 
 /** The built-ins' cut numbers, by padding. */
 const BUILT_IN_CUTS: readonly CutNumbers[] = [...STYLES.values()].map((style) => style.cut).sort((a, b) => a.padding - b.padding)
