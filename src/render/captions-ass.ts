@@ -1,5 +1,5 @@
 import type { CaptionLine } from '../domain/caption-lines.ts'
-import { CAPTION_COLOURS, CAPTION_FONT, LANDSCAPE_LAYOUT } from '../domain/caption-style.ts'
+import { CAPTION_COLOURS, CAPTION_FONT, LANDSCAPE_LAYOUT, PILL, textWidthPx } from '../domain/caption-style.ts'
 
 export interface VideoSize { readonly width: number; readonly height: number }
 
@@ -15,6 +15,18 @@ const pad = (value: number): string => String(value).padStart(2, '0')
 function assTime(seconds: number): string {
   const total = Math.round(seconds * 100)
   return `${Math.floor(total / 360_000)}:${pad(Math.floor(total / 6000) % 60)}:${pad(Math.floor(total / 100) % 60)}.${pad(total % 100)}`
+}
+
+/** A rounded rectangle `width` x `height` with corner radius `radius`, as an ASS drawing (origin at its top left). */
+function roundedRectangle(width: number, height: number, radius: number): string {
+  const k = Math.round(radius * 0.4477) // distance from the corner at which a cubic curve's control points sit (1 - 0.5523 of the radius)
+  const [w, h, r] = [width, height, radius]
+  return [
+    `m ${r} 0`, `l ${w - r} 0`, `b ${w - k} 0 ${w} ${k} ${w} ${r}`,
+    `l ${w} ${h - r}`, `b ${w} ${h - k} ${w - k} ${h} ${w - r} ${h}`,
+    `l ${r} ${h}`, `b ${k} ${h} 0 ${h - k} 0 ${h - r}`,
+    `l 0 ${r}`, `b 0 ${k} ${k} 0 ${r} 0`,
+  ].join(' ')
 }
 
 /** The captions as an ASS subtitle file for ffmpeg's `ass` filter. Pure. */
@@ -34,10 +46,15 @@ export function buildAss(lines: readonly CaptionLine[], size: VideoSize): string
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
-    ...lines.map((line) => {
+    ...lines.flatMap((line) => {
       const centreX = Math.round(size.width / 2)
       const centreY = Math.round(size.height * layout.centerY)
-      return `Dialogue: 1,${assTime(line.start)},${assTime(line.end)},Caption,,0,0,0,,{\\an5\\pos(${centreX},${centreY})}${line.text}`
+      const when = `${assTime(line.start)},${assTime(line.end)}`
+      const pillWidth = Math.round(textWidthPx(line.text, layout.sizePx) + 2 * PILL.padX * layout.sizePx)
+      const pillHeight = Math.round(PILL.height * layout.sizePx)
+      const pill = `Dialogue: 0,${when},Caption,,0,0,0,,{\\an7\\pos(${centreX - Math.round(pillWidth / 2)},${centreY - Math.round(pillHeight / 2)})\\bord0\\shad0\\1c${assColour(CAPTION_COLOURS.pill).replace('&H00', '&H')}&\\p1}${roundedRectangle(pillWidth, pillHeight, Math.round(PILL.radius * layout.sizePx))}{\\p0}`
+      const text = `Dialogue: 1,${when},Caption,,0,0,0,,{\\an5\\pos(${centreX},${centreY})}${line.text}`
+      return [pill, text]
     }),
     '',
   ].join('\n')
