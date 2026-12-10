@@ -42,4 +42,10 @@ describe('compare', () => {
 
     expect(rows.find((row) => row.what === 'caption height')).toMatchObject({ style: '83% down', video: '75% down', verdict: 'captions higher' })
   })
+
+  it('says "captions a bit big" for text larger than the style\'s', () => {
+    const { rows } = compare({ ...video([0.4]), captions: seenCaptions({ size: 100 / 1080 }) }, CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'caption size')).toMatchObject({ style: '72 px', video: '100 px', verdict: 'captions a bit big' })
+  })
 })
