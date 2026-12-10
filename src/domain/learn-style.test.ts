@@ -13,4 +13,11 @@ describe('learnStyle pace', () => {
     expect(style.id).toBe('my-channel')
     expect(style.cut.padding).toBeCloseTo(0.2, 3)
   })
+
+  it('sets the shortest pause it cuts where the built-in styles put it for that padding (a cut pause is gone from the finished video)', () => {
+    const minSilenceFor = (pause: number): number | undefined => learnStyle('mine', [video({ cutPauses: [pause] })]).preset.cut?.minSilence
+
+    // the built-ins' own pauses (2 x padding) give back their own minSilence; between them, the line between their numbers
+    expect([0.12, 0.24, 0.4, 0.16].map(minSilenceFor)).toEqual([0.3, 0.5, 0.75, 0.37])
+  })
 })
