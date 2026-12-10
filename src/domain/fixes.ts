@@ -20,7 +20,32 @@ export function parseFixes(text: string, fileName: string): Fix[] {
   })
 }
 
-/** Applies the fixes to the words: case-insensitive, whole words, wrong may be several words. Pure. */
-export function applyFixes(words: readonly Word[], _fixes: readonly Fix[]): Word[] {
-  return [...words]
+const EDGES = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su
+
+/** A word split into the punctuation before it, the word itself and the punctuation after it. */
+function edges(text: string): { readonly before: string; readonly core: string; readonly after: string } {
+  const [, before = '', core = text, after = ''] = EDGES.exec(text) ?? []
+  return { before, core, after }
+}
+
+const matchesAt = (words: readonly Word[], at: number, fix: Fix): boolean =>
+  fix.wrong.every((token, k) => { const word = words[at + k]; return word !== undefined && edges(word.text).core.toLowerCase() === token })
+
+/** Applies the fixes to the words: case-insensitive, whole words, wrong may be several words. At each place the first fix in the list that fits wins. Pure. */
+export function applyFixes(words: readonly Word[], fixes: readonly Fix[]): Word[] {
+  const result: Word[] = []
+  for (let at = 0; at < words.length;) {
+    const fix = fixes.find((candidate) => matchesAt(words, at, candidate))
+    if (fix === undefined) { result.push(words[at] as Word); at++; continue }
+    const matched = words.slice(at, at + fix.wrong.length)
+    const first = edges(matched[0]?.text ?? '')
+    const last = edges(matched[matched.length - 1]?.text ?? '')
+    fix.right.forEach((token, k) => {
+      const original = matched[k] as Word
+      const text = `${k === 0 ? first.before : ''}${token}${k === fix.right.length - 1 ? last.after : ''}`
+      result.push({ ...original, text })
+    })
+    at += fix.wrong.length
+  }
+  return result
 }
