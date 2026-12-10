@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { copyFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseStyle, STYLES } from '../src/domain/style.ts'
@@ -61,4 +61,28 @@ describe('learn (end to end, fake transcriber)', () => {
       expect(sha(clip)).toBe(raw)
     }
   }, 120_000)
+  it('learns a small 3% punch-in with a 0.15 s kept pause back from our own edit, within 10%', () => {
+    const dir = tempDir()
+    const env = { ...process.env, VE_PYTHON: writeFakeTranscriber(dir, spoken(['Hello', 'there', 'friends.'])), VE_WHISPER_MODEL: writeFakeModel(dir) }
+    const truth = { minSilence: 0.5, padding: 0.15, strength: 1.03 }
+    const preset = join(dir, 'small.style.json')
+    writeFileSync(preset, JSON.stringify({ id: 'small', version: 1, cut: { minSilence: truth.minSilence, padding: truth.padding }, zoom: { strength: truth.strength } }))
+    const clip = makeClip(dir, 'small-talk.mp4', talk(1.2), { videoSource: STILL_SOURCE })
+    const edited = runCli(['edit', clip, '--style', preset, '--out', join(dir, 'edits')], { cwd: dir, env })
+    expect(edited.status, edited.stderr).toBe(0)
+    const references = join(dir, 'styles', 'small')
+    mkdirSync(references, { recursive: true })
+    copyFileSync(join(dir, 'edits', 'small-talk.edited.mp4'), join(references, 'talk.mp4'))
+
+    const learned = runCli(['learn', references, '--name', 'small-learned', '--out', join(dir, 'learned')], { cwd: dir, env })
+
+    expect(learned.status, learned.stderr).toBe(0)
+    const presetPath = join(dir, 'learned', 'small-learned.style.json')
+    const style = parseStyle(readFileSync(presetPath, 'utf8'), presetPath)
+    expect(style.cut.padding / truth.padding).toBeGreaterThan(0.9)
+    expect(style.cut.padding / truth.padding).toBeLessThan(1.1)
+    expect((style.zoom.strength - 1) / (truth.strength - 1)).toBeGreaterThan(0.9)
+    expect((style.zoom.strength - 1) / (truth.strength - 1)).toBeLessThan(1.1)
+  }, 120_000)
 })
+
