@@ -223,6 +223,18 @@ export interface CaptionsSeen {
  */
 export type CaptionDoubt = 'two lines' | 'unusual position' | 'unsteady band' | 'uneven size'
 
+/** What one video's sampled frames show: captions, titles (boxed text that stays on screen too long to be captions), or neither. */
+export type CaptionReading = { readonly kind: 'captions'; readonly captions: CaptionsSeen } | { readonly kind: 'titles' } | { readonly kind: 'none' }
+
+/** The sampled frames read as captions, titles or neither; `secondsApart` is the time between samples. Pure. */
+export function readCaptions(frames: readonly (FrameCaption | undefined)[], size: { readonly width: number; readonly height: number }, secondsApart: number = SAMPLE_SECONDS): CaptionReading {
+  const captions = captionsSeen(frames, size)
+  return captions === undefined ? { kind: 'none' } : { kind: 'captions', captions }
+}
+
+/** The time between sampled frames when none is given: two a second. */
+export const SAMPLE_SECONDS = 0.5
+
 /** The captions of one video from what each sampled frame showed (undefined: no caption), or undefined when it shows none. Pure. */
 export function captionsSeen(frames: readonly (FrameCaption | undefined)[], size: { readonly width: number; readonly height: number }): CaptionsSeen | undefined {
   const middle = (caption: FrameCaption): number => (caption.top + caption.bottom) / 2 / size.height

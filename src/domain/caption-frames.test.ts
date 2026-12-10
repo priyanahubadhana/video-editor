@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { captionsSeen, readCaption, type FrameCaption } from './caption-frames.ts'
+import { captionsSeen, readCaption, readCaptions, type FrameCaption } from './caption-frames.ts'
 import { captionFrame, CREAM, INK } from '../testing/caption-frames.ts'
 
 describe('readCaption', () => {
@@ -89,5 +89,14 @@ describe('captionsSeen', () => {
     const frames = [seen({ ...twoLines, words: 2 }), seen({ ...twoLines, words: 1 }), seen({ ...twoLines, words: 2, letters: 3 })]
 
     expect(captionsSeen(frames, { width: 304, height: 540 })?.doubts).toEqual(['two lines'])
+  })
+})
+
+describe('readCaptions', () => {
+  it('calls boxed text that stays on screen 4 s at a time titles, not captions (captions change every 1 to 3 s)', () => {
+    // three titles, 8 samples each at 2 a second
+    const frames = [1, 2, 3].flatMap((words) => Array.from({ length: 8 }, () => seen({ words, centreY: 0.5 })))
+
+    expect(readCaptions(frames, { width: 960, height: 540 }, 0.5)).toEqual({ kind: 'titles' })
   })
 })
