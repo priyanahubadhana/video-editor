@@ -44,7 +44,14 @@ function checkBash(w) {
   if (g) {
     const a = g.args
     const ga = (re) => a.some((x) => re.test(x))
-    if ((g.sub === 'checkout' || g.sub === 'restore') && a.includes('.')) fail(GIT_UNDO)
+    const stagedOnly = g.sub === 'restore' && ga(/^(--staged|-[a-z]*S[a-z]*)$/) && !ga(/^(--worktree|-[a-z]*W[a-z]*)$/)
+    if ((g.sub === 'checkout' || g.sub === 'restore') && !stagedOnly && a.includes('.')) fail(GIT_UNDO)
+    // checkout of files: `-- path`, `<ref> path`, or one word that is an existing path.
+    if (g.sub === 'checkout' && !ga(/^(-[a-z]*[bBct][a-z]*|--orphan|--track|--detach|--no-track)$/)) {
+      const plain = a.filter((x) => !x.startsWith('-'))
+      if (a.includes('--') || plain.length >= 2 || (plain.length === 1 && readProject(plain[0]) !== ''))
+        fail('git checkout of files overwrites them in the working folder.')
+    }
     if (g.sub === 'checkout' && ga(/^(-[a-z]*f[a-z]*|--force)$/)) fail('git checkout -f throws away unsaved changes.')
     if (g.sub === 'switch' && ga(/^(-[a-z]*f[a-z]*|--force|--discard-changes)$/)) fail('git switch -f throws away unsaved changes.')
     if (g.sub === 'restore' && (!ga(/^(--staged|-[a-z]*S[a-z]*)$/) || ga(/^(--worktree|-[a-z]*W[a-z]*)$/)))

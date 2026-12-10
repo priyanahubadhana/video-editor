@@ -49,7 +49,11 @@ if (d.tool_name === 'Bash') {
     const g = git(w)
     if (g && /^(rm|mv)$/.test(g.sub) && g.args.some(isTest)) return true
     // Roll-backs: checkout/restore of a test with or without `--`.
-    if (g && /^(checkout|restore)$/.test(g.sub) && g.args.some(isTest)) return true
+    // (`checkout -b feature/tests` names a branch; `restore --staged` only unstages.)
+    const ga = g ? g.args : []
+    const creates = ga.some((x) => /^(-[a-z]*[bBc]|--orphan|--track)$/.test(x))
+    const unstage = g && g.sub === 'restore' && ga.some((x) => /^(--staged|-[a-z]*S[a-z]*)$/.test(x)) && !ga.some((x) => /^(--worktree|-[a-z]*W[a-z]*)$/.test(x))
+    if (g && /^(checkout|restore)$/.test(g.sub) && !creates && !unstage && ga.some(isTest)) return true
     // Redirects: > x.test.ts, >> e2e/x.
     return w.some((x, i) => {
       const m = x.match(/^\d*>>?(.*)$/)
