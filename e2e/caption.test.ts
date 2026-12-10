@@ -138,7 +138,7 @@ describe('caption command end to end (fake transcriber)', () => {
   it.each([
     ['the model is missing', (dir: string) => ({ VE_PYTHON: writeFakeTranscriber(dir, []), VE_WHISPER_MODEL: join(dir, 'nope.bin') }), 'The Whisper model file is missing'],
     ['Python is missing', (dir: string) => ({ VE_PYTHON: join(dir, 'no-python'), VE_WHISPER_MODEL: writeFakeModel(dir) }), 'Python was not found'],
-    ['pywhispercpp is not installed', (dir: string) => ({ VE_PYTHON: writeFakePython(dir, { output: '', exitCode: 1, stderr: "Traceback (most recent call last):\nModuleNotFoundError: No module named 'pywhispercpp'\n" }), VE_WHISPER_MODEL: writeFakeModel(dir) }), "Whisper could not listen to the video: ModuleNotFoundError: No module named 'pywhispercpp'. Install it with: pip install pywhispercpp"],
+    ['pywhispercpp is not installed', (dir: string) => ({ VE_PYTHON: writeFakePython(dir, { output: '', exitCode: 1, stderr: "Traceback (most recent call last):\nModuleNotFoundError: No module named 'pywhispercpp'\n" }), VE_WHISPER_MODEL: writeFakeModel(dir) }), 'Whisper is not installed. Install it with: pip install pywhispercpp'],
     ['Whisper prints something that is not words', (dir: string) => ({ VE_PYTHON: writeFakePython(dir, { output: 'oops' }), VE_WHISPER_MODEL: writeFakeModel(dir) }), 'The transcriber gave an answer I cannot read'],
   ])('exits 2 with one plain sentence, no stack trace and no files, when %s', (_what, makeEnv, sentence) => {
     const dir = tempDir()
