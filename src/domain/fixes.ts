@@ -4,8 +4,15 @@ import type { Word } from './words.ts'
 export interface Fix { readonly wrong: readonly string[]; readonly right: readonly string[] }
 
 /** Reads the text of a fixes file (lines `wrong => right`) at the boundary. Throws a UserError (exit 1) naming the bad line. */
-export function parseFixes(_text: string, _fileName: string): Fix[] {
-  return []
+export function parseFixes(text: string, _fileName: string): Fix[] {
+  const fixes: Fix[] = []
+  for (const raw of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (line === '' || line.startsWith('#')) continue
+    const [wrong = '', right = ''] = line.split('=>')
+    fixes.push({ wrong: wrong.trim().toLowerCase().split(/\s+/), right: right.trim().split(/\s+/) })
+  }
+  return fixes
 }
 
 /** Applies the fixes to the words: case-insensitive, whole words, wrong may be several words. Pure. */
