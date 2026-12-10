@@ -148,17 +148,17 @@ function unsureLines(
 }
 
 /** What each doubt about one video's captions makes unsure, and why, in plain words. */
-const DOUBT_WORDS: Readonly<Record<CaptionDoubt, (name: string) => string>> = {
+const DOUBT_WORDS: Readonly<Record<CaptionDoubt, (name: string, captions: CaptionsSeen) => string>> = {
   'two lines': (name) => `caption size and words at a time (most captions in ${name} are two lines; your edits show one line)`,
-  'unusual position': () => 'caption height',
+  'unusual position': (_name, { centerY }) => `caption height (unusual position: ${Math.round(centerY * 100)}% down, above the middle of the screen)`,
   'unsteady band': () => 'caption look',
   'uneven size': () => 'caption size',
 }
 
 /** The report line for one video whose caption reading looks odd; none when it does not. */
-function doubtLine(video: VideoMeasures): string[] {
-  const doubts = video.captions?.doubts ?? []
-  return doubts.length === 0 ? [] : [`Unsure in ${video.name}: ${doubts.map((doubt) => DOUBT_WORDS[doubt](video.name)).join(', ')}.`]
+function doubtLine({ name, captions }: VideoMeasures): string[] {
+  const doubts = captions?.doubts ?? []
+  return captions === undefined || doubts.length === 0 ? [] : [`Unsure in ${name}: ${doubts.map((doubt) => DOUBT_WORDS[doubt](name, captions)).join(', ')}.`]
 }
 
 /** The frame height each caption layout's sizes are given on. */
