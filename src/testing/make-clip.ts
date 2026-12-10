@@ -10,8 +10,10 @@ export function makeTempDir(prefix: string): string {
 }
 
 /** Writes a 25 fps test clip (testsrc video + tone/silence audio in the given order) and returns its path. */
-export function makeClip(dir: string, name: string, pieces: readonly ToneOrSilence[]): string {
-  const total = pieces.reduce((sum, piece) => sum + piece.seconds, 0)
+export function makeClip(
+  dir: string, name: string, pieces: readonly ToneOrSilence[], options: { readonly videoSeconds?: number } = {},
+): string {
+  const total = options.videoSeconds ?? pieces.reduce((sum, piece) => sum + piece.seconds, 0)
   const audioInputs = pieces.flatMap((piece) => [
     '-f', 'lavfi', '-t', String(piece.seconds), '-i',
     piece.kind === 'tone' ? 'sine=frequency=440:sample_rate=48000' : 'anullsrc=r=48000:cl=mono',
@@ -32,5 +34,13 @@ export function makeClip(dir: string, name: string, pieces: readonly ToneOrSilen
 /** Container duration in seconds, read with ffprobe. */
 export function probeSeconds(path: string): number {
   const out = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path])
+  return Number(out.toString().trim())
+}
+
+/** Duration in seconds of one stream (`v` or `a`), read with ffprobe. */
+export function probeStreamSeconds(path: string, stream: 'v' | 'a'): number {
+  const out = execFileSync('ffprobe', [
+    '-v', 'error', '-select_streams', `${stream}:0`, '-show_entries', 'stream=duration', '-of', 'csv=p=0', path,
+  ])
   return Number(out.toString().trim())
 }
