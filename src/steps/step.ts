@@ -11,6 +11,8 @@ export interface StepEnv {
   readonly transcriber?: Transcriber
   /** Aborting stops the step's work and gives back anything it claimed. */
   readonly signal?: AbortSignal
+  /** Says one line to the owner while the step runs (a composed step tells each of its steps' progress this way). */
+  readonly log?: (line: string) => void
   /** Called with (done, total) as the step's long work goes on. */
   readonly onProgress?: (done: number, total: number) => void
 }
