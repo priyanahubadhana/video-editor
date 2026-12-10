@@ -3,7 +3,7 @@ import { readVideoFolder } from '../../adapters/video-folder.ts'
 import { learnStyle, type LearnedPreset, type SkippedVideo, type VideoMeasures } from '../../domain/learn-style.ts'
 import { STYLES, STYLE_PRESET_VERSION, parseStyle } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
-import type { Step } from '../step.ts'
+import type { Step, StepEnv } from '../step.ts'
 import { FLAG_HELP, outDirFrom } from '../flags.ts'
 import { measureVideo, skipReason } from './measure-video.ts'
 
@@ -37,6 +37,25 @@ function checkedName(name: string): string {
   return name
 }
 
+/** Measuring takes between these shares of the videos' own length (a 1080p clip near the low end, 4K near the high one). */
+const MEASURING_SPEED = { fastest: 0.25, slowest: 1 } as const
+
+/** A video's length for the estimate: 0 when it cannot be probed (measuring will say why). */
+function lengthOf(video: string, { ffmpeg }: StepEnv): number {
+  try { return ffmpeg.probe(video).seconds } catch { return 0 }
+}
+
+/** The line that says, before measuring, roughly how long it will take. Pure. */
+export function timeEstimate(count: number, seconds: number): string {
+  const minutes = (value: number): number => Math.max(1, Math.round(value / 60))
+  const span = (low: number, high: number): string => (high >= 90 * 60
+    ? `${Math.round(low / 360) / 10} to ${Math.round(high / 360) / 10} h`
+    : `${minutes(low)} to ${minutes(high)} min`)
+  const what = `${count} ${count === 1 ? 'video' : 'videos'}, ${minutes(seconds)} min of video to measure`
+  const high = seconds * MEASURING_SPEED.slowest
+  return high < 60 ? `${what}: this takes under a minute.` : `${what}: this takes roughly ${span(seconds * MEASURING_SPEED.fastest, high)}.`
+}
+
 /** The learn step: measures every video in a folder and writes a style preset and a plain-words report. */
 export const learnStep: Step<LearnArgs, LearnResult> = {
   positionals: 1,
@@ -55,6 +74,8 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
     output.assertWritable()
     // and so is a missing Whisper, before hours of measuring
     await env.transcriber.check?.(env.signal)
+    const toMeasure = videos.filter((video) => env.measureCache?.read(video) === undefined)
+    if (toMeasure.length > 0) say(timeEstimate(toMeasure.length, toMeasure.reduce((sum, video) => sum + lengthOf(video, env), 0)))
     const unreadable: SkippedVideo[] = []
     const measures = await output.withWorkFolder(async (work) => {
       const measured: VideoMeasures[] = []
