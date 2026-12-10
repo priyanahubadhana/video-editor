@@ -4,11 +4,11 @@ import type { Ffmpeg } from './ffmpeg.ts'
 import { planCuts } from './planner/plan-cuts.ts'
 import { snapToFrames } from './planner/snap-to-frames.ts'
 import { parseSilences } from './silence/parse-silences.ts'
-import type { CutSettings } from './settings.ts'
+import type { CutSettings, CutStyleName } from './settings.ts'
 
 export interface CutList {
   readonly source: string
-  readonly style: string
+  readonly style: CutStyleName
   readonly noiseDb: number
   readonly sourceSeconds: number
   readonly outputSeconds: number
@@ -32,5 +32,5 @@ export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: C
   writeFileSync(join(outDir, `${name}.cut.json`), JSON.stringify(list, null, 2))
 
   const removed = ((info.seconds - outputSeconds) / info.seconds) * 100
-  return `${info.seconds.toFixed(2)} s -> ${outputSeconds.toFixed(2)} s (${removed.toFixed(0)}% removed)`
+  return `${info.seconds.toFixed(2)} s -> ${outputSeconds.toFixed(2)} s (${removed.toFixed(0)}% removed), style ${settings.style}, noise floor ${settings.noiseDb} dB`
 }
