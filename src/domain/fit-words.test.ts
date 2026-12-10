@@ -98,3 +98,11 @@ describe('fitWordsToSpeech after a long pause (real journey times)', () => {
     expect(fitted.find((word) => word.text === 'disappear.')?.end).toBe(15.7009)
   })
 })
+
+describe('fitWordsToSpeech first word after a pause (real journey times)', () => {
+  it('starts the first word of a sentence where its speech starts', () => {
+    const fitted = fitWordsToSpeech(LATE_LINE_WHISPER_WORDS, LATE_LINE_SILENCES, LATE_LINE_SECONDS)
+
+    expect(fitted.find((word) => word.text === 'Thanks')?.start).toBe(16.5789)
+  })
+})
