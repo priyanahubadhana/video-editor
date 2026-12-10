@@ -52,3 +52,16 @@ describe('learnStyle report', () => {
     expect(report).toContain('Unsure: none')
   })
 })
+
+describe('learnStyle across videos', () => {
+  it('takes the median of the videos and names each number they disagree on by more than 25%', () => {
+    const { preset, report } = learnStyle('mine', [
+      video({ name: 'a.mp4', cutPauses: [0.38], shotChanges: 30, punches: [1.12], lufs: -14 }),
+      video({ name: 'b.mp4', cutPauses: [0.4], shotChanges: 29, punches: [1.12], lufs: -16 }),
+      video({ name: 'c.mp4', cutPauses: [0.6], shotChanges: 31, punches: [1.12], lufs: -15 }),
+    ])
+
+    expect(preset.cut?.padding).toBe(0.2)
+    expect(report).toContain('Unsure (the videos disagree by more than 25%): pauses kept at cuts (0.38 s to 0.6 s).')
+  })
+})
