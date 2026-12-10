@@ -25,16 +25,16 @@ describe('zoom render with real ffmpeg', () => {
     expect(zoomed).toEqual(Array.from({ length: 110 }, (_, frame) => frame >= 30 && frame < 75))
   })
 
-  it('keeps the crop inside the picture when the focus is a corner: the picture grows away from that corner', async () => {
+  it('centres the zoom on the focus and keeps the crop inside the picture at the top edge (focus y 0)', async () => {
     const dir = tempDir()
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 2)
-    const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0, y: 0 } })
+    const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0.5, y: 0 } })
 
     await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
 
-    // the box starts at (40, 20); zoomed 1.3 times about the top-left corner it sits at (52, 26)
+    // the box starts at (40, 20); zoomed 1.3 times about the middle of the top edge it sits at (4, 26): 52 minus the 48 px the crop starts in from the left
     const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
     expect(places[24]).toMatchObject({ left: 40, top: 20 })
-    expect(places[25]).toMatchObject({ left: 52, top: 26 })
+    expect(places[25]).toMatchObject({ left: 4, top: 26 })
   })
 })
