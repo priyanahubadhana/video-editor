@@ -1,3 +1,4 @@
+import { isAbsolute, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CutError, runCut } from './cut-command.ts'
 import { NORMAL_SETTINGS } from './settings.ts'
@@ -23,6 +24,16 @@ describe('runCut with fakes', () => {
     await runCut({ clip: 'inbox/talk.mp4', output, ffmpeg: fakeFfmpeg(), settings: NORMAL_SETTINGS })
 
     expect(output.saved[0]).toMatchObject({ style: 'normal', noiseDb: -35, minSilence: 0.5, padding: 0.12, joinFadeSeconds: 0.01 })
+  })
+
+  it('saves the source as an absolute path, so the cut list still finds it from another folder', async () => {
+    const output = fakeOutputFolder()
+
+    await runCut({ clip: join('inbox', 'talk.mp4'), output, ffmpeg: fakeFfmpeg(), settings: NORMAL_SETTINGS })
+
+    const source = output.saved[0]?.source ?? ''
+    expect(isAbsolute(source)).toBe(true)
+    expect(source.endsWith(join('inbox', 'talk.mp4'))).toBe(true)
   })
 
   it('gives the claimed name back when the render fails', async () => {
