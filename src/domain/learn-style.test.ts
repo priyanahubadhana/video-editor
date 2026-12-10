@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { learnStyle, type VideoMeasures } from './learn-style.ts'
 import { parseStyle } from './style.ts'
+import type { CaptionsSeen } from './caption-frames.ts'
 
 /** One reference video's measures: 60 s, no cuts seen, unless overridden. */
 const video = (overrides: Partial<VideoMeasures> = {}): VideoMeasures => ({ name: 'a.mp4', seconds: 60, cutPauses: [], shotChanges: 0, punches: [], ...overrides })
@@ -120,5 +121,80 @@ describe('learnStyle with little to go on', () => {
     const { report } = learnStyle('mine', [video({ name: 'a.mp4' })], [{ name: 'gone.mp4', reason: 'a link to a file that is not there' }, { name: 'broken.mp4', reason: 'not a video I can read' }])
 
     expect(report).toContain('Skipped: gone.mp4 (a link to a file that is not there), broken.mp4 (not a video I can read).')
+  })
+})
+
+/** Landscape captions as the brand kit draws them: 72 px on a 1080-high frame, at 83%, 3 words, ink on cream; unless overridden. */
+const captions = (overrides: Partial<CaptionsSeen> = {}): CaptionsSeen => ({
+  layout: 'landscape', centerY: 0.83, size: 72 / 1080, box: { r: 247, g: 240, b: 225 }, text: { r: 27, g: 31, b: 46 }, wordsPerLine: 3, ...overrides,
+})
+
+describe('learnStyle captions', () => {
+  it('learns the caption colours and the landscape layout, in a preset the editor reads; the spoken word takes the text colour', () => {
+    const { preset } = learnStyle('mine', [video({ captions: captions({ centerY: 0.7, box: { r: 30, g: 30, b: 36 }, text: { r: 255, g: 255, b: 255 } }) })])
+
+    expect(preset.caption).toEqual({ colours: { pill: '#1E1E24', ink: '#FFFFFF', active: '#FFFFFF' }, landscape: { sizePx: 72, centerY: 0.7, limits: { maxWords: 3 } } })
+    expect(parseStyle(JSON.stringify(preset), 'style.json').caption.landscape).toMatchObject({ sizePx: 72, centerY: 0.7, limits: { maxWords: 3 } })
+  })
+  it('says in plain words what the captions look like, and what it did not learn', () => {
+    const { report } = learnStyle('mine', [video({ captions: captions() })])
+
+    expect(report).toContain('- Captions: 3 words at a time, 83% down the screen, dark text on a cream box; text 72 px on a 1080-high frame.')
+    expect(report).toContain("- Captions, not learned (unsure): the spoken word's colour (set to the text colour, so it stays readable), the bar under it and the longest line in letters come from normal.")
+  })
+  it('says no captions were seen, and keeps the caption look out of the preset', () => {
+    const { preset, report } = learnStyle('mine', [video()])
+
+    expect(preset.caption).toBeUndefined()
+    expect(report).toContain('- Captions: none seen, so the caption look comes from normal (unsure, not learned). Captions without a box around the words are not read yet.')
+  })
+  it('learns the Shorts layout from portrait videos, and says when only some videos showed captions', () => {
+    const shorts = captions({ layout: 'shorts', centerY: 0.55, size: 96 / 1920, wordsPerLine: 2 })
+    const { preset, report } = learnStyle('mine', [video({ name: 'a.mp4', captions: shorts }), video({ name: 'b.mp4' })])
+
+    expect(preset.caption).toEqual({ colours: { pill: '#F7F0E1', ink: '#1B1F2E', active: '#1B1F2E' }, shorts: { sizePx: 96, centerY: 0.55, limits: { maxWords: 2 } } })
+    expect(report).toContain('- Shorts captions (seen in 1 of 2 videos): 2 words at a time, 55% down the screen, dark text on a cream box; text 96 px on a 1920-high frame.')
+  })
+  it('marks the caption height and size unsure when the videos disagree', () => {
+    const { report } = learnStyle('mine', [video({ captions: captions({ centerY: 0.6, size: 50 / 1080 }) }), video({ captions: captions({ centerY: 0.9, size: 90 / 1080 }) })])
+
+    expect(report).toContain('Unsure (the videos disagree by more than 25%): caption height (60% to 90%), caption size (50 px to 90 px).')
+  })
+})
+
+describe('learnStyle captions one video reads oddly', () => {
+  it('marks size and words unsure when most of a video\'s captions are two lines', () => {
+    const { report } = learnStyle('mine', [video({ name: 'theirs.mp4', captions: captions({ doubts: ['two lines'] }) })])
+
+    expect(report).toContain('Unsure in theirs.mp4: caption size and words at a time (most captions in theirs.mp4 are two lines; your edits show one line).')
+    expect(report).not.toContain('Unsure: none')
+  })
+  it('marks the caption height unsure when a video\'s captions sit above the middle of the screen', () => {
+    const { preset, report } = learnStyle('mine', [video({ name: 'theirs.mp4', captions: captions({ centerY: 0.09, doubts: ['unusual position'] }) })])
+
+    expect(preset.caption?.landscape?.centerY).toBe(0.09)
+    expect(report).toContain('Unsure in theirs.mp4: caption height (unusual position: 9% down, above the middle of the screen).')
+  })
+  it('marks a low-confidence reading of one video unsure, saying why', () => {
+    const { report } = learnStyle('mine', [video({ name: 'theirs.mp4', captions: captions({ doubts: ['unsteady band', 'uneven size'] }) })])
+
+    expect(report).toContain('Unsure in theirs.mp4: caption look (low confidence: the box was often away from where captions sit), caption size (low confidence: the letters changed size a lot).')
+  })
+})
+
+describe('learnStyle spoken word', () => {
+  it('says plainly that the spoken word will not be highlighted in edits made with captions it learned', () => {
+    const { report } = learnStyle('mine', [video({ captions: captions() })])
+
+    expect(report).toContain('The spoken word will not be highlighted in your edits; its colour was not learned.')
+  })
+})
+
+describe('learnStyle titles', () => {
+  it('says which videos showed titles, which are not read as captions', () => {
+    const { preset, report } = learnStyle('mine', [video({ name: 'theirs.mp4', titles: true }), video({ name: 'other.mp4' })])
+
+    expect(preset.caption).toBeUndefined()
+    expect(report).toContain('Titles seen in theirs.mp4 (text that stays more than 3 s is a title, not a caption).')
   })
 })

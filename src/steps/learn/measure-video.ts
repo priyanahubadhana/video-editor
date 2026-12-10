@@ -2,7 +2,10 @@ import { basename } from 'node:path'
 import type { SilenceOptions } from '../../adapters/ffmpeg.ts'
 import type { WorkFolder } from '../../adapters/output-folder.ts'
 import { pausesAtCuts } from '../../domain/cut-pauses.ts'
+import { readCaption, readCaptions, type CaptionReading, type FrameCaption } from '../../domain/caption-frames.ts'
 import type { VideoMeasures } from '../../domain/learn-style.ts'
+import type { VideoSize } from '../../domain/video-size.ts'
+import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import { readJoin } from '../../domain/punch-in.ts'
 import { markFillers } from '../../domain/words.ts'
 import type { StepEnv } from '../step.ts'
@@ -19,7 +22,22 @@ const PAUSE: SilenceOptions = { noiseDb: -35, minSilence: 0.05 }
 /** How wide the frames compared at a cut are, pixels: enough to see a 1% zoom, small enough to compare quickly. */
 const FRAME_WIDTH = 160
 
-/** Measures one reference video (only reading it): the joins (new shots, and punch-ins in pauses), the pause kept at each, the punch-in at each, words heard and loudness. */
+/** Captions are looked for in this many frames a second, read this many pixels high, this many seconds of video at a time (so memory stays small). */
+const CAPTION_SAMPLING = { fps: 2, height: 540, stretch: 10 } as const
+
+/** The captions (or titles) of a video, from its frames sampled a stretch at a time and each read as soon as it arrives. */
+function measureCaptions(ffmpeg: Ffmpeg, clip: string, seconds: number, size: VideoSize, signal: AbortSignal | undefined): CaptionReading {
+  const { fps, height, stretch } = CAPTION_SAMPLING
+  const frameSize = { width: 2 * Math.max(1, Math.round((height * size.width) / size.height / 2)), height }
+  const seen: (FrameCaption | undefined)[] = []
+  for (let from = 0; from < seconds; from += stretch) {
+    signal?.throwIfAborted()
+    for (const frame of ffmpeg.colourFrames(clip, { from, seconds: stretch, fps }, frameSize)) seen.push(readCaption(frame))
+  }
+  return readCaptions(seen, frameSize, 1 / fps)
+}
+
+/** Measures one reference video (only reading it): the joins (new shots, and punch-ins in pauses), the pause kept at each, the punch-in at each, the caption look, words heard and loudness. */
 export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, transcriber, signal }: StepEnv): Promise<VideoMeasures> {
   const info = ffmpeg.probe(clip)
   const audio = ffmpeg.hasAudio(clip)
@@ -36,7 +54,11 @@ export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, tra
   })
   const cuts = joins.map((join) => join.time)
   const punches = joins.flatMap((join) => (join.punch === undefined ? [] : [join.punch]))
-  const measures = { name: basename(clip), seconds: info.seconds, shotChanges: cuts.length, punches }
+  const reading = measureCaptions(ffmpeg, clip, info.seconds, size, signal)
+  const measures = {
+    name: basename(clip), seconds: info.seconds, shotChanges: cuts.length, punches,
+    ...(reading.kind === 'captions' ? { captions: reading.captions } : {}), ...(reading.kind === 'titles' ? { titles: true } : {}),
+  }
   if (!audio) return { ...measures, cutPauses: [] }
 
   const cutPauses = pausesAtCuts(silences, cuts, info)

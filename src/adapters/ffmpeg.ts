@@ -8,6 +8,7 @@ import { UserError } from '../domain/user-error.ts'
 import { evenSize, type VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
 import type { GreyFrame } from '../domain/punch-in.ts'
+import type { RgbFrame } from '../domain/caption-frames.ts'
 import type { Silence } from '../domain/speech-part.ts'
 import { frameAt } from '../render/join-frames.ts'
 import { parseSilences } from './parse-silences.ts'
@@ -30,6 +31,8 @@ export interface Ffmpeg {
   loudness(clip: string): number
   /** The frame showing at `seconds`, scaled to `size`, in shades of grey. */
   greyFrame(clip: string, seconds: number, size: VideoSize): GreyFrame
+  /** The frames from `from` for `seconds` seconds, `fps` a second, scaled to `size`, in colour. */
+  colourFrames(clip: string, span: { readonly from: number; readonly seconds: number; readonly fps: number }, size: VideoSize): RgbFrame[]
   /** Writes the first audio track of `clip` as a 16 kHz mono WAV at `wav` (a path that does not exist yet; never overwrites). */
   extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
   /**
@@ -203,6 +206,19 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
         const pixels = new Uint8Array(readFileSync(raw))
         if (pixels.length !== width * height) throw new Error(`Cannot read the frame at ${seconds} s of ${clip}: got ${pixels.length} bytes, not ${width * height}`)
         return { width, height, pixels }
+      } finally {
+        rmSync(work, { recursive: true, force: true })
+      }
+    },
+    colourFrames(clip, { from, seconds, fps }, { width, height }) {
+      // like greyFrame: raw bytes go through a private work file
+      const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
+      try {
+        const raw = join(work, 'frames.rgb')
+        run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(from), '-t', String(seconds), '-i', clip, '-map', '0:v:0', '-vf', `fps=${fps},scale=${width}:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', raw])
+        const bytes = readFileSync(raw)
+        const size = width * height * 3
+        return Array.from({ length: Math.floor(bytes.length / size) }, (_, i) => ({ width, height, pixels: new Uint8Array(bytes.subarray(i * size, (i + 1) * size)) }))
       } finally {
         rmSync(work, { recursive: true, force: true })
       }

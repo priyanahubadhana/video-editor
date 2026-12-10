@@ -1,3 +1,4 @@
+import type { CaptionDoubt, CaptionsSeen, Rgb } from './caption-frames.ts'
 import { MAX_ZOOM_STRENGTH } from './zoom-plan.ts'
 import { DEFAULT_STYLE, STYLES, STYLE_PRESET_VERSION, type CutNumbers, type Style } from './style.ts'
 
@@ -16,6 +17,10 @@ export interface VideoMeasures {
   readonly words?: number
   /** Integrated loudness, LUFS; absent when there is no audio. */
   readonly lufs?: number
+  /** The caption look; absent when no captions were seen. */
+  readonly captions?: CaptionsSeen
+  /** Boxed text that stayed on screen too long to be captions (chapter titles) was seen. */
+  readonly titles?: boolean
 }
 
 /** A reference video that was left out, and why, in plain words. */
@@ -28,6 +33,17 @@ export interface LearnedPreset {
   readonly extends: string
   readonly cut?: { readonly minSilence: number; readonly padding: number }
   readonly zoom?: { readonly strength: number }
+  readonly caption?: LearnedCaption
+}
+
+/** A caption layout as learned: where the caption sits, its text size on the layout's own frame (1080 high landscape, 1920 high Shorts) and its words at a time. */
+export interface LearnedLayout { readonly sizePx: number; readonly centerY: number; readonly limits: { readonly maxWords: number } }
+
+/** The caption look as learned: the colours (the spoken word takes the text colour) and each layout that was seen. */
+export interface LearnedCaption {
+  readonly colours: { readonly pill: string; readonly ink: string; readonly active: string }
+  readonly landscape?: LearnedLayout
+  readonly shorts?: LearnedLayout
 }
 
 /** A learned style: the preset to save as JSON, and the plain-words report card. */
@@ -57,6 +73,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
   const pace = learn(videos, (video) => (video.words === undefined ? undefined : video.words / (video.seconds / 60)))
   const lufs = learn(videos, (video) => video.lufs)
 
+  const caption = learnCaption(videos)
   const cut = pause === undefined ? undefined : { minSilence: round(minSilenceFor(pause.value / 2)), padding: round(pause.value / 2) }
   const strength = punch === undefined ? undefined : round(Math.min(MAX_ZOOM_STRENGTH, Math.max(1, 1 + punch.value)))
   const base = cut === undefined ? DEFAULT_STYLE : closestInPace(cut.padding)
@@ -64,6 +81,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
     id, version: STYLE_PRESET_VERSION, extends: base.id,
     ...(cut === undefined ? {} : { cut }),
     ...(strength === undefined ? {} : { zoom: { strength } }),
+    ...(caption === undefined ? {} : { caption }),
   }
 
   const names = videos.map((video) => video.name)
@@ -83,6 +101,8 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
       : `- Punch-in zoom at cuts: ${strength} (${Math.round((strength - 1) * 100)}% closer).`,
     pace === undefined ? '- Speech: not heard.' : `- Speech: about ${Math.round(pace.value)} words a minute.`,
     lufs === undefined ? '- Loudness: not measured (no sound).' : `- Loudness: about ${Math.round(lufs.value)} LUFS (in this report only: the editor has no voice setting yet).`,
+    ...captionLines(caption, videos, base.id),
+    ...titleLines(videos),
     `- Built on: ${base.id}, the closest built-in style in pace.`,
     '',
     ...unsureLines(base.id, [
@@ -91,7 +111,15 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
       ['punch-in zoom', punch, (value) => String(round(1 + value))],
       ['words a minute', pace, (value) => String(Math.round(value))],
       ['loudness', lufs, (value) => `${Math.round(value)} LUFS`],
-    ], [['pauses kept at cuts', pause], ['punch-in zoom', punch]]),
+      ...(['landscape', 'shorts'] as const).flatMap((which) => {
+        const name = which === 'shorts' ? 'Shorts caption' : 'caption'
+        const read = (field: 'centerY' | 'size') => (video: VideoMeasures): number | undefined => (video.captions?.layout === which ? video.captions[field] : undefined)
+        return [
+          [`${name} height`, learn(videos, read('centerY')), (value: number) => `${Math.round(value * 100)}%`],
+          [`${name} size`, learn(videos, read('size')), (value: number) => `${Math.round(value * LAYOUT_HEIGHT[which])} px`],
+        ] as const
+      }),
+    ], [['pauses kept at cuts', pause], ['punch-in zoom', punch]], videos.flatMap(doubtLine)),
     '',
   ]
   return { preset, report: lines.join('\n') }
@@ -105,6 +133,7 @@ function unsureLines(
   base: string,
   numbers: readonly (readonly [string, Learned | undefined, (value: number) => string])[],
   presetNumbers: readonly (readonly [string, Learned | undefined])[],
+  oddVideos: readonly string[],
 ): string[] {
   const unsure = numbers.flatMap(([label, learned, show]) => (learned !== undefined && isUnsure(learned)
     ? [`${label} (${show(Math.min(...learned.perVideo))} to ${show(Math.max(...learned.perVideo))})`]
@@ -113,9 +142,97 @@ function unsureLines(
   return [
     ...(unsure.length === 0 ? [] : [`Unsure (the videos disagree by more than ${UNSURE_SPREAD * 100}%): ${unsure.join(', ')}.`]),
     ...(unseen.length === 0 ? [] : [`Unsure, not learned (no video showed them, so these are ${base}'s own numbers, not yours): ${unseen.join(', ')}.`]),
-    ...(unsure.length === 0 && unseen.length === 0 ? ['Unsure: none.'] : []),
+    ...oddVideos,
+    ...(unsure.length === 0 && unseen.length === 0 && oddVideos.length === 0 ? ['Unsure: none.'] : []),
   ]
 }
+
+/** What each doubt about one video's captions makes unsure, and why, in plain words. */
+const DOUBT_WORDS: Readonly<Record<CaptionDoubt, (name: string, captions: CaptionsSeen) => string>> = {
+  'two lines': (name) => `caption size and words at a time (most captions in ${name} are two lines; your edits show one line)`,
+  'unusual position': (_name, { centerY }) => `caption height (unusual position: ${Math.round(centerY * 100)}% down, above the middle of the screen)`,
+  'unsteady band': () => 'caption look (low confidence: the box was often away from where captions sit)',
+  'uneven size': () => 'caption size (low confidence: the letters changed size a lot)',
+}
+
+/** The report line for one video whose caption reading looks odd; none when it does not. */
+function doubtLine({ name, captions }: VideoMeasures): string[] {
+  const doubts = captions?.doubts ?? []
+  return captions === undefined || doubts.length === 0 ? [] : [`Unsure in ${name}: ${doubts.map((doubt) => DOUBT_WORDS[doubt](name, captions)).join(', ')}.`]
+}
+
+/** The frame height each caption layout's sizes are given on. */
+const LAYOUT_HEIGHT = { landscape: 1080, shorts: 1920 } as const
+
+/** The caption look across the videos that showed captions: medians of their colours, and of each layout's numbers; undefined when none did. */
+function learnCaption(videos: readonly VideoMeasures[]): LearnedCaption | undefined {
+  const seen = videos.flatMap((video) => (video.captions === undefined ? [] : [video.captions]))
+  if (seen.length === 0) return undefined
+  const colour = (read: (captions: CaptionsSeen) => Rgb): string => hex({ r: middle(seen.map((c) => read(c).r)), g: middle(seen.map((c) => read(c).g)), b: middle(seen.map((c) => read(c).b)) })
+  const ink = colour((c) => c.text)
+  const layout = (which: CaptionsSeen['layout']): LearnedLayout | undefined => {
+    const shown = seen.filter((c) => c.layout === which)
+    if (shown.length === 0) return undefined
+    return {
+      sizePx: Math.min(400, Math.max(8, Math.round(middle(shown.map((c) => c.size)) * LAYOUT_HEIGHT[which]))),
+      centerY: Math.min(1, Math.max(0.01, round(middle(shown.map((c) => c.centerY))))),
+      limits: { maxWords: Math.min(10, Math.max(1, Math.round(middle(shown.map((c) => c.wordsPerLine))))) },
+    }
+  }
+  const landscape = layout('landscape')
+  const shorts = layout('shorts')
+  return {
+    colours: { pill: colour((c) => c.box), ink, active: ink },
+    ...(landscape === undefined ? {} : { landscape }),
+    ...(shorts === undefined ? {} : { shorts }),
+  }
+}
+
+/** The report's caption lines: what each layout looks like in plain words, and what was not learned. */
+function captionLines(caption: LearnedCaption | undefined, videos: readonly VideoMeasures[], base: string): string[] {
+  if (caption === undefined) return [`- Captions: none seen, so the caption look comes from ${base} (unsure, not learned). Captions without a box around the words are not read yet.`]
+  const { pill, ink } = caption.colours
+  const look = (layout: LearnedLayout, frameHeight: number): string => {
+    const words = layout.limits.maxWords
+    return `${words} ${words === 1 ? 'word' : 'words'} at a time, ${Math.round(layout.centerY * 100)}% down the screen, ${colourName(ink)} text on a ${colourName(pill)} box; text ${layout.sizePx} px on a ${frameHeight}-high frame.`
+  }
+  const seenIn = (which: CaptionsSeen['layout']): string => {
+    const count = videos.filter((video) => video.captions?.layout === which).length
+    return count === videos.length ? '' : ` (seen in ${count} of ${videos.length} videos)`
+  }
+  return [
+    ...(caption.landscape === undefined ? [] : [`- Captions${seenIn('landscape')}: ${look(caption.landscape, LAYOUT_HEIGHT.landscape)}`]),
+    ...(caption.shorts === undefined ? [] : [`- Shorts captions${seenIn('shorts')}: ${look(caption.shorts, LAYOUT_HEIGHT.shorts)}`]),
+    `- Captions, not learned (unsure): the spoken word's colour (set to the text colour, so it stays readable), the bar under it and the longest line in letters come from ${base}.`,
+    '- The spoken word will not be highlighted in your edits; its colour was not learned.',
+  ]
+}
+
+/** The report line naming the videos that showed titles; none when none did. */
+function titleLines(videos: readonly VideoMeasures[]): string[] {
+  const names = videos.filter((video) => video.titles === true).map((video) => video.name)
+  return names.length === 0 ? [] : [`- Titles seen in ${names.join(', ')} (text that stays more than 3 s is a title, not a caption).`]
+}
+
+/** A colour's plain name, for the report: white, cream, dark, grey, or a hue (dark or light when it is). */
+function colourName(colour: string): string {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16))
+  const high = Math.max(r, g, b)
+  const low = Math.min(r, g, b)
+  const light = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  if (light > 0.8 && high - low < 50 && r - b >= 12) return 'cream'
+  if (high - low < 30) return light > 0.85 ? 'white' : light < 0.25 ? 'dark' : 'grey'
+  const hue = high === r ? (60 * ((g - b) / (high - low)) + 360) % 360 : high === g ? 60 * ((b - r) / (high - low)) + 120 : 60 * ((r - g) / (high - low)) + 240
+  const name = [[15, 'red'], [45, 'orange'], [70, 'yellow'], [170, 'green'], [200, 'teal'], [260, 'blue'], [300, 'purple'], [345, 'pink'], [360, 'red']] as const
+  const found = name.find(([limit]) => hue < limit)?.[1] ?? 'red'
+  return light < 0.3 ? `dark ${found}` : light > 0.8 ? `light ${found}` : found
+}
+
+/** A colour as #RRGGBB. */
+const hex = ({ r, g, b }: Rgb): string => `#${[r, g, b].map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0').toUpperCase()).join('')}`
+
+/** The median of values that are there (callers pass at least one). */
+const middle = (values: readonly number[]): number => median(values) ?? 0
 
 /** Seconds as a person reads them: 0.12 s, 0.4 s. */
 const seconds = (value: number): string => `${round(value)} s`
