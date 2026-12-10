@@ -6,3 +6,4 @@ inbox/
 .env
 .env.*
 !.env.example
+models/

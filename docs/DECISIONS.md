@@ -3,6 +3,7 @@
 One line each: date · decision · who (owner / Claude pick) · the case against.
 
 ## Decisions to review
+- 10 Dec 2026 · Captions Q1–Q10 taken on Claude's picks while the owner is away (.scratch/captions/grilling.md): local Whisper base.en via pywhispercpp; caption the cut video directly; ASS burn-in with a vector pill; max 3 words; calm violet highlight; fillers hidden; vocabulary + fixes file; mp4 + srt + words.json; layout from video shape · Claude pick · worry: Python becomes a second install on Windows; flat pill is less hand-painted than the brand frames.
 - 10 Dec 2026 · Push guard checks only the newest commit of each pushed branch, so test-first red commits can be pushed. The attack scenario "tip marker does not cover a bad commit below it" was replaced by three tip scenarios (red below green passes; red tip blocked; marker below never covers the tip) · **owner's choice** ("choose recommended option… note for audit", 10 Dec 19:19 IST) · worry: a broken commit in the middle of a branch can now reach GitHub; merges still run the full suite.
 - 10 Dec 2026 · Silence cutter: Q1–Q11 taken on Claude's picks after the owner's "you decide" (.scratch/silence-cutter/grilling.md) · Claude pick · worry: cut-style numbers are first guesses until tested on the owner's real footage.
 - 10 Dec 2026 · Adobe connector moved from deny to ask in .claude/settings.json · Claude pick · worry: a builder could now ask to use paid Adobe actions; the ask prompt is the guard.
