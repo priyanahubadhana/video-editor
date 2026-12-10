@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -5,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { parseCutList } from '../src/domain/cut-list.ts'
 import { BOX_SIZE, BOX_SOURCE, boxPlaces } from '../src/testing/box-clip.ts'
 import { makeClip, probeStreamSeconds } from '../src/testing/make-clip.ts'
-import { cut, useTempDirs, zoom } from '../src/testing/run-cli.ts'
+import { cliPath, cut, useTempDirs, zoom } from '../src/testing/run-cli.ts'
 
 const sha = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex')
 const pause = [{ kind: 'tone', seconds: 2 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 2 }] as const
@@ -66,5 +67,23 @@ describe('zoom command (end to end)', () => {
     ])
     expect(sha(join(dir, 'out/talk.cut.zoom.mp4'))).toBe(firstHash)
     expect(readFileSync(join(dir, 'out/talk.cut.zoom.json'), 'utf8')).toBe(firstJson)
+  })
+
+  it('three concurrent runs each succeed and leave three distinct mp4 + json pairs', async () => {
+    const dir = tempDir()
+    expect(cut(dir, makeClip(dir, 'talk.mp4', pause)).status).toBe(0)
+    const video = join(dir, 'out/talk.cut.mp4')
+    const run = () => new Promise<number | null>((done) => {
+      spawn(process.execPath, [cliPath, 'zoom', video], { cwd: dir, stdio: 'ignore' }).on('close', done)
+    })
+
+    const codes = await Promise.all([run(), run(), run()])
+
+    expect(codes).toEqual([0, 0, 0])
+    const made = readdirSync(join(dir, 'out')).filter((name) => name.includes('.zoom')).sort()
+    expect(made).toEqual(['talk.cut.zoom-2.json', 'talk.cut.zoom-2.mp4', 'talk.cut.zoom-3.json', 'talk.cut.zoom-3.mp4', 'talk.cut.zoom.json', 'talk.cut.zoom.mp4'])
+    for (const name of ['talk.cut.zoom', 'talk.cut.zoom-2', 'talk.cut.zoom-3']) {
+      expect(probeStreamSeconds(join(dir, `out/${name}.mp4`), 'v')).toBeGreaterThan(0)
+    }
   })
 })
