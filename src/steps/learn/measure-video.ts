@@ -29,15 +29,18 @@ const FRAME_WIDTH = 160
 const SMALLEST_TO_SEE_CAPTIONS = 360
 
 /** Captions are looked for in this many frames a second, read this many pixels high, this many seconds of video at a time (so memory stays small). */
-const CAPTION_SAMPLING = { fps: 2, height: 540, stretch: 10 } as const
+const CAPTION_SAMPLING = { fps: 2, height: 540, maxWidth: 1920, stretch: 10 } as const
 
 /**
  * The captions (or titles) of a video, from its frames sampled a stretch at a time and each read as soon as it arrives;
  * `boxSeen` is false when not one sampled frame showed a caption box (a video seen to have no captions, not one whose few boxes were too unsure to read).
  */
 function measureCaptions(ffmpeg: Ffmpeg, clip: string, seconds: number, size: VideoSize, signal: AbortSignal | undefined): { readonly reading: CaptionReading; readonly boxSeen: boolean } {
-  const { fps, height, stretch } = CAPTION_SAMPLING
-  const frameSize = { width: 2 * Math.max(1, Math.round((height * size.width) / size.height / 2)), height }
+  const { fps, stretch } = CAPTION_SAMPLING
+  // a very wide picture is read narrower (and so less high), so one frame never takes more than about 1920 x 540 x 3 bytes
+  const height = Math.min(CAPTION_SAMPLING.height, (CAPTION_SAMPLING.maxWidth * size.height) / size.width)
+  const even = (value: number): number => 2 * Math.max(1, Math.round(value / 2))
+  const frameSize = { width: even((height * size.width) / size.height), height: even(height) }
   const seen: (FrameCaption | undefined)[] = []
   for (let from = 0; from < seconds; from += stretch) {
     signal?.throwIfAborted()
