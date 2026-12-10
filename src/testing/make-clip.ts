@@ -79,3 +79,41 @@ export function makeMp3WithCoverArt(dir: string, name: string, seconds: number):
   ])
   return path
 }
+
+/**
+ * Writes a long, large-frame 25 fps clip cheaply: encodes 5 s of video once with a fast preset,
+ * loops it with stream copy, and muxes it with the tone/silence audio of `pieces`. Returns its path.
+ */
+export function makeLongClip(
+  dir: string, name: string, pieces: readonly ToneOrSilence[], size: { readonly width: number; readonly height: number },
+): string {
+  const total = pieces.reduce((sum, piece) => sum + piece.seconds, 0)
+  const loopSeconds = 5
+  const base = makeClipVideoOnly(dir, `${name}.loop.mp4`, loopSeconds, size)
+  const audio = join(dir, `${name}.audio.m4a`)
+  const audioInputs = pieces.flatMap((piece) => [
+    '-f', 'lavfi', '-t', String(piece.seconds), '-i',
+    piece.kind === 'tone' ? `sine=frequency=440:sample_rate=48000,volume=${piece.volume ?? 1}` : 'anullsrc=r=48000:cl=mono',
+  ])
+  execFileSync('ffmpeg', [
+    '-y', '-loglevel', 'error', ...audioInputs,
+    '-filter_complex', `${pieces.map((_, i) => `[${i}:a]`).join('')}concat=n=${pieces.length}:v=0:a=1[a]`,
+    '-map', '[a]', '-c:a', 'aac', audio,
+  ])
+  const path = join(dir, name)
+  execFileSync('ffmpeg', [
+    '-y', '-loglevel', 'error', '-stream_loop', String(Math.ceil(total / loopSeconds)), '-i', base, '-i', audio,
+    '-map', '0:v', '-map', '1:a', '-c', 'copy', '-t', String(total), path,
+  ])
+  return path
+}
+
+function makeClipVideoOnly(dir: string, name: string, seconds: number, size: { readonly width: number; readonly height: number }): string {
+  const path = join(dir, name)
+  execFileSync('ffmpeg', [
+    '-y', '-loglevel', 'error', '-f', 'lavfi', '-t', String(seconds),
+    '-i', `testsrc2=size=${size.width}x${size.height}:rate=25`,
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', path,
+  ])
+  return path
+}
