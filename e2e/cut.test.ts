@@ -119,4 +119,23 @@ describe('cut command end to end', () => {
     expect(readList(noiseDir).parts).toHaveLength(2)
     expect(readList(noiseDir).noiseDb).toBe(-30)
   })
+
+  describe('bad options stop with exit code 1, a plain message and no output', () => {
+    const rejected = (options: string[], message: string): void => {
+      const dir = tempDir()
+      const clip = makeClip(dir, 'talk.mp4', [{ kind: 'tone', seconds: 1 }])
+
+      const result = cut(dir, clip, ...options)
+
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain(message)
+      expect(existsSync(join(dir, 'out/talk.cut.mp4'))).toBe(false)
+    }
+
+    it('--style with no value', () => rejected(['--style'], 'calm, normal, punchy'))
+    it('--noise with no value', () => rejected(['--noise'], '--noise needs a number'))
+    it('--noise with an empty value', () => rejected(['--noise', ''], '--noise needs a number'))
+    it('--noise with a non-numeric value', () => rejected(['--noise', 'loud'], '--noise needs a number'))
+    it('an unknown flag lists the valid flags', () => rejected(['--stlye', 'punchy'], '--style, --noise'))
+  })
 })
