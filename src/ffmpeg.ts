@@ -20,15 +20,35 @@ export function buildFilterGraph(parts: readonly SpeechPart[]): string {
   return `${branches.join(';')};${inputs}concat=n=${parts.length}:v=1:a=1[v][a]`
 }
 
+/** Reads ffprobe's JSON at the boundary into a ClipInfo; the length comes from the video stream (the container may be longer). */
+export function parseProbe(json: string, clip: string): ClipInfo {
+  const fail = (why: string): never => { throw new Error(`Cannot read ${clip}: ${why}`) }
+  let data: unknown
+  try { data = JSON.parse(json) } catch { return fail('ffprobe gave unreadable output') }
+  const root = isRecord(data) ? data : fail('ffprobe gave unexpected output')
+  const stream = Array.isArray(root.streams) ? root.streams[0] : undefined
+  if (stream === undefined) return fail('no video stream')
+  if (!isRecord(stream) || typeof stream.r_frame_rate !== 'string') return fail('no frame rate')
+  const [num, den] = stream.r_frame_rate.split('/').map(Number)
+  const fps = (num ?? NaN) / (den ?? 1)
+  const container = isRecord(root.format) ? root.format.duration : undefined
+  const seconds = Number(stream.duration ?? container)
+  if (!Number.isFinite(fps) || fps <= 0) return fail('bad frame rate')
+  if (!Number.isFinite(seconds) || seconds <= 0) return fail('no duration')
+  return { seconds, fps }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 export const realFfmpeg: Ffmpeg = {
   probe(clip) {
     const out = execFileSync('ffprobe', [
       '-v', 'error', '-select_streams', 'v:0',
-      '-show_entries', 'stream=r_frame_rate:format=duration', '-of', 'json', clip,
+      '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
     ]).toString()
-    const json = JSON.parse(out) as { streams: { r_frame_rate: string }[]; format: { duration: string } }
-    const [num, den] = (json.streams[0]?.r_frame_rate ?? '25/1').split('/').map(Number)
-    return { seconds: Number(json.format.duration), fps: (num ?? 25) / (den ?? 1) }
+    return parseProbe(out, clip)
   },
   detectSilence(clip, settings) {
     const run = spawnSync('ffmpeg', [
