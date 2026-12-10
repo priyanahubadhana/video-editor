@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { makeClip } from '../src/testing/make-clip.ts'
-import { cut, useTempDirs, zoom } from '../src/testing/run-cli.ts'
+import { writeFakeModel, writeFakeTranscriber } from '../src/testing/fake-transcriber.ts'
+import { spoken } from '../src/testing/words.ts'
+import { caption, cut, useTempDirs, zoom } from '../src/testing/run-cli.ts'
 import { execFileSync } from 'node:child_process'
 
 const pause = [{ kind: 'tone', seconds: 2 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 2 }] as const
@@ -40,6 +42,19 @@ describe('odd-size input (end to end)', () => {
     expect(result.stderr).not.toContain('failed')
     expect(result.status).toBe(0)
     expect(sizeOf(join(dir, 'out/odd.zoom.mp4'))).toBe('80,44')
+    expect(result.stdout.split('trimmed 1 px to an even size')).toHaveLength(2)
+  })
+
+  it('caption burns an odd-size video at an even size and says so once (fake transcriber)', () => {
+    const dir = tempDir()
+    const video = makeClip(dir, 'talk.cut.mp4', [{ kind: 'tone', seconds: 2 }], { videoSource: ODD_SOURCE, pixFmt: 'yuv444p' })
+    const env = { VE_PYTHON: writeFakeTranscriber(dir, spoken(['Hey', 'everyone,', 'welcome', 'back.'])), VE_WHISPER_MODEL: writeFakeModel(dir) }
+
+    const result = caption(dir, video, env)
+
+    expect(result.stderr).not.toContain('failed')
+    expect(result.status).toBe(0)
+    expect(sizeOf(join(dir, 'out/talk.cut.captioned.mp4'))).toBe('80,44')
     expect(result.stdout.split('trimmed 1 px to an even size')).toHaveLength(2)
   })
 })
