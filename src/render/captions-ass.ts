@@ -1,7 +1,6 @@
 import type { CaptionLine } from '../domain/caption-lines.ts'
+import type { VideoSize } from '../domain/video-size.ts'
 import { CAPTION_COLOURS, CAPTION_FONT, LANDSCAPE_LAYOUT, LINE_BOX_EM, PILL, textWidthPx } from '../domain/caption-style.ts'
-
-export interface VideoSize { readonly width: number; readonly height: number }
 
 /** ASS writes colours as &HAABBGGRR (alpha 00 = solid). */
 function assColour(rgbHex: string): string {

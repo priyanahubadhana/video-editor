@@ -40,7 +40,8 @@ export function createTranscriber(env: NodeJS.ProcessEnv): Transcriber {
           const lastLine = stderr.trim().split('\n').pop() ?? ''
           return fail(new UserError(`Whisper could not listen to the video: ${lastLine}. Install it with: pip install pywhispercpp`, 2))
         }
- try { done(parseWords(stdout)) } catch (error) { fail(error) } })
+        try { done(parseWords(stdout)) } catch (error) { fail(error) }
+      })
     }),
   }
 }
