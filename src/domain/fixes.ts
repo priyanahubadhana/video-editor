@@ -1,18 +1,23 @@
+import { badLine, contentLines, unfit } from './user-lines.ts'
 import type { Word } from './words.ts'
+
+const SHAPE = 'wrong => right'
 
 /** One correction: the words Whisper heard (lower case, no punctuation) and what to write instead. */
 export interface Fix { readonly wrong: readonly string[]; readonly right: readonly string[] }
 
 /** Reads the text of a fixes file (lines `wrong => right`) at the boundary. Throws a UserError (exit 1) naming the bad line. */
-export function parseFixes(text: string, _fileName: string): Fix[] {
-  const fixes: Fix[] = []
-  for (const raw of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    const line = raw.trim()
-    if (line === '' || line.startsWith('#')) continue
-    const [wrong = '', right = ''] = line.split('=>')
-    fixes.push({ wrong: wrong.trim().toLowerCase().split(/\s+/), right: right.trim().split(/\s+/) })
-  }
-  return fixes
+export function parseFixes(text: string, fileName: string): Fix[] {
+  const bad = (number: number, why: string): never => badLine(fileName, number, why, SHAPE)
+  return contentLines(text).map(({ number, content }) => {
+    if (unfit(content)) return bad(number, 'it is too long or has odd characters')
+    const sides = content.split('=>')
+    if (sides.length !== 2) return bad(number, sides.length < 2 ? 'there is no =>' : 'there is more than one =>')
+    const [wrong = '', right = ''] = sides.map((side) => side.trim())
+    if (right === '') return bad(number, 'nothing after the =>')
+    if (!/[\p{L}\p{N}]/u.test(wrong)) return bad(number, 'nothing to find before the =>')
+    return { wrong: wrong.toLowerCase().split(/\s+/), right: right.split(/\s+/) }
+  })
 }
 
 /** Applies the fixes to the words: case-insensitive, whole words, wrong may be several words. Pure. */
