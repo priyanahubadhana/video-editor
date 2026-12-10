@@ -175,6 +175,11 @@ describe('learnStyle captions one video reads oddly', () => {
     expect(preset.caption?.landscape?.centerY).toBe(0.09)
     expect(report).toContain('Unsure in theirs.mp4: caption height (unusual position: 9% down, above the middle of the screen).')
   })
+  it('marks a low-confidence reading of one video unsure, saying why', () => {
+    const { report } = learnStyle('mine', [video({ name: 'theirs.mp4', captions: captions({ doubts: ['unsteady band', 'uneven size'] }) })])
+
+    expect(report).toContain('Unsure in theirs.mp4: caption look (low confidence: the box was often away from where captions sit), caption size (low confidence: the letters changed size a lot).')
+  })
 })
 
 describe('learnStyle titles', () => {
