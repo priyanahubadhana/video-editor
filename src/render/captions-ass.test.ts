@@ -140,4 +140,13 @@ describe('buildAss', () => {
     expect(spot.textLeft).toBeGreaterThanOrEqual(96)
     expect(spot.textRight).toBeLessThanOrEqual(1824)
   })
+
+  it('fits a line into a safe-area box given by the caller (Shorts: x 110 to 830 of 1080), centred in that box', () => {
+    const ass = buildAss([line('Prompt to Product, AI', 0, 1)], { width: 1080, height: 1920 }, { left: 110, right: 830 })
+
+    const spot = placed(ass)
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(110)
+    expect(spot.pillRight).toBeLessThanOrEqual(830)
+    expect((spot.pillLeft + spot.pillRight) / 2).toBeCloseTo(470, -1)
+  })
 })
