@@ -67,6 +67,16 @@ describe('compareStep.run', () => {
     expect([first.reportPath, second.reportPath]).toEqual([join(dir, 'reports', 'mine.compare.md'), join(dir, 'reports', 'mine.compare-2.md')])
   })
 
+  it('says plainly when the video cannot be read (exit 1), and writes nothing', async () => {
+    const { dir, video, env } = setup()
+    const broken: StepEnv = { ...env, ffmpeg: calmReference({ probe: () => { throw new Error('moov atom not found') } }) }
+
+    const run = compareStep.run(parseStepArgs(compareStep, [video, '--style', 'calm', '--out', join(dir, 'reports')]), broken)
+
+    await expect(run).rejects.toMatchObject({ exitCode: 1, message: expect.stringContaining('mine.mp4 is not a video I can read') })
+    expect(readdirSync(dir).sort()).toEqual(['mine.mp4'])
+  })
+
   it('gives two compares running at once different report names', async () => {
     const { dir, video, env } = setup()
     const args = parseStepArgs(compareStep, [video, '--style', 'calm', '--out', join(dir, 'reports')])
