@@ -17,7 +17,7 @@ export interface CompareArgs {
 }
 
 /** What a compare found: the rows and score, and the table as printed. */
-export interface CompareResult { readonly comparison: Comparison; readonly text: string }
+export interface CompareResult { readonly comparison: Comparison; readonly text: string; readonly reportPath?: string }
 
 /** The compare step: measures one video the way learn does and says how far it is from a style. Read-only unless --out is given. */
 export const compareStep: Step<CompareArgs, CompareResult> = {
