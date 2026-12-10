@@ -6,7 +6,9 @@ const MAX_BYTES = 1_000_000
 /** The one place that reads a small text file the owner wrote (a words file, a fixes file). Throws a UserError (exit 1) when it cannot. */
 export function readUserFile(path: string, flag: string): string {
   try {
-    if (statSync(path).size > MAX_BYTES) return tooBig(path, flag)
+    const info = statSync(path)
+    if (!info.isFile()) throw new UserError(`${flag}: I cannot read ${path}. Check the path.`, 1)
+    if (info.size > MAX_BYTES) return tooBig(path, flag)
     return readFileSync(path, 'utf8')
   } catch (error) {
     if (error instanceof UserError) throw error
