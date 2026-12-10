@@ -18,6 +18,9 @@ export interface VideoMeasures {
   readonly lufs?: number
 }
 
+/** A reference video that was left out, and why, in plain words. */
+export interface SkippedVideo { readonly name: string; readonly reason: string }
+
 /** A style preset as `parseStyle` reads it: only the fields that were learned; the rest come from `extends`. */
 export interface LearnedPreset {
   readonly id: string
@@ -46,7 +49,7 @@ function learn(videos: readonly VideoMeasures[], read: (video: VideoMeasures) =>
 }
 
 /** Turns the measures of the reference videos into a preset and a report. Pure. */
-export function learnStyle(id: string, videos: readonly VideoMeasures[]): LearnedStyle {
+export function learnStyle(id: string, videos: readonly VideoMeasures[], _skipped: readonly SkippedVideo[] = []): LearnedStyle {
   const pause = learn(videos, (video) => median(video.cutPauses))
   const punch = learn(videos, (video) => median(video.punches))
   const cutEvery = learn(videos, (video) => (video.shotChanges > 0 ? video.seconds / video.shotChanges : undefined))

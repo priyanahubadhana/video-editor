@@ -1,11 +1,9 @@
 import { readdirSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
+import type { SkippedVideo } from '../domain/learn-style.ts'
 import { UserError } from '../domain/user-error.ts'
 
 const VIDEO = ['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi']
-
-/** A file in the folder that looked like a video but could not be used, and why, in plain words. */
-export interface SkippedVideo { readonly name: string; readonly reason: string }
 
 /** The videos in a folder, by name, and the ones it had to skip (a link to a file that is gone, a file it may not read). */
 export interface VideoFolder { readonly videos: string[]; readonly skipped: SkippedVideo[] }

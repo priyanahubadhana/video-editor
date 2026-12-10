@@ -82,4 +82,10 @@ describe('learnStyle with little to go on', () => {
     // punchy cuts from 5 x its padding, calm from 3.75 x
     expect([0.06, 0.8].map(minSilenceFor)).toEqual([0.15, 1.5])
   })
+
+  it('names each video it skipped and why, in plain words', () => {
+    const { report } = learnStyle('mine', [video({ name: 'a.mp4' })], [{ name: 'gone.mp4', reason: 'a link to a file that is not there' }, { name: 'broken.mp4', reason: 'not a video I can read' }])
+
+    expect(report).toContain('Skipped: gone.mp4 (a link to a file that is not there), broken.mp4 (not a video I can read).')
+  })
 })
