@@ -69,3 +69,18 @@ describe('realOutputFolder: writing text artifacts', () => {
     expect(existsSync(join(dir, 'talk.captioned.partial.srt'))).toBe(false)
   })
 })
+
+describe('realOutputFolder: naming the data file', () => {
+  const tempDir = useTempDirs('output-folder-data-')
+
+  it('saves the data under <name>.words.json when the step asks for that data extension', () => {
+    const dir = tempDir()
+    const claim = realOutputFolder(dir).claim('talk', 'captioned', ['mp4'], 'words.json')
+
+    const files = claim.commit({ words: [] })
+
+    expect(files.jsonPath).toBe(join(dir, 'talk.captioned.words.json'))
+    expect(readdirSync(dir)).toEqual(['talk.captioned.words.json'])
+  })
+})
+
