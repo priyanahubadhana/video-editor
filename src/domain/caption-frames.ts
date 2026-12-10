@@ -15,6 +15,8 @@ export interface FrameCaption {
   /** From the top of the tallest letters to the line they sit on. */
   readonly capPx: number
   readonly words: number
+  /** Lines of text in the caption (a box holding two lines, or two stacked boxes, is 2). */
+  readonly lines: number
 }
 
 /** Pixels this close (largest channel difference) to a box's first pixel are the box's colour: flat, with a little room for video compression. */
@@ -115,23 +117,45 @@ function readBox(frame: RgbFrame, region: Region, colour: Rgb, inRegion: Uint8Ar
   const unmarked = letters.filter((letter) => !bars.some((bar) => letter.left <= bar.right && letter.right >= bar.left))
   const text = commonColour(frame, (unmarked.length > 0 ? unmarked : letters).flatMap((glyph) => glyph.pixels).filter((i) => !near(at(frame, i), colour, FLAT)))
   if (Math.abs(brightness(text) - brightness(colour)) < CONTRAST) return undefined
-  const top = Math.min(...letters.map((glyph) => glyph.top))
-  const rows = new Array<number>(boxHeight).fill(0)
-  for (const glyph of letters) for (const i of glyph.pixels) { const y = Math.floor(i / width) - region.top; rows[y] = (rows[y] ?? 0) + 1 }
-  const peak = Math.max(...rows)
-  let baseline = region.bottom
-  while (baseline > top && (rows[baseline - region.top] ?? 0) < 0.3 * peak) baseline--
-  const capPx = baseline - top + 1
-
-  // words: runs of columns with letters, split where the gap is a space wide (specks of noise and dots are not letters)
-  const columns = new Uint8Array(boxWidth)
-  for (const glyph of letters) for (const i of glyph.pixels) columns[(i % width) - region.left] = 1
+  const lines = splitLines(letters)
+  const capPx = Math.max(...lines.map((line) => lineCapPx(line, width)))
   const gap = (WORD_GAP_EM * capPx) / CAP_EM
+  const words = lines.reduce((sum, line) => sum + countWords(line, width, region.left, boxWidth, gap), 0)
+  return { top: region.top, bottom: region.bottom, left: region.left, right: region.right, box: colour, text, capPx, words, lines: lines.length }
+}
+
+/** The letters in lines of text: a line ends where a row holds no letter pixel. Top line first. */
+function splitLines(letters: readonly Region[]): Region[][] {
+  const lines: Region[][] = []
+  let bottom = -1
+  for (const letter of [...letters].sort((a, b) => a.top - b.top)) {
+    const line = lines[lines.length - 1]
+    if (line !== undefined && letter.top <= bottom) { line.push(letter); bottom = Math.max(bottom, letter.bottom) } else { lines.push([letter]); bottom = letter.bottom }
+  }
+  return lines
+}
+
+/** How tall a line's letters stand: from the top of the tallest to the row most of them sit on. */
+function lineCapPx(line: readonly Region[], width: number): number {
+  const top = Math.min(...line.map((glyph) => glyph.top))
+  const bottom = Math.max(...line.map((glyph) => glyph.bottom))
+  const rows = new Array<number>(bottom - top + 1).fill(0)
+  for (const glyph of line) for (const i of glyph.pixels) { const y = Math.floor(i / width) - top; rows[y] = (rows[y] ?? 0) + 1 }
+  const peak = Math.max(...rows)
+  let baseline = bottom
+  while (baseline > top && (rows[baseline - top] ?? 0) < 0.3 * peak) baseline--
+  return baseline - top + 1
+}
+
+/** The words in a line: runs of columns with letters, split where the gap is a space wide (specks of noise and dots are not letters). */
+function countWords(line: readonly Region[], width: number, left: number, boxWidth: number, gap: number): number {
+  const columns = new Uint8Array(boxWidth)
+  for (const glyph of line) for (const i of glyph.pixels) columns[(i % width) - left] = 1
   let words = 0; let empty = Infinity
   for (const inked of columns) {
     if (inked === 1) { if (empty >= gap) words++; empty = 0 } else empty++
   }
-  return { top: region.top, bottom: region.bottom, left: region.left, right: region.right, box: colour, text, capPx, words }
+  return words
 }
 
 /**
@@ -167,7 +191,7 @@ export function readCaption(frame: RgbFrame): FrameCaption | undefined {
     ...biggest,
     top: Math.min(biggest.top, partner.top), bottom: Math.max(biggest.bottom, partner.bottom),
     left: Math.min(biggest.left, partner.left), right: Math.max(biggest.right, partner.right),
-    words: biggest.words + partner.words,
+    words: biggest.words + partner.words, lines: biggest.lines + partner.lines,
   }
 }
 
