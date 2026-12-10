@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realOutputFolder } from './output-folder.ts'
@@ -17,5 +17,16 @@ describe('realOutputFolder: giving a name back', () => {
     expect(readFileSync(join(dir, 'talk.cut.partial.mp4'), 'utf8')).toBe("the owner's own file")
     expect(claim.videoPath).toBe(join(dir, 'talk.cut-2.partial.mp4'))
     expect(readdirSync(dir)).toEqual(['talk.cut.partial.mp4'])
+  })
+
+  it('never deletes a cut list that another program put in place of the one it claimed', () => {
+    const dir = tempDir()
+    const claim = realOutputFolder(dir).claim('talk')
+    rmSync(join(dir, 'talk.cut.json'))
+    writeFileSync(join(dir, 'talk.cut.json'), 'made by another program')
+
+    claim.abandon()
+
+    expect(readFileSync(join(dir, 'talk.cut.json'), 'utf8')).toBe('made by another program')
   })
 })
