@@ -1,4 +1,4 @@
-import { learnStyle, type VideoMeasures } from './learn-style.ts'
+import { learnStyle, type LearnedCaption, type VideoMeasures } from './learn-style.ts'
 import type { Style } from './style.ts'
 
 /** One line of the comparison: what was measured, the style's value, this video's value and a plain verdict. */
@@ -21,13 +21,12 @@ const MUCH = 3
 interface Words { readonly more: readonly [bit: string, much: string]; readonly less: readonly [bit: string, much: string] }
 
 /**
- * One number against the style's: `tolerance` is how far off (as a share of the style's number, at least `floor`) is still close.
+ * One number against the style's: `scale` is the unit the difference is measured in (the style's own number, but never near zero: a style with no zoom must not divide by zero) and `tolerance` how many of them off is still close.
  * Closeness is 1 inside the tolerance and falls to 0 at four tolerances.
  */
-function row(what: string, style: number, video: number | undefined, floor: number, tolerance: number, show: (value: number) => string, words: Words): CompareRow {
+function row(what: string, style: number, video: number | undefined, scale: number, tolerance: number, show: (value: number) => string, words: Words): CompareRow {
   if (video === undefined) return { what, style: show(style), video: 'not seen', verdict: 'not seen' }
-  // a style with none of it (0 s, no zoom) is compared against `floor`, so nothing divides by zero
-  const off = (video - style) / Math.max(style, floor) / tolerance
+  const off = (video - style) / scale / tolerance
   const verdict = Math.abs(off) <= 1 ? 'close' : (off > 0 ? words.more : words.less)[Math.abs(off) > MUCH ? 1 : 0]
   return { what, style: show(style), video: show(video), verdict, closeness: Math.max(0, Math.min(1, 1 - (Math.abs(off) - 1) / MUCH)) }
 }
@@ -35,6 +34,19 @@ function row(what: string, style: number, video: number | undefined, floor: numb
 const secondsText = (value: number): string => `${Math.round(value * 100) / 100} s`
 
 const percentCloser = (value: number): string => `${Math.round(value * 100)}% closer`
+
+const percentDown = (value: number): string => `${Math.round(value * 100)}% down`
+
+/** The caption rows: the video's caption layout (landscape or Shorts) against the style's own for that layout. */
+function captionRows(seen: LearnedCaption | undefined, style: Style): CompareRow[] {
+  const which = seen?.shorts !== undefined && seen.landscape === undefined ? 'shorts' : 'landscape'
+  const video = seen?.[which]
+  const wanted = style.caption[which]
+  return [
+    // 3% of the frame, whatever its size
+    row('caption height', wanted.centerY, video?.centerY, 1, 0.03, percentDown, { more: ['captions lower', 'captions much lower'], less: ['captions higher', 'captions much higher'] }),
+  ]
+}
 
 /** Compares one video's measures with a style, field by field. Pure. */
 export function compare(measures: VideoMeasures, style: Style): Comparison {
@@ -45,8 +57,9 @@ export function compare(measures: VideoMeasures, style: Style): Comparison {
   // how much closer, so zooms compare on the zoom itself, not on the strength number around 1
   const zoom = seen.zoom === undefined ? undefined : seen.zoom.strength - 1
   const rows = [
-    row('pause kept at a cut', stylePause, videoPause, 0.05, 0.15, secondsText, { more: ['pauses a bit long', 'pauses much longer'], less: ['pauses a bit short', 'pauses much shorter'] }),
-    row('punch-in zoom', style.zoom.strength - 1, zoom, 0.02, 0.2, percentCloser, { more: ['zoom a bit big', 'zoom much bigger'], less: ['zoom a bit small', 'zoom much smaller'] }),
+    row('pause kept at a cut', stylePause, videoPause, Math.max(stylePause, 0.05), 0.15, secondsText, { more: ['pauses a bit long', 'pauses much longer'], less: ['pauses a bit short', 'pauses much shorter'] }),
+    row('punch-in zoom', style.zoom.strength - 1, zoom, Math.max(style.zoom.strength - 1, 0.02), 0.2, percentCloser, { more: ['zoom a bit big', 'zoom much bigger'], less: ['zoom a bit small', 'zoom much smaller'] }),
+    ...captionRows(seen.caption, style),
   ]
   return { rows }
 }
