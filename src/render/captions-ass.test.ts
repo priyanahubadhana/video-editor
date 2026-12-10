@@ -82,4 +82,18 @@ describe('buildAss', () => {
     expect(spans[1]?.right).toBeCloseTo(second.right, -1)
     expect(spans[0]?.y).toBeGreaterThan(896) // under the text's middle
   })
+
+  it.each([['Hi'], ['Prompt to Product, AI'], ['WWW MMM WWW']])('fits the pill around "%s" with at least 0.4 em of padding on both sides', (text) => {
+    const ass = buildAss([line(text, 0, 1)], HD)
+
+    const row = ass.split('\n').find((r) => r.startsWith('Dialogue: 0,')) ?? ''
+    const [left = 0] = /\\pos\((-?\d+),/.exec(row)?.slice(1).map(Number) ?? []
+    const xs = [...row.slice(row.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
+    const pillLeft = left + Math.min(...xs)
+    const pillRight = left + Math.max(...xs)
+    const textWidth = textWidthPx(text, 72)
+    const textLeft = 960 - textWidth / 2
+    expect(textLeft - pillLeft).toBeGreaterThanOrEqual(0.4 * 72)
+    expect(pillRight - (textLeft + textWidth)).toBeGreaterThanOrEqual(0.4 * 72)
+  })
 })
