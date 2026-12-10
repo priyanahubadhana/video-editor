@@ -110,3 +110,20 @@ describe('extractAudio', () => {
     expect(calls).toEqual([['-n', '-loglevel', 'error', '-i', 'talk.mp4', '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '/work/audio.wav']])
   })
 })
+
+describe('burnSubtitles', () => {
+  it('burns the ass file with the font folder: video re-encoded x264 CRF 18 medium, audio copied, nothing overwritten', async () => {
+    const calls: string[][] = []
+    const ffmpeg = createFfmpeg(() => ({ stdout: '', stderr: '' }), async (_tool, args) => { calls.push([...args]) })
+
+    await ffmpeg.burnSubtitles('talk.mp4', '/work/captions.ass', '/repo/assets/fonts', '/out/talk.captioned.partial.mp4')
+
+    expect(calls).toEqual([[
+      '-n', '-loglevel', 'error', '-i', 'talk.mp4',
+      '-vf', 'ass=filename=/work/captions.ass:fontsdir=/repo/assets/fonts',
+      '-map', '0:v:0', '-map', '0:a?',
+      '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
+      '/out/talk.captioned.partial.mp4',
+    ]])
+  })
+})
