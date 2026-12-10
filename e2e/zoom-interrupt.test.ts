@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, watch, type FSWatcher } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, watch, type FSWatcher } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { makeHangingZoomBin } from '../src/testing/fake-ffmpeg.ts'
@@ -22,6 +22,8 @@ describe('a zoom render that is still running', () => {
   /** Cuts a clip for real, then starts `zoom` on it with an ffmpeg that hangs in the zoom pass; resolves once that pass has started. */
   async function startHangingZoom(dir: string, secondsToStop?: number): Promise<{ child: ChildProcess; exited: Promise<{ status: number | null; stderr: string }> }> {
     expect(cut(dir, makeClip(dir, 'talk.mp4', pause)).status).toBe(0)
+    // the CLI's own temp files go to a folder of this test, so a work folder left behind can be seen
+    mkdirSync(join(dir, 'scratch'))
     const bin = makeHangingZoomBin(dir, secondsToStop === undefined ? {} : { secondsToStop })
     const pidFile = join(bin, 'hanging.pid')
     strays.push(pidFile)
@@ -32,7 +34,7 @@ describe('a zoom render that is still running', () => {
       if (existsSync(pidFile)) seen()
     })
     const child = spawn(process.execPath, [cliPath, 'zoom', join(dir, 'out/talk.cut.mp4')], {
-      cwd: dir, stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` },
+      cwd: dir, stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, TMPDIR: join(dir, 'scratch'), TEMP: join(dir, 'scratch'), TMP: join(dir, 'scratch'), PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` },
     })
     running.push(child)
     let stderr = ''
@@ -56,5 +58,19 @@ describe('a zoom render that is still running', () => {
     expect(status).toBe(signal === 'SIGINT' ? 130 : 143)
     expect(readdirSync(join(dir, 'out')).sort()).toEqual(CUT_FILES)
     expect(existsSync(join(dir, 'fake-bin/ran-to-the-end'))).toBe(false)
+  }, 60_000)
+
+  it('SIGINT waits for ffmpeg to be gone: no ffmpeg of the zoom is alive and no work folder is left when the CLI exits', async () => {
+    const dir = tempDir()
+    const { child, exited } = await startHangingZoom(dir, 1)
+    const pid = Number(readFileSync(strays[0] ?? '', 'utf8'))
+
+    child.kill('SIGINT')
+    await exited
+
+    const alive = (() => { try { process.kill(pid, 0); return true } catch { return false } })()
+    expect(alive).toBe(false)
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(CUT_FILES)
+    expect(readdirSync(join(dir, 'scratch'))).toEqual([])
   }, 60_000)
 })
