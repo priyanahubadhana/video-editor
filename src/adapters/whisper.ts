@@ -1,4 +1,6 @@
-import type { Word } from '../domain/words.ts'
+import { spawn } from 'node:child_process'
+import { resolve } from 'node:path'
+import { parseWords, type Word } from '../domain/words.ts'
 
 /** The one place that listens to speech. */
 export interface Transcriber {
@@ -6,6 +8,21 @@ export interface Transcriber {
   transcribe(wav: string, signal?: AbortSignal): Promise<Word[]>
 }
 
-export function createTranscriber(_env: NodeJS.ProcessEnv): Transcriber {
-  return { transcribe: async () => [] }
+const REPO = resolve(import.meta.dirname, '../..')
+const SCRIPT = resolve(REPO, 'scripts/transcribe.py')
+/** Words Whisper tends to mishear, given to it up front. */
+const VOCABULARY = 'Prompt to Product. AI, Claude, prompts.'
+
+/** Whisper through the Python script; the interpreter (VE_PYTHON) and model file (VE_WHISPER_MODEL) come from `env`. */
+export function createTranscriber(env: NodeJS.ProcessEnv): Transcriber {
+  const python = env.VE_PYTHON ?? 'python3'
+  const model = resolve(REPO, env.VE_WHISPER_MODEL ?? 'models/ggml-base.en.bin')
+  return {
+    transcribe: (wav, signal) => new Promise((done, fail) => {
+      const child = spawn(python, [SCRIPT, model, wav, VOCABULARY], { stdio: ['ignore', 'pipe', 'pipe'], ...(signal === undefined ? {} : { signal }) })
+      let stdout = ''
+      child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
+      child.on('close', () => { try { done(parseWords(stdout)) } catch (error) { fail(error) } })
+    }),
+  }
 }
