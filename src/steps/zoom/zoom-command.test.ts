@@ -62,4 +62,15 @@ describe('runZoom with fakes', () => {
     await expect(failure).rejects.toThrow(UserError)
     await expect(failure).rejects.toThrow(/talk\.cut\.json is not a cut list: Cut list has no source/)
   })
+
+  it('gives the claimed name back when the render fails', async () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'talk.cut.json'), JSON.stringify(CUT_LIST))
+    const output = fakeOutputFolder<ZoomFile>()
+    const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }), zoom: () => { throw new UserError('ffmpeg failed', 2) } })
+
+    await expect(runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output, ffmpeg })).rejects.toThrow('ffmpeg failed')
+
+    expect(output.events).toEqual(['assertWritable', 'claim talk.cut', 'abandon'])
+  })
 })
