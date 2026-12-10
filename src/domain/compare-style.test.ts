@@ -60,4 +60,13 @@ describe('compare', () => {
 
     expect(rows.find((row) => row.what === 'caption text colour')).toMatchObject({ style: '#1B1F2E', video: '#FFFFFF', verdict: 'caption text colour differs' })
   })
+
+  it('scores a video that matches the style on every field 100, and each field close', () => {
+    const matching: VideoMeasures = { ...video([0.4, 0.4]), punches: [1.06], captions: seenCaptions() }
+
+    const { rows, score } = compare(matching, CALM_STYLE)
+
+    expect(rows.map((row) => row.verdict)).toEqual(['close', 'close', 'close', 'close', 'close', 'close'])
+    expect(score).toBe(100)
+  })
 })
