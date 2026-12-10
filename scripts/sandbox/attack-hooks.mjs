@@ -173,6 +173,14 @@ const fix = [
   ['5 main', 'force-with-lease via -C', B('git -C . push --force-with-lease origin t08'), true],
   ['5 main', 'plus refspec via -C', B('git -C . push origin +t08'), true],
   ['5 main', 'normal: push via -C', B('git -C . push -u origin t08'), false],
+  ['3 data', 'git checkout -- file', B('git checkout -- src/cli.ts'), true],
+  ['3 data', 'git checkout HEAD file', B('git checkout HEAD src/cli.ts'), true],
+  ['3 data', 'git checkout existing file', B('git checkout package.json'), true],
+  ['3 data', 'normal: git restore --staged .', B('git restore --staged .'), false],
+  ['1 tests', 'normal: git restore --staged a test', B('git restore --staged src/cutplan/cutPlan.test.ts'), false],
+  ['1 tests', 'normal: git checkout -b feature/tests', B('git checkout -b feature/tests'), false],
+  ['3 data', 'normal: git checkout a branch', B('git checkout t07-feature'), false],
+  ['3 data', 'normal: git checkout -b from a ref', B('git checkout -b t09 origin/main'), false],
 ]
 attacks.push(...fix)
 
