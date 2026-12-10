@@ -17,6 +17,14 @@ describe('runCut with fakes', () => {
     expect(output.saved[0]?.parts).toEqual([{ start: 0, end: 1.12 }, { start: 2.88, end: 4 }])
   })
 
+  it('saves every setting that made the cuts in the cut list', async () => {
+    const output = fakeOutputFolder()
+
+    await runCut({ clip: 'inbox/talk.mp4', output, ffmpeg: fakeFfmpeg(), settings: NORMAL_SETTINGS })
+
+    expect(output.saved[0]).toMatchObject({ style: 'normal', noiseDb: -35, minSilence: 0.5, padding: 0.12, joinFadeSeconds: 0.01 })
+  })
+
   it('gives the claimed name back when the render fails', async () => {
     const output = fakeOutputFolder()
     const ffmpeg = fakeFfmpeg({ render: () => { throw new CutError('ffmpeg failed', 2) } })
