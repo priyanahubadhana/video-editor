@@ -43,4 +43,9 @@ describe('captionsSeen', () => {
       layout: 'landscape', centerY: expect.closeTo(0.83, 2) as number, size: expect.closeTo(25 / 0.7 / 540, 3) as number, box: CREAM, text: INK, wordsPerLine: 3,
     })
   })
+  it('sees no captions when a box shows in under a quarter of the frames (a passing sign, not captions)', () => {
+    const frames = [seen({ words: 3 }), seen({ words: 2 }), ...Array.from({ length: 7 }, () => undefined)]
+
+    expect(captionsSeen(frames, { width: 960, height: 540 })).toBeUndefined()
+  })
 })
