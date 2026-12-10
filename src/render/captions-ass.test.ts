@@ -325,4 +325,15 @@ describe('buildAss', () => {
 
     expect(pillRows(ass)).toHaveLength(2)
   })
+
+  it('keeps one size for lines that fit (96) and a few shared steps for lines that miss, not a size per line', () => {
+    const at = (l: CaptionLine, start: number): CaptionLine => ({ ...l, start, end: start + 1, words: [] })
+    const ass = buildAss([at(line('Hi there', 0, 1), 0), at(shortsLineNeeding(0.95), 2), at(shortsLineNeeding(0.93), 4), at(shortsLineNeeding(0.85), 6), at(shortsLineNeeding(0.81), 8)], SHORTS)
+
+    const styles = ass.split('\n').filter((r) => r.startsWith('Dialogue: 1,')).map((r) => r.split(',')[3])
+    expect(styles[0]).toBe('Caption')
+    expect(styles[1]).toBe(styles[2])
+    expect(styles[3]).toBe(styles[4])
+    expect(new Set(styles).size).toBe(3)
+  })
 })
