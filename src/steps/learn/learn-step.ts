@@ -66,5 +66,6 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
     })
     return { presetPath: made.dataPath, reportPath: made.files.md, preset, videoCount: videos.length }
   },
-  format: ({ presetPath }) => presetPath,
+  format: ({ presetPath, reportPath, preset, videoCount }) =>
+    `Learned "${preset.id}" from ${videoCount} ${videoCount === 1 ? 'video' : 'videos'}: ${presetPath} (report: ${reportPath}). Use it with: edit <clip> --style ${presetPath}`,
 }
