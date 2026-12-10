@@ -90,6 +90,11 @@ describe('captionsSeen', () => {
 
     expect(captionsSeen(frames, { width: 304, height: 540 })?.doubts).toEqual(['two lines'])
   })
+  it('says when the captions sit above the middle of the screen (an unusual position)', () => {
+    const frames = [seen({ words: 3, centreY: 0.09 }), seen({ words: 2, centreY: 0.09 }), seen({ words: 1, centreY: 0.09 })]
+
+    expect(captionsSeen(frames, { width: 960, height: 540 })?.doubts).toEqual(['unusual position'])
+  })
 })
 
 describe('readCaptions', () => {
