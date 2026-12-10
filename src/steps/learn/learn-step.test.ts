@@ -77,4 +77,12 @@ describe('learnStep.parse', () => {
     expect(() => parseStepArgs(learnStep, [folder, ...flags])).toThrow(message)
   })
 
+
+  it('asks for --name when the folder name cannot be one', () => {
+    const folder = join(tempDir(), 'calm')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'one.mp4'), 'x')
+
+    expect(() => parseStepArgs(learnStep, [folder])).toThrow('"calm" cannot name a style: use --name')
+  })
 })
