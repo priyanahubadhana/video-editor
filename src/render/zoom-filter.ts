@@ -11,16 +11,16 @@ import { frameAt } from './join-frames.ts'
  */
 export function zoomFilter(plan: ZoomPlan, fps: number): string {
   const frame = (seconds: number): number => frameAt(seconds, fps)
-  const zoomed = plan.segments.filter((segment) => segment.from > 1 || segment.to > 1)
+  const zoomed = plan.stretches.filter((stretch) => stretch.from > 1 || stretch.to > 1)
   // perspective counts frames from 1 in `in` (frame 0 is 1), so `in-1` is the frame number the plan uses
   // each zoomed stretch adds its extra zoom on its frames; a push eases (smoothstep) from its first extra to its last across its frames; no stretch, no extra: 1 + 0
-  const extra = zoomed.map((segment) => {
-    const first = frame(segment.start)
-    const last = frame(segment.end) - 1
-    const held = segment.to === segment.from
+  const extra = zoomed.map((stretch) => {
+    const first = frame(stretch.start)
+    const last = frame(stretch.end) - 1
+    const held = stretch.to === stretch.from
     const progress = `(in-1-${first})/${Math.max(1, last - first)}`
     const eased = `(${progress})*(${progress})*(3-2*(${progress}))`
-    return `${held ? `${segment.from - 1}` : `(${segment.from - 1}+${segment.to - segment.from}*(${eased}))`}*between(in-1,${first},${last})`
+    return `${held ? `${stretch.from - 1}` : `(${stretch.from - 1}+${stretch.to - stretch.from}*(${eased}))`}*between(in-1,${first},${last})`
   }).join('+') || '0'
   // each corner expression first stores the zoom in variable 0 (the expressions share nothing), then reads it back
   const at = (expression: string): string => `'st(0,1+${extra});${expression}'`
@@ -29,6 +29,6 @@ export function zoomFilter(plan: ZoomPlan, fps: number): string {
   const top = `${plan.focus.y}*H*(1-1/ld(0))`
   const corners = [`x0=${at(left)}`, `y0=${at(top)}`, `x1=${at(`${left}+W/ld(0)`)}`, `y1=${at(top)}`, `x2=${at(left)}`, `y2=${at(`${top}+H/ld(0)`)}`, `x3=${at(`${left}+W/ld(0)`)}`, `y3=${at(`${top}+H/ld(0)`)}`]
   // frames outside every zoomed stretch are passed through by the timeline switch, so they are not resampled for nothing
-  const zoomedFrames = zoomed.map((segment) => `between(n,${frame(segment.start)},${frame(segment.end) - 1})`).join('+') || '0'
+  const zoomedFrames = zoomed.map((stretch) => `between(n,${frame(stretch.start)},${frame(stretch.end) - 1})`).join('+') || '0'
   return `perspective=${corners.join(':')}:interpolation=cubic:eval=frame:enable='${zoomedFrames}',setsar=1`
 }

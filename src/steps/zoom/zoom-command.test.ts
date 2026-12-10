@@ -33,7 +33,7 @@ describe('runZoom with fakes', () => {
 
     const plan: ZoomPlan = {
       strength: 1.12, focus: FOCUS,
-      segments: [{ start: 0, end: 4, from: 1, to: 1 }, { start: 4, end: 7, from: 1.12, to: 1.12 }],
+      stretches: [{ start: 0, end: 4, from: 1, to: 1 }, { start: 4, end: 7, from: 1.12, to: 1.12 }],
     }
     expect(result).toEqual({ plan, videoPath: '/fake/talk.cut.zoom.mp4', planPath: '/fake/talk.cut.zoom.json' })
     expect(rendered).toEqual([{ path: '/fake/talk.cut.zoom.mp4', plan }])
@@ -123,7 +123,7 @@ describe('runZoom with fakes', () => {
     const { plan } = await runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output: fakeOutputFolder(), ffmpeg })
 
     expect(plan.strength).toBe(1.18)
-    expect(plan.segments[1]?.to).toBe(1.18)
+    expect(plan.stretches[1]?.to).toBe(1.18)
   })
 
   it('zooms by the strength it is given, whatever the style, and reads the cut list it is pointed at', async () => {
@@ -134,7 +134,7 @@ describe('runZoom with fakes', () => {
     const { plan } = await runZoom({ video: join(dir, 'talk.cut.mp4'), cutList: join(dir, 'mine.json'), strength: 1.3, focus: FOCUS, output: fakeOutputFolder(), ffmpeg })
 
     expect(plan.strength).toBe(1.3)
-    expect(plan.segments).toHaveLength(2)
+    expect(plan.stretches).toHaveLength(2)
   })
 })
 

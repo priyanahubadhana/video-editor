@@ -54,7 +54,7 @@ export const zoomStep: Step<ZoomArgs, ZoomResult> = {
     ...(strength === undefined ? {} : { strength }),
     ...(env.signal === undefined ? {} : { signal: env.signal }),
   }),
-  format: ({ plan, videoPath, planPath, trimmed }) => `Zoomed in on ${plan.segments.filter((segment) => segment.to > 1).length} stretches: ${videoPath} (plan: ${planPath})${trimmed === true ? `, ${TRIMMED_NOTE}` : ''}`,
+  format: ({ plan, videoPath, planPath, trimmed }) => `Zoomed in on ${plan.stretches.filter((stretch) => stretch.to > 1).length} stretches: ${videoPath} (plan: ${planPath})${trimmed === true ? `, ${TRIMMED_NOTE}` : ''}`,
 }
 
 function parseStrength(text: string): number {
