@@ -19,7 +19,7 @@ export const CAPTION_COLOURS = {
   /** The word being spoken. */
   active: '#3A3566',
   /** The bar under the word being spoken. */
-  underline: '#D9CCF4',
+  underline: '#B9A6EA',
 } as const
 
 /** The 16:9 layout: 72 px, centred at 83% of the height. */

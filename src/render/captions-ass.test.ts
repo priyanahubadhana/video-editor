@@ -81,7 +81,7 @@ describe('buildAss', () => {
     const words = [{ text: 'welcome', start: 1, end: 1.4 }, { text: 'back', start: 1.5, end: 1.9 }]
     const ass = buildAss([{ text: 'welcome back', start: 1, end: 2, words }], HD)
 
-    const bars = ass.split('\n').filter((row) => row.includes('\\1c&HF4CCD9&')) // lavender #D9CCF4
+    const bars = ass.split('\n').filter((row) => row.includes('\\1c&HEAA6B9&')) // lavender edge #B9A6EA
     expect(bars.map((row) => row.split(',').slice(1, 3))).toEqual([['0:00:01.00', '0:00:01.40'], ['0:00:01.50', '0:00:01.90']])
     const lineLeft = 960 - textWidthPx('welcome back', 72) / 2
     const spans = bars.map((row) => {
@@ -154,7 +154,7 @@ describe('buildAss', () => {
     const words = [{ text: 'Hey', start: 0, end: 0.4 }, { text: 'everyone,', start: 0.5, end: 1 }]
     const ass = buildAss([{ text: 'Hey everyone,', start: 0, end: 1, words }], HD)
 
-    const bar = ass.split('\n').filter((row) => row.includes('\\1c&HF4CCD9&')).find((row) => row.includes('0:00:00.50')) ?? ''
+    const bar = ass.split('\n').filter((row) => row.includes('\\1c&HEAA6B9&')).find((row) => row.includes('0:00:00.50')) ?? ''
     const [x = 0] = /\\pos\((-?\d+),/.exec(bar)?.slice(1).map(Number) ?? []
     const xs = [...bar.slice(bar.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
     const lineLeft = 960 - textWidthPx('Hey everyone,', 72) / 2
@@ -166,7 +166,7 @@ describe('buildAss', () => {
     const words = [{ text: 'everyone', start: 0, end: 1 }]
     const ass = buildAss([{ text: 'everyone', start: 0, end: 1, words }], HD)
 
-    const bar = ass.split('\n').find((row) => row.includes('\\1c&HF4CCD9&')) ?? ''
+    const bar = ass.split('\n').find((row) => row.includes('\\1c&HEAA6B9&')) ?? ''
     const [, y = 0] = /\\pos\((-?\d+),(-?\d+)\)/.exec(bar)?.slice(1).map(Number) ?? []
     const ys = [...bar.slice(bar.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[2]))
     const baseline = 896 + (0.95 - 1.24 / 2) * 72 // text middle is the line box's middle; baseline sits 0.95 em below the box top
