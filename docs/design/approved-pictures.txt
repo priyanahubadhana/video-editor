@@ -1,0 +1,3 @@
+# Pictures the owner approved. One path or glob per line (from the repo root).
+# The rule guard blocks any edit to a file listed here (never-ever rule 6).
+docs/design/approved/**
