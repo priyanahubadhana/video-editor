@@ -1,3 +1,4 @@
+import { MAX_ZOOM_STRENGTH } from './zoom-plan.ts'
 import { STYLES, STYLE_PRESET_VERSION, type CutNumbers } from './style.ts'
 
 /** What was measured in one reference video. A number that could not be seen (no audio, no cuts) is absent. Times in seconds. */
@@ -34,7 +35,9 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[]): Learne
   const pause = median(videos.map((video) => median(video.cutPauses)).filter(isNumber))
   const padding = pause === undefined ? undefined : pause / 2
   const cut = padding === undefined ? {} : { cut: { minSilence: round(minSilenceFor(padding)), padding: round(padding) } }
-  return { preset: { id, version: STYLE_PRESET_VERSION, extends: 'normal', ...cut }, report: '' }
+  const punch = median(videos.map((video) => median(video.punches)).filter(isNumber))
+  const zoom = punch === undefined ? {} : { zoom: { strength: round(Math.min(MAX_ZOOM_STRENGTH, Math.max(1, punch))) } }
+  return { preset: { id, version: STYLE_PRESET_VERSION, extends: 'normal', ...cut, ...zoom }, report: '' }
 }
 
 /** The built-ins' cut numbers, by padding. */
