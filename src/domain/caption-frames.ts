@@ -28,6 +28,12 @@ const CONTRAST = 60
 
 const at = ({ pixels }: RgbFrame, i: number): Rgb => ({ r: pixels[3 * i] ?? 0, g: pixels[3 * i + 1] ?? 0, b: pixels[3 * i + 2] ?? 0 })
 const near = (a: Rgb, b: Rgb, tolerance: number): boolean => Math.abs(a.r - b.r) <= tolerance && Math.abs(a.g - b.g) <= tolerance && Math.abs(a.b - b.b) <= tolerance
+/** The tallest letters of the caption font stand this high, in em (measured from our own renders: 25 px for a 36 px em). */
+export const CAP_EM = 0.7
+
+/** A gap between letters this wide, in em, is a space between words. */
+const WORD_GAP_EM = 0.22
+
 /** Brightness, 0 to 255 (BT.601 weights). */
 export const brightness = ({ r, g, b }: Rgb): number => 0.299 * r + 0.587 * g + 0.114 * b
 
@@ -106,7 +112,15 @@ function readBox(frame: RgbFrame, region: Region, colour: Rgb, inRegion: Uint8Ar
   while (baseline > top && (rows[baseline - region.top] ?? 0) < 0.3 * peak) baseline--
   const capPx = baseline - top + 1
 
-  return { top: region.top, bottom: region.bottom, left: region.left, right: region.right, box: colour, text, capPx, words: 0 }
+  // words: runs of columns with ink, split where the gap is a space wide
+  const columns = new Uint8Array(boxWidth)
+  for (const glyph of glyphs) for (const i of glyph.pixels) columns[(i % width) - region.left] = 1
+  const gap = (WORD_GAP_EM * capPx) / CAP_EM
+  let words = 0; let empty = Infinity
+  for (const inked of columns) {
+    if (inked === 1) { if (empty >= gap) words++; empty = 0 } else empty++
+  }
+  return { top: region.top, bottom: region.bottom, left: region.left, right: region.right, box: colour, text, capPx, words }
 }
 
 /**
