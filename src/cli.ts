@@ -13,4 +13,10 @@ if (!isCutStyleName(style)) {
   console.error(`Unknown style "${style}". Styles: ${Object.keys(CUT_STYLES).join(', ')}`)
   process.exit(1)
 }
-console.log(runCut(clip, 'out', realFfmpeg, CUT_STYLES[style]))
+const noiseFlag = options.indexOf('--noise')
+const noiseDb = noiseFlag >= 0 ? Number(options[noiseFlag + 1]) : CUT_STYLES[style].noiseDb
+if (!Number.isFinite(noiseDb)) {
+  console.error("--noise needs a number in dB, for example --noise -30")
+  process.exit(1)
+}
+console.log(runCut(clip, 'out', realFfmpeg, { ...CUT_STYLES[style], noiseDb }))
