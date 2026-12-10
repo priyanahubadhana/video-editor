@@ -1,3 +1,4 @@
+import { isRecord } from './domain/is-record.ts'
 import type { SpeechPart } from './planner/speech-part.ts'
 
 /** What is saved in `<name>.cut.json`: the speech parts to keep, plus the settings that made them. */
@@ -40,8 +41,4 @@ function parsePart(value: unknown): SpeechPart {
     throw new Error('Cut list has a bad speech part')
   }
   return { start: value.start, end: value.end }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

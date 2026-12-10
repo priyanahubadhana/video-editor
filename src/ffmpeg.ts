@@ -1,3 +1,4 @@
+import { isRecord } from './domain/is-record.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -51,10 +52,6 @@ export function parseProbe(json: string, clip: string): ClipInfo {
   if (!Number.isFinite(fps) || fps <= 0) return fail('bad frame rate')
   if (!Number.isFinite(seconds) || seconds <= 0) return fail('no duration')
   return { seconds, fps }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 /** Runs one tool to the end and returns what it printed; throws a UserError when it cannot run or fails. */
