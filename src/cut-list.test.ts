@@ -11,4 +11,11 @@ describe('parseCutList', () => {
   it('rejects a cut list with a bad speech part', () => {
     expect(() => parseCutList(JSON.stringify({ ...valid, parts: [{ start: 0 }] }))).toThrow(/speech part/)
   })
+
+  it('reads the full settings of a new cut list, and still reads an old one without them', () => {
+    const full = { ...valid, minSilence: 0.5, padding: 0.12, joinFadeSeconds: 0.01 }
+
+    expect(parseCutList(JSON.stringify(full))).toEqual(full)
+    expect(parseCutList(JSON.stringify(valid))).toEqual(valid)
+  })
 })
