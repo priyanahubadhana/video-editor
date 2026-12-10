@@ -35,7 +35,7 @@ export function createTranscriber(env: NodeJS.ProcessEnv): Transcriber {
         const missing = 'code' in error && error.code === 'ENOENT'
         fail(new UserError(missing
           ? `Python was not found (${python}). Install Python 3 and then run: pip install pywhispercpp. Or set VE_PYTHON to the Python that has it.`
-          : `Python could not run (${python}): ${error.message}`, 2))
+          : `Python could not be started from ${python}; set VE_PYTHON to your Python program.`, 2, error.message))
       })
       child.on('close', (status) => {
         if (stop.wasStopped()) return fail(new UserError('Whisper was stopped before it finished.', 2))
