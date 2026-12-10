@@ -49,7 +49,7 @@ function learn(videos: readonly VideoMeasures[], read: (video: VideoMeasures) =>
 }
 
 /** Turns the measures of the reference videos into a preset and a report. Pure. */
-export function learnStyle(id: string, videos: readonly VideoMeasures[], _skipped: readonly SkippedVideo[] = []): LearnedStyle {
+export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped: readonly SkippedVideo[] = []): LearnedStyle {
   const pause = learn(videos, (video) => median(video.cutPauses))
   const punch = learn(videos, (video) => median(video.punches))
   const cutEvery = learn(videos, (video) => (video.shotChanges > 0 ? video.seconds / video.shotChanges : undefined))
@@ -70,6 +70,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], _skippe
     `# Learned style: ${id}`,
     '',
     `Learned from ${videos.length} ${videos.length === 1 ? 'video' : 'videos'}: ${names.join(', ')}.`,
+    ...(skipped.length === 0 ? [] : [`Skipped: ${skipped.map(({ name, reason }) => `${name} (${reason})`).join(', ')}.`]),
     '',
     cut === undefined || pause === undefined
       ? `- Pauses kept at cuts: not seen (no pause at a cut), so the cut comes from ${base.id}.`
