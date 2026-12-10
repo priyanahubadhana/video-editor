@@ -1,10 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import type { CaptionLine } from '../domain/caption-lines.ts'
-import { CAPTION_COLOURS, textWidthPx } from '../domain/caption-style.ts'
+import { CAPTION_COLOURS, LINE_BOX_EM, textWidthPx } from '../domain/caption-style.ts'
 import { buildAss } from './captions-ass.ts'
 
 const line = (text: string, start: number, end: number): CaptionLine => ({ text, start, end, words: [] })
 const HD = { width: 1920, height: 1080 }
+
+/** Where a line's pill and text land on screen, read back from the ASS (the text's em comes from the style its row names). */
+function placed(ass: string): { pillLeft: number; pillRight: number; textLeft: number; textRight: number } {
+  const rows = ass.split('\n')
+  const pillRow = rows.find((r) => r.startsWith('Dialogue: 0,')) ?? ''
+  const textRow = rows.find((r) => r.startsWith('Dialogue: 1,')) ?? ''
+  const [px = 0] = /\\pos\((-?\d+),/.exec(pillRow)?.slice(1).map(Number) ?? []
+  const xs = [...pillRow.slice(pillRow.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
+  const styleName = textRow.split(',')[3] ?? ''
+  const style = rows.find((r) => r.startsWith(`Style: ${styleName},`)) ?? ''
+  const em = Number(style.split(',')[2]) / LINE_BOX_EM
+  const [tx = 0] = /\\pos\((-?\d+),/.exec(textRow)?.slice(1).map(Number) ?? []
+  const text = textRow.slice(textRow.indexOf('}') + 1)
+  const width = textWidthPx(text, em)
+  return { pillLeft: px + Math.min(...xs), pillRight: px + Math.max(...xs), textLeft: tx - width / 2, textRight: tx + width / 2 }
+}
 
 describe('buildAss', () => {
   it('sets the canvas to the video size and styles the text Atkinson Hyperlegible Bold 72 px in ink, centred', () => {
@@ -113,5 +129,15 @@ describe('buildAss', () => {
 
     expect(contrast(CAPTION_COLOURS.ink, CAPTION_COLOURS.pill)).toBeGreaterThanOrEqual(7)
     expect(contrast(CAPTION_COLOURS.active, CAPTION_COLOURS.pill)).toBeGreaterThanOrEqual(7)
+  })
+
+  it('shrinks one very long word until pill and text sit inside the 5% safe margins of the frame', () => {
+    const ass = buildAss([line('W'.repeat(30), 0, 1)], HD)
+
+    const spot = placed(ass)
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(96) // 5% of 1920
+    expect(spot.pillRight).toBeLessThanOrEqual(1824)
+    expect(spot.textLeft).toBeGreaterThanOrEqual(96)
+    expect(spot.textRight).toBeLessThanOrEqual(1824)
   })
 })
