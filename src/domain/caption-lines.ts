@@ -6,6 +6,8 @@ export interface CaptionLine { readonly text: string; readonly start: number; re
 const MAX_WORDS = 3
 const MAX_CHARACTERS = 22
 /** A silence this long between two words starts a new line (seconds; the small slack absorbs float rounding). */
+/** A line stays on screen at least this long (seconds), unless the next line starts sooner. */
+const MIN_SHOWN = 0.5
 const PAUSE = 0.3 - 1e-9
 
 const toLine = (words: readonly Word[]): CaptionLine => ({
@@ -27,5 +29,10 @@ export function groupLines(words: readonly Word[]): CaptionLine[] {
     if (current !== undefined && !endsSentence(current) && word.start - (current[current.length - 1]?.end ?? 0) < PAUSE && current.length < MAX_WORDS && textLength([...current, word]) <= MAX_CHARACTERS) current.push(word)
     else groups.push([word])
   }
-  return groups.map(toLine)
+  const lines = groups.map(toLine)
+  return lines.map((line, i) => {
+    const heldTo = Math.max(line.end, line.start + MIN_SHOWN)
+    const next = lines[i + 1]
+    return { ...line, end: next === undefined ? heldTo : Math.min(heldTo, next.start) }
+  })
 }
