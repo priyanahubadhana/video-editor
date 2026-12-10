@@ -4,7 +4,7 @@ import { learnStyle, type LearnedPreset, type VideoMeasures } from '../../domain
 import { STYLES, STYLE_PRESET_VERSION, parseStyle } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { Step } from '../step.ts'
-import { FLAG_HELP } from '../flags.ts'
+import { FLAG_HELP, outDirFrom } from '../flags.ts'
 import { measureVideo } from './measure-video.ts'
 
 /** What the owner asked for, already checked: the reference videos (only read), the style's name and where its files go. */
@@ -43,7 +43,7 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
   parse([folder], flags) {
     if (folder === undefined) throw new UserError(`Usage: node src/cli.ts ${this.usage()}`, 1)
     const name = flags.get('--name') ?? nameFrom(folder)
-    return { folder, videos: listVideos(folder), name: checkedName(name), outDir: flags.get('--out') ?? folder }
+    return { folder, videos: listVideos(folder), name: checkedName(name), outDir: flags.has('--out') ? outDirFrom(flags) : folder }
   },
   async run({ videos, name, outDir }, env) {
     const say = env.log ?? (() => {})
