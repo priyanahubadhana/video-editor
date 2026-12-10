@@ -97,8 +97,9 @@ export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeAre
       const bars = stretches(line).flatMap(({ start, end, active }) => {
         if (active === undefined) return []
         const before = line.words.slice(0, active).map((word) => word.text).join(' ')
-        const left = lineLeft + textWidthPx(active === 0 ? '' : `${before} `, sizePx)
-        const width = Math.round(textWidthPx(line.words[active]?.text ?? '', sizePx))
+        const [, leading = '', letters = ''] = /^([^\p{L}\p{N}]*)(.*?)[^\p{L}\p{N}]*$/su.exec(line.words[active]?.text ?? '') ?? []
+        const left = lineLeft + textWidthPx(`${active === 0 ? '' : `${before} `}${leading}`, sizePx)
+        const width = Math.round(textWidthPx(letters, sizePx))
         const thickness = Math.round(UNDERLINE.thickness * sizePx)
         return [`Dialogue: 0,${assTime(start)},${assTime(end)},${style},,0,0,0,,{\\an7\\pos(${Math.round(left)},${centreY + Math.round(UNDERLINE.below * sizePx)})\\bord0\\shad0\\1c${assColour(CAPTION_COLOURS.underline).replace('&H00', '&H')}&\\p1}${roundedRectangle(width, thickness, Math.floor(thickness / 2))}{\\p0}`]
       })
