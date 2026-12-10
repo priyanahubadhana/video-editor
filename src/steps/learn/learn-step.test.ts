@@ -372,4 +372,16 @@ describe('learnStep.run says how long it will take', () => {
 
     expect(lines[0]).toBe('2 videos, 60 min of video to measure: this takes roughly 15 to 60 min.')
   })
+
+  it('tells a video under a minute long in seconds, not rounded up to a minute', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    const lines: string[] = []
+    const ffmpeg = calmReference({ probe: () => ({ seconds: 24, fps: 25 }), shotChanges: () => [] })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]), log: (line) => { lines.push(line) } }
+
+    await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(lines[0]).toBe('1 video, 24 s of video to measure: this takes under a minute.')
+  })
 })
