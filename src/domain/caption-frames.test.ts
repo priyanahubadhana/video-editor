@@ -95,6 +95,13 @@ describe('captionsSeen', () => {
 
     expect(captionsSeen(frames, { width: 960, height: 540 })?.doubts).toEqual(['unusual position'])
   })
+  it('doubts a reading where many boxes sit away from the caption band (low confidence)', () => {
+    const elsewhere = { centreY: 0.6 }
+    const frames = [seen({ words: 3 }), seen({ words: 2, ...elsewhere }), seen({ words: 1 }), seen({ words: 3, ...elsewhere }), seen({ words: 2 }),
+      seen({ words: 1, ...elsewhere }), seen({ words: 3 }), seen({ words: 2, ...elsewhere }), seen({ words: 1 }), seen({ words: 2 })]
+
+    expect(captionsSeen(frames, { width: 960, height: 540 })?.doubts).toEqual(['unsteady band'])
+  })
 })
 
 describe('readCaptions', () => {
