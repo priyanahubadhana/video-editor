@@ -3,7 +3,7 @@ import type { SilenceOptions } from '../../adapters/ffmpeg.ts'
 import type { WorkFolder } from '../../adapters/output-folder.ts'
 import { pausesAtCuts } from '../../domain/cut-pauses.ts'
 import { readCaption, readCaptions, type CaptionReading, type FrameCaption } from '../../domain/caption-frames.ts'
-import type { VideoMeasures } from '../../domain/learn-style.ts'
+import type { Absence, VideoMeasures } from '../../domain/learn-style.ts'
 import type { VideoSize } from '../../domain/video-size.ts'
 import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import { readJoin } from '../../domain/punch-in.ts'
@@ -55,9 +55,11 @@ export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, tra
   const cuts = joins.map((join) => join.time)
   const punches = joins.flatMap((join) => (join.punch === undefined ? [] : [join.punch]))
   const reading = measureCaptions(ffmpeg, clip, info.seconds, size, signal)
+  const absent: Absence[] = reading.kind === 'captions' ? [] : ['captions']
   const measures = {
     name: basename(clip), seconds: info.seconds, shotChanges: cuts.length, punches,
     ...(reading.kind === 'captions' ? { captions: reading.captions } : {}), ...(reading.kind === 'titles' ? { titles: true } : {}),
+    ...(absent.length === 0 ? {} : { absent }),
   }
   if (!audio) return { ...measures, cutPauses: [] }
 
