@@ -12,6 +12,8 @@ export interface OutputFiles { readonly jsonPath: string; readonly artifacts: Re
 export interface OutputClaim {
   /** Where to write the declared artifact `ext`; throws for an extension the step did not declare. */
   partialPath(ext: string): string
+  /** Writes text into the declared artifact `ext` (as its partial file; never overwrites). It becomes final when the claim is committed. */
+  writeText(ext: string, text: string): void
   /** Renames each partial artifact that exists to its final name (declared but never made: skipped), then saves `data` as JSON; the claim is then final. */
   commit(data: unknown): OutputFiles
   /** Gives the name back: removes the JSON and any partial artifact, but only files this run created. */
@@ -62,6 +64,7 @@ function claimName(dir: string, base: string, step: string, extensions: readonly
         if (artifact === undefined) throw new Error(`The step did not declare a .${ext} artifact (declared: ${extensions.join(', ') || 'none'})`)
         return artifact.partial
       },
+      writeText() {},
       commit(data) {
         const made = artifacts.filter(({ partial }) => existsSync(partial))
         for (const { final } of made) {

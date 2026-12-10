@@ -29,6 +29,7 @@ export function fakeOutputFolder<Saved = unknown>(): OutputFolder & { readonly e
       const name = `/fake/${base}.${step}`
       return {
         partialPath: (ext) => `${name}.${ext}`,
+        writeText: (ext) => { events.push(`writeText ${ext}`) },
         commit: (data) => {
           events.push('commit'); saved.push(data as Saved)
           return { jsonPath: `${name}.json`, artifacts: Object.fromEntries(extensions.map((ext) => [ext, `${name}.${ext}`])) }
