@@ -26,6 +26,7 @@ function parseFlags(options: readonly string[]): Map<Flag, string> {
     if (!isFlag(option)) return fail(`Unknown option "${option}". Valid flags: ${Object.keys(FLAGS).join(', ')}`)
     const value = options[i + 1]
     if (value === undefined || value.startsWith('--')) return fail(FLAGS[option])
+    if (values.has(option)) return fail(`${option} given twice`)
     values.set(option, value)
   }
   return values
