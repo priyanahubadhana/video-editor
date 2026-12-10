@@ -219,6 +219,20 @@ describe('cut command safety (end to end)', () => {
     expect(readdirSync(join(dir, 'elsewhere')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4'])
   })
 
+  it('--out pointing at an existing file exits 1 with a plain message (no stack trace) and leaves the file alone', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause)
+    writeFileSync(join(dir, 'edits'), 'not a folder')
+
+    const result = cut(dir, clip, '--out', 'edits')
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('edits')
+    expect(result.stderr).toContain('is a file')
+    expect(result.stderr).not.toContain('    at ')
+    expect(readFileSync(join(dir, 'edits'), 'utf8')).toBe('not a folder')
+  })
+
   it('running from inside inbox/ is refused with exit 1 and outputs never land under inbox/', () => {
     const dir = tempDir()
     const inbox = join(dir, 'inbox')
