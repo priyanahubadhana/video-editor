@@ -1,0 +1,185 @@
+import { mkdirSync, readFileSync, symlinkSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { UserError } from '../../domain/user-error.ts'
+import type { Transcriber } from '../../adapters/whisper.ts'
+import { realOutputFolder } from '../../adapters/output-folder.ts'
+import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
+import { useTempDirs } from '../../testing/run-cli.ts'
+import { spoken } from '../../testing/words.ts'
+import { parseArgs } from '../../parse-args.ts'
+import { STEPS } from '../index.ts'
+import { command, type StepEnv } from '../step.ts'
+import { editStep } from './edit-step.ts'
+
+/** An ffmpeg whose three video passes each write a small file saying which pass made it. */
+const writingFfmpeg = () => fakeFfmpeg({
+  detectSilence: () => [],
+  render: async (_clip, _plan, output) => { writeFileSync(output, 'cut video') },
+  zoom: async (_clip, _plan, output) => { writeFileSync(output, 'zoomed video') },
+  burnSubtitles: async (_clip, _ass, _fonts, output) => { writeFileSync(output, 'captioned video') },
+})
+
+describe('edit', () => {
+  const tempDir = useTempDirs('edit-step-')
+
+  /** Runs `edit` on a pretend raw clip in a temp folder, collecting what it printed. */
+  async function runEdit(extra: readonly string[] = [], env: Partial<StepEnv> = {}): Promise<{ dir: string; lines: string[]; final: string }> {
+    const dir = tempDir()
+    const lines: string[] = []
+    const prepared = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out'), ...extra])
+    const final = await prepared.run({
+      ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello', 'there'])),
+      log: (line) => lines.push(line), ...env,
+    })
+    return { dir, lines, final }
+  }
+
+  it('runs cut, then zoom, then caption, telling each step as it starts and what it made, then names the finished file', async () => {
+    const { dir, lines, final } = await runEdit()
+
+    expect(lines).toHaveLength(6)
+    expect(lines.slice(0, 2)).toEqual(['Step 1 of 3: cut', 'Cut: 4.00 s -> 4.00 s (0% removed), style normal, noise floor -35 dB - nothing to cut, re-encoded copy written'])
+    expect(lines[2]).toBe('Step 2 of 3: zoom')
+    expect(lines[3]).toMatch(/^Zoomed in on 0 stretches: .*talk\.cut\.zoom\.mp4/)
+    expect(lines[4]).toBe('Step 3 of 3: caption')
+    expect(lines[5]).toMatch(/^Captioned 2 words in 1 lines: .*talk\.cut\.zoom\.captioned\.mp4/)
+    expect(final).toBe(`Finished: ${join(dir, 'out', 'talk.edited.mp4')}`)
+    expect(readFileSync(join(dir, 'out', 'talk.edited.mp4'), 'utf8')).toBe('captioned video')
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual([
+      'talk.cut.json', 'talk.cut.mp4', 'talk.cut.zoom.json', 'talk.cut.zoom.mp4',
+      'talk.cut.zoom.captioned.mp4', 'talk.cut.zoom.captioned.srt', 'talk.cut.zoom.captioned.words.json', 'talk.edited.json', 'talk.edited.mp4',
+    ].sort())
+  })
+
+  it('follows --style: the cut uses the style and the zoom strength is the style\'s strength', async () => {
+    const strengths: number[] = []
+    const ffmpeg = fakeFfmpeg({
+      ...writingFfmpeg(),
+      zoom: async (_clip, plan, output) => { strengths.push(plan.strength); writeFileSync(output, 'zoomed video') },
+    })
+
+    const { dir } = await runEdit(['--style', 'punchy'], { ffmpeg })
+
+    expect(strengths).toEqual([1.18])
+    expect(JSON.parse(readFileSync(join(dir, 'out', 'talk.cut.json'), 'utf8')).style).toBe('punchy')
+  })
+
+  it('stops at a failing step with that step\'s plain error, keeping the finished steps\' files and making no edited file', async () => {
+    const dir = tempDir()
+    const deaf = fakeTranscriber([])
+    const failure = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out')]).run({
+      ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: deaf,
+    })
+
+    await expect(failure).rejects.toThrow(UserError)
+    await expect(failure).rejects.toThrow(/no speech I could hear/)
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4', 'talk.cut.zoom.json', 'talk.cut.zoom.mp4'])
+  })
+
+  it('never overwrites: a file already called <base>.edited.mp4 stays as it was and the new one gets the next name', async () => {
+    const dir = tempDir()
+    mkdirSync(join(dir, 'out'))
+    writeFileSync(join(dir, 'out', 'talk.edited.mp4'), "the owner's own file")
+
+    const prepared = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out')])
+    const final = await prepared.run({ ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello'])) })
+
+    expect(final).toBe(`Finished: ${join(dir, 'out', 'talk.edited-2.mp4')}`)
+    expect(readFileSync(join(dir, 'out', 'talk.edited.mp4'), 'utf8')).toBe("the owner's own file")
+    expect(readFileSync(join(dir, 'out', 'talk.edited-2.mp4'), 'utf8')).toBe('captioned video')
+  })
+
+  it('refuses an --out that is inside inbox/ before any step makes a file', async () => {
+    const dir = tempDir()
+    mkdirSync(join(dir, 'inbox'))
+
+    const failure = command(editStep).prepare([join(dir, 'inbox', 'talk.mov'), '--out', join(dir, 'inbox')]).run({
+      ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello'])),
+    })
+
+    await expect(failure).rejects.toThrow(/Refusing to write into inbox/)
+    expect(readdirSync(join(dir, 'inbox'))).toEqual([])
+  })
+
+  it('refuses an --out that is a symlink into inbox/ (a different spelling of the same folder)', async () => {
+    const dir = tempDir()
+    mkdirSync(join(dir, 'inbox'))
+    symlinkSync(join(dir, 'inbox'), join(dir, 'harmless'))
+
+    const failure = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'harmless')]).run({
+      ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello'])),
+    })
+
+    await expect(failure).rejects.toThrow(/Refusing to write into inbox/)
+    expect(readdirSync(join(dir, 'inbox'))).toEqual([])
+  })
+
+  it('Ctrl+C during the zoom pass removes only the zoom step\'s partial files; the cut files stay and no later step starts', async () => {
+    const dir = tempDir()
+    const stop = new AbortController()
+    let burned = false
+    const ffmpeg = fakeFfmpeg({
+      ...writingFfmpeg(),
+      zoom: async (_clip, _plan, output) => { writeFileSync(output, 'half a zoom'); stop.abort(); throw stop.signal.reason },
+      burnSubtitles: async () => { burned = true },
+    })
+
+    const failure = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out')]).run({
+      ffmpeg, outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello'])), signal: stop.signal,
+    })
+
+    await expect(failure).rejects.toThrow()
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4'])
+    expect(burned).toBe(false)
+  })
+
+  it('Ctrl+C right after the cut finishes starts no zoom: the cut files stay and nothing else is made', async () => {
+    const dir = tempDir()
+    const stop = new AbortController()
+    let zoomed = false
+    const ffmpeg = fakeFfmpeg({
+      ...writingFfmpeg(),
+      render: async (_clip, _plan, output) => { writeFileSync(output, 'cut video'); stop.abort() },
+      zoom: async () => { zoomed = true },
+    })
+
+    const failure = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out')]).run({
+      ffmpeg, outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello'])), signal: stop.signal,
+    })
+
+    await expect(failure).rejects.toThrow()
+    expect(zoomed).toBe(false)
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4'])
+  })
+
+  it('refuses an unknown style with exit 1 before anything runs, listing the styles', () => {
+    let error: unknown
+    try { command(editStep).prepare(['talk.mov', '--style', 'turbo']) } catch (caught) { error = caught }
+
+    expect(error).toBeInstanceOf(UserError)
+    expect((error as UserError).exitCode).toBe(1)
+    expect((error as UserError).message).toContain('calm, normal, punchy')
+  })
+
+  it('passes --words to the listening step and applies --fix to the captions it makes', async () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'words.txt'), 'Pocock\n')
+    writeFileSync(join(dir, 'fixes.txt'), 'hello => hi\n')
+    const heardWith: (readonly string[])[] = []
+    const transcriber: Transcriber = { transcribe: async (_wav, _signal, extraWords) => { heardWith.push(extraWords ?? []); return spoken(['hello', 'there']) } }
+
+    await command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out'), '--words', join(dir, 'words.txt'), '--fix', join(dir, 'fixes.txt')])
+      .run({ ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber })
+
+    expect(heardWith).toEqual([['Pocock']])
+    expect(readFileSync(join(dir, 'out', 'talk.cut.zoom.captioned.srt'), 'utf8')).toContain('hi there')
+  })
+
+  it('is a command of the CLI: its words are read by the command table', () => {
+    let error: unknown
+    try { parseArgs(STEPS, ['edit', 'talk.mov', '--style', 'turbo']) } catch (caught) { error = caught }
+
+    expect((error as UserError).message).toContain('Unknown style "turbo"')
+  })
+})

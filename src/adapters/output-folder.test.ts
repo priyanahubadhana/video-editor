@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realOutputFolder } from './output-folder.ts'
@@ -84,3 +84,43 @@ describe('realOutputFolder: naming the data file', () => {
   })
 })
 
+
+describe('realOutputFolder: filling an artifact from a finished file', () => {
+  const tempDir = useTempDirs('output-folder-link-')
+
+  it('makes the partial artifact the same file as the source, and it becomes final on commit with the source kept', () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'talk.captioned.mp4'), 'the captioned video')
+    const claim = realOutputFolder(dir).claim('talk', 'edited', ['mp4'])
+
+    claim.linkOrCopy('mp4', join(dir, 'talk.captioned.mp4'))
+    claim.commit({ source: 'talk' })
+
+    expect(readFileSync(join(dir, 'talk.edited.mp4'), 'utf8')).toBe('the captioned video')
+    expect(readFileSync(join(dir, 'talk.captioned.mp4'), 'utf8')).toBe('the captioned video')
+  })
+
+  it.each(['EXDEV', 'EPERM'])('makes a separate copy when linking fails with %s', (code) => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'talk.captioned.mp4'), 'the captioned video')
+    const noLinks = (): never => { throw Object.assign(new Error(code), { code }) }
+    const claim = realOutputFolder(dir, noLinks).claim('talk', 'edited', ['mp4'])
+
+    claim.linkOrCopy('mp4', join(dir, 'talk.captioned.mp4'))
+    claim.commit({ source: 'talk' })
+
+    expect(readFileSync(join(dir, 'talk.edited.mp4'), 'utf8')).toBe('the captioned video')
+    expect(statSync(join(dir, 'talk.edited.mp4')).ino).not.toBe(statSync(join(dir, 'talk.captioned.mp4')).ino)
+  })
+
+  it('never overwrites a file already at the copy target', () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'talk.captioned.mp4'), 'the captioned video')
+    const noLinks = (): never => { throw Object.assign(new Error('EXDEV'), { code: 'EXDEV' }) }
+    const claim = realOutputFolder(dir, noLinks).claim('talk', 'edited', ['mp4'])
+    writeFileSync(join(dir, 'talk.edited.partial.mp4'), 'someone else')
+
+    expect(() => claim.linkOrCopy('mp4', join(dir, 'talk.captioned.mp4'))).toThrow(/EEXIST/)
+    expect(readFileSync(join(dir, 'talk.edited.partial.mp4'), 'utf8')).toBe('someone else')
+  })
+})

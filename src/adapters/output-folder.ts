@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, copyFileSync, linkSync, existsSync, fstatSync, lstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 
@@ -14,6 +14,8 @@ export interface OutputClaim {
   partialPath(ext: string): string
   /** Writes text into the declared artifact `ext` (as its partial file; never overwrites). It becomes final when the claim is committed. */
   writeText(ext: string, text: string): void
+  /** Fills the declared artifact `ext` (as its partial file) with `source`: a hard link when the disk allows, else a copy. Never overwrites; becomes final when the claim is committed. */
+  linkOrCopy(ext: string, source: string): void
   /** Renames each partial artifact that exists to its final name (declared but never made: skipped), then saves `data` as JSON; the claim is then final. */
   commit(data: unknown): OutputFiles
   /** Gives the name back: removes the JSON and any partial artifact, but only files this run created. */
@@ -45,7 +47,7 @@ const taken = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false
  * Claims `<base>.<step>`, or `<base>.<step>-2`, `-3`, ... by creating its .json with 'wx': only one process can win a name.
  * A name where any declared artifact (final or partial) already exists is skipped, so abandoning never removes a file that was not made by this run.
  */
-function claimName(dir: string, base: string, step: string, extensions: readonly string[], dataExtension: string): OutputClaim {
+function claimName(dir: string, base: string, step: string, extensions: readonly string[], dataExtension: string, link: Linker): OutputClaim {
   for (let n = 1; ; n++) {
     const name = n === 1 ? `${base}.${step}` : `${base}.${step}-${n}`
     const jsonPath = join(dir, `${name}.${dataExtension}`)
@@ -70,6 +72,14 @@ function claimName(dir: string, base: string, step: string, extensions: readonly
       writeText(ext, text) {
         // 'wx': the partial name is this run's own; if anything is already there, stop rather than overwrite
         writeFileSync(this.partialPath(ext), text, { flag: 'wx' })
+      },
+      linkOrCopy(ext, source) {
+        const partial = this.partialPath(ext)
+        // a hard link costs no disk and no time; another disk or a file system without links falls back to a copy that refuses to overwrite
+        try { link(source, partial) } catch (error) {
+          if (error instanceof Error && 'code' in error && error.code === 'EEXIST') throw error
+          copyFileSync(source, partial, constants.COPYFILE_EXCL)
+        }
       },
       commit(data) {
         const made = artifacts.filter(({ partial }) => taken(partial))
@@ -96,7 +106,10 @@ function claimName(dir: string, base: string, step: string, extensions: readonly
   }
 }
 
-export function realOutputFolder(dir: string): OutputFolder {
+/** Makes `path` a hard link to `existing`; fs.linkSync in the real program, a stand-in in tests. */
+export type Linker = (existing: string, path: string) => void
+
+export function realOutputFolder(dir: string, link: Linker = linkSync): OutputFolder {
   return {
     assertWritable() {
       if (existsSync(dir) && !statSync(dir).isDirectory()) {
@@ -109,7 +122,7 @@ export function realOutputFolder(dir: string): OutputFolder {
     },
     claim(base, step, extensions = [], dataExtension = 'json') {
       mkdirSync(dir, { recursive: true })
-      return claimName(dir, base, step, extensions, dataExtension)
+      return claimName(dir, base, step, extensions, dataExtension, link)
     },
   }
 }
