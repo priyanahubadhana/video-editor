@@ -31,4 +31,16 @@ describe('cut command safety (end to end)', () => {
     expect(sha(join(dir, 'out/talk.cut.mp4'))).toBe(firstHash)
     expect(readFileSync(join(dir, 'out/talk.cut.json'), 'utf8')).toBe(firstJson)
   })
+
+  it('a missing file exits 1 with a plain message and writes nothing', () => {
+    const dir = tempDir()
+
+    const result = cut(dir, join(dir, 'nope.mp4'))
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('nope.mp4')
+    expect(result.stderr).toContain('not found')
+    expect(result.stderr).not.toContain('    at ')
+    expect(existsSync(join(dir, 'out'))).toBe(false)
+  })
 })
