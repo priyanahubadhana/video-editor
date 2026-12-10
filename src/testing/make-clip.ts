@@ -1,0 +1,36 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+export interface ToneOrSilence { readonly kind: 'tone' | 'silence'; readonly seconds: number }
+
+export function makeTempDir(prefix: string): string {
+  return mkdtempSync(join(tmpdir(), prefix))
+}
+
+/** Writes a 25 fps test clip (testsrc video + tone/silence audio in the given order) and returns its path. */
+export function makeClip(dir: string, name: string, pieces: readonly ToneOrSilence[]): string {
+  const total = pieces.reduce((sum, piece) => sum + piece.seconds, 0)
+  const audioInputs = pieces.flatMap((piece) => [
+    '-f', 'lavfi', '-t', String(piece.seconds), '-i',
+    piece.kind === 'tone' ? 'sine=frequency=440:sample_rate=48000' : 'anullsrc=r=48000:cl=mono',
+  ])
+  const concatInputs = pieces.map((_, i) => `[${i + 1}:a]`).join('')
+  const path = join(dir, name)
+  execFileSync('ffmpeg', [
+    '-y', '-loglevel', 'error',
+    '-f', 'lavfi', '-t', String(total), '-i', 'testsrc=size=320x180:rate=25',
+    ...audioInputs,
+    '-filter_complex', `${concatInputs}concat=n=${pieces.length}:v=0:a=1[a]`,
+    '-map', '0:v', '-map', '[a]',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path,
+  ])
+  return path
+}
+
+/** Container duration in seconds, read with ffprobe. */
+export function probeSeconds(path: string): number {
+  const out = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path])
+  return Number(out.toString().trim())
+}
