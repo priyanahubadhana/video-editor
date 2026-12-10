@@ -16,4 +16,12 @@ describe('readCaption', () => {
   it('counts the words in the box by the wide gaps between them', () => {
     expect([1, 3, 5].map((words) => readCaption(captionFrame({ words }))?.words)).toEqual([1, 3, 5])
   })
+  it.each([
+    ['a plain frame', captionFrame({ words: 0 })],
+    ['a box in a corner (a timestamp)', captionFrame({ centreX: 0.1, centreY: 0.05 })],
+    ['a box with nothing written in it', captionFrame({ text: CREAM })],
+    ['letters too close to the box colour to read', captionFrame({ text: { r: 215, g: 205, b: 190 } })],
+  ])('finds no caption in %s', (_what, frame) => {
+    expect(readCaption(frame)).toBeUndefined()
+  })
 })
