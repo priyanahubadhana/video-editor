@@ -163,7 +163,7 @@ function learnCaption(videos: readonly VideoMeasures[]): LearnedCaption | undefi
 
 /** The report's caption lines: what each layout looks like in plain words, and what was not learned. */
 function captionLines(caption: LearnedCaption | undefined, base: string): string[] {
-  if (caption === undefined) return []
+  if (caption === undefined) return [`- Captions: none seen, so the caption look comes from ${base} (unsure, not learned). Captions without a box around the words are not read yet.`]
   const { pill, ink } = caption.colours
   const look = (layout: LearnedLayout, frameHeight: number): string => {
     const words = layout.limits.maxWords
