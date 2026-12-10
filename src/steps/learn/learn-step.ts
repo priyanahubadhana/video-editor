@@ -5,7 +5,7 @@ import { STYLES, STYLE_PRESET_VERSION, parseStyle } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { Step } from '../step.ts'
 import { FLAG_HELP, outDirFrom } from '../flags.ts'
-import { measureVideo } from './measure-video.ts'
+import { UnusableVideo, measureVideo } from './measure-video.ts'
 
 /** What the owner asked for, already checked: the reference videos (only read), the style's name and where its files go. */
 export interface LearnArgs {
@@ -63,11 +63,12 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
         say(`Measuring ${i + 1} of ${videos.length}: ${basename(video)}`)
         try {
           measured.push(await measureVideo(video, work, env))
-        } catch {
+        } catch (error) {
           // a stop is not a broken video
           env.signal?.throwIfAborted()
-          say(`Skipping ${basename(video)}: ${UNREADABLE}`)
-          unreadable.push({ name: basename(video), reason: UNREADABLE })
+          const reason = error instanceof UnusableVideo ? error.reason : UNREADABLE
+          say(`Skipping ${basename(video)}: ${reason}`)
+          unreadable.push({ name: basename(video), reason })
         }
         env.signal?.throwIfAborted()
       }

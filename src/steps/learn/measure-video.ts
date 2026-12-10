@@ -49,12 +49,24 @@ function measureCaptions(ffmpeg: Ffmpeg, clip: string, seconds: number, size: Vi
   return { reading: readCaptions(seen, frameSize, 1 / fps), boxSeen: seen.some((frame) => frame !== undefined) }
 }
 
+/** No talking-head video is wider or taller than this many times the other side (32:9 is 3.6); past it, reading frames would only waste memory. */
+const MOST_STRETCHED = 4
+
+/** A video that is a readable file but not one to measure; `reason` says why in plain words, for the report. */
+export class UnusableVideo extends Error {
+  readonly reason: string
+  constructor(reason: string) { super(reason); this.reason = reason }
+}
+
 /** Measures one reference video (only reading it): the joins (new shots, and punch-ins in pauses), the pause kept at each, the punch-in at each, the caption look, words heard and loudness. */
 export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, transcriber, signal }: StepEnv): Promise<VideoMeasures> {
   const info = ffmpeg.probe(clip)
+  const size = ffmpeg.videoSize(clip)
+  if (Math.max(size.width / size.height, size.height / size.width) > MOST_STRETCHED) {
+    throw new UnusableVideo(`its picture is ${size.width} x ${size.height}, too wide or too tall for a video to learn from`)
+  }
   const audio = ffmpeg.hasAudio(clip)
   const silences = audio ? ffmpeg.detectSilence(clip, PAUSE, info) : []
-  const size = ffmpeg.videoSize(clip)
   const frameSize = { width: FRAME_WIDTH, height: Math.max(1, Math.round((FRAME_WIDTH * size.height) / size.width)) }
   const frame = 1 / info.fps
   // without sound there are no pauses to tell joins by, so every possible join is checked
