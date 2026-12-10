@@ -51,13 +51,14 @@ function learn(videos: readonly VideoMeasures[], read: (video: VideoMeasures) =>
 /** Turns the measures of the reference videos into a preset and a report. Pure. */
 export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped: readonly SkippedVideo[] = []): LearnedStyle {
   const pause = learn(videos, (video) => median(video.cutPauses))
-  const punch = learn(videos, (video) => median(video.punches))
+  // how much closer (0.12 for 1.12), so videos are compared on the zoom itself, not on the strength number around 1
+  const punch = learn(videos, (video) => { const strength = median(video.punches); return strength === undefined ? undefined : strength - 1 })
   const cutEvery = learn(videos, (video) => (video.shotChanges > 0 ? video.seconds / video.shotChanges : undefined))
   const pace = learn(videos, (video) => (video.words === undefined ? undefined : video.words / (video.seconds / 60)))
   const lufs = learn(videos, (video) => video.lufs)
 
   const cut = pause === undefined ? undefined : { minSilence: round(minSilenceFor(pause.value / 2)), padding: round(pause.value / 2) }
-  const strength = punch === undefined ? undefined : round(Math.min(MAX_ZOOM_STRENGTH, Math.max(1, punch.value)))
+  const strength = punch === undefined ? undefined : round(Math.min(MAX_ZOOM_STRENGTH, Math.max(1, 1 + punch.value)))
   const base = cut === undefined ? DEFAULT_STYLE : closestInPace(cut.padding)
   const preset: LearnedPreset = {
     id, version: STYLE_PRESET_VERSION, extends: base.id,
@@ -86,7 +87,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
     unsureLine([
       ['pauses kept at cuts', pause, seconds],
       ['time between cuts', cutEvery, seconds],
-      ['punch-in zoom', punch, (value) => String(round(value))],
+      ['punch-in zoom', punch, (value) => String(round(1 + value))],
       ['words a minute', pace, (value) => String(Math.round(value))],
       ['loudness', lufs, (value) => `${Math.round(value)} LUFS`],
     ]),
