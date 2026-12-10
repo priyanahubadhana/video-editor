@@ -19,6 +19,8 @@ export interface CaptionDrawing {
   readonly letters?: number
   /** Two boxes stacked 0.1 em apart around centreY, each holding `words` words (a wrapped Shorts caption). */
   readonly stacked?: boolean
+  /** How far apart stacked boxes are, in em (default 0.1); 0 makes them touch, so they read as one box holding two lines. */
+  readonly stackGapEm?: number
   /**
    * The word being spoken (counted from 0): drawn with its own number of letters, in its own colour, with a bar 0.06 em thick 0.64 em below
    * the text's middle, in a box 1.65 em high (as our renderer draws it).
@@ -30,7 +32,7 @@ export interface CaptionDrawing {
  * A frame with one caption drawn on a flat background: block letters (0.5 em wide, 0.1 em apart, 0.3 em between words, the em being capPx / 0.7)
  * in a box reaching 0.3 em past the letters on every side. Fixed data, so a test sees exactly what it asked for.
  */
-export function captionFrame({ width = 960, height = 540, background = GREY, box = CREAM, text = INK, centreX = 0.5, centreY = 0.83, capPx = 25, words = 3, letters = 3, stacked = false, spoken }: CaptionDrawing = {}): RgbFrame {
+export function captionFrame({ width = 960, height = 540, background = GREY, box = CREAM, text = INK, centreX = 0.5, centreY = 0.83, capPx = 25, words = 3, letters = 3, stacked = false, stackGapEm = 0.1, spoken }: CaptionDrawing = {}): RgbFrame {
   const pixels = new Uint8Array(width * height * 3)
   const paint = (left: number, top: number, w: number, h: number, colour: Rgb): void => {
     for (let y = Math.max(0, top); y < Math.min(height, top + h); y++) {
@@ -50,7 +52,7 @@ export function captionFrame({ width = 960, height = 540, background = GREY, box
   const textWidth = wordLeft(words) - wordGap
   const padY = spoken === undefined ? pad : Math.round(0.825 * em - capPx / 2)
   const boxHeight = capPx + 2 * padY
-  const middles = stacked ? [-0.5, 0.5].map((side) => centreY * height + side * (boxHeight + Math.round(0.1 * em))) : [centreY * height]
+  const middles = stacked ? [-0.5, 0.5].map((side) => centreY * height + side * (boxHeight + Math.round(stackGapEm * em))) : [centreY * height]
   for (const middle of middles) {
     const left = Math.round(centreX * width - textWidth / 2)
     const top = Math.round(middle - capPx / 2)

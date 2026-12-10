@@ -44,6 +44,11 @@ describe('readCaption', () => {
     expect(caption === undefined ? undefined : { middle: (caption.top + caption.bottom) / 2 / 540, words: caption.words, capPx: caption.capPx })
       .toEqual({ middle: expect.closeTo(0.55, 2) as number, words: 4, capPx: 18 })
   })
+  it('reads one box holding two lines line by line: the height of one line, the words of both, two lines', () => {
+    const caption = readCaption(captionFrame({ width: 304, height: 540, centreY: 0.55, capPx: 18, words: 2, letters: 2, stacked: true, stackGapEm: 0 }))
+
+    expect(caption === undefined ? undefined : { words: caption.words, capPx: caption.capPx, lines: caption.lines }).toEqual({ words: 4, capPx: 18, lines: 2 })
+  })
 })
 
 /** What readCaption gives for a caption of `words` words, drawn as captionFrame draws it. */
