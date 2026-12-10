@@ -117,3 +117,20 @@ function makeClipVideoOnly(dir: string, name: string, seconds: number, size: { r
   ])
   return path
 }
+
+/** Adds a second, stereo, never-silent audio track after the clip's own (mono) one; returns the new file's path. flagged as the default one, so ffmpeg picks it unless told otherwise. */
+export function addDecoyAudioTrack(dir: string, clip: string, name: string, seconds: number): string {
+  const path = join(dir, name)
+  execFileSync('ffmpeg', [
+    '-y', '-loglevel', 'error', '-i', clip,
+    '-f', 'lavfi', '-t', String(seconds), '-i', 'sine=frequency=220:sample_rate=48000,aformat=channel_layouts=stereo',
+    '-map', '0:v', '-map', '0:a', '-map', '1:a', '-disposition:a:0', '0', '-disposition:a:1', 'default', '-c:v', 'copy', '-c:a', 'aac', path,
+  ])
+  return path
+}
+
+/** Channel count of the first audio stream, read with ffprobe. */
+export function probeAudioChannels(path: string): number {
+  const out = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', path])
+  return Number(out.toString().trim())
+}
