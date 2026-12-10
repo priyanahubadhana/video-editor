@@ -1,4 +1,5 @@
-import { CutError, runCut } from './cut-command.ts'
+import { runCut } from './cut-command.ts'
+import { explainFailure } from './cut-error.ts'
 import { realFfmpeg } from './ffmpeg.ts'
 import { realOutputFolder } from './output-folder.ts'
 import { CUT_STYLES, isCutStyleName } from './settings.ts'
@@ -71,7 +72,7 @@ try {
     console.error(`Stopped by ${stoppedBy}. Nothing was left half-made in ${outDir}.`)
     process.exit(stoppedBy === 'SIGINT' ? 130 : 143)
   }
-  if (!(error instanceof CutError)) throw error
-  console.error(error.message)
-  process.exit(error.exitCode)
+  const failure = explainFailure(error)
+  console.error(failure.message)
+  process.exit(failure.exitCode)
 }
