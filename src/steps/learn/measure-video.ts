@@ -9,7 +9,7 @@ import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import { readJoin } from '../../domain/punch-in.ts'
 import { markFillers } from '../../domain/words.ts'
 import type { StepEnv } from '../step.ts'
-import { SetupError } from '../../domain/user-error.ts'
+import { DISK_FULL, SetupError } from '../../domain/user-error.ts'
 
 /**
  * A change from one frame to the next scoring over this (scdet, 0 to 100) may be a join. Low on purpose: a 3% punch-in on a smooth picture scores
@@ -73,7 +73,7 @@ export function skipReason(error: unknown, signal: AbortSignal | undefined): str
   const code = error instanceof Error && 'code' in error && typeof error.code === 'string' && /^E[A-Z]+$/.test(error.code) ? error.code : undefined
   if (code !== undefined) {
     throw new SetupError(code === 'ENOSPC'
-      ? 'The disk is full (no space left on device). Free some space and run it again.'
+      ? DISK_FULL
       : `The computer could not read or write a work file (${code}). Check the disk and run it again.`, error instanceof Error ? error.message : '')
   }
   return error instanceof UnusableVideo ? error.reason : UNREADABLE

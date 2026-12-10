@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { WORK_TEMP_PREFIX } from './stale-temp.ts'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { SetupError, UserError } from '../domain/user-error.ts'
+import { DISK_FULL, SetupError, UserError } from '../domain/user-error.ts'
 import { evenSize, type VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
 import type { GreyFrame } from '../domain/punch-in.ts'
@@ -91,15 +91,16 @@ const stoppedBy = (tool: string, signal: NodeJS.Signals): string => `${tool} was
 const couldNotRun = (tool: string, error: Error): SetupError =>
   new SetupError('code' in error && error.code === 'ENOENT' ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${error.message}`)
 
+/** A tool that ran and failed, with its last stderr lines: a full disk is this machine's problem (a SetupError); anything else is told as the tool said it. */
+const toolFailed = (tool: string, status: number | null, stderr: string): UserError =>
+  (/No space left on device/i.test(stderr) ? new SetupError(DISK_FULL, stderr) : new UserError(`${tool} failed (exit ${status}):\n${stderr.trim().split('\n').slice(-5).join('\n')}`, 2))
+
 /** Runs one tool; a missing tool or a non-zero exit becomes a UserError (exit 2) with the tool's last stderr lines. */
 const spawnTool: RunTool = (tool, args) => {
   const result = spawnSync(tool, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   if (result.error !== undefined) throw couldNotRun(tool, result.error)
   if (result.signal !== null) throw new UserError(stoppedBy(tool, result.signal), 2)
-  if (result.status !== 0) {
-    const tail = result.stderr.trim().split('\n').slice(-5).join('\n')
-    throw new UserError(`${tool} failed (exit ${result.status}):\n${tail}`, 2)
-  }
+  if (result.status !== 0) throw toolFailed(tool, result.status, result.stderr)
   return { stdout: result.stdout, stderr: result.stderr }
 }
 
@@ -116,7 +117,7 @@ const spawnToolAsync: RunToolAsync = (tool, args, signal) => new Promise((done, 
     if (stop.wasStopped()) return fail(new UserError(`${tool} was stopped before it finished.`, 2))
     if (killedBy !== null) return fail(new UserError(stoppedBy(tool, killedBy), 2))
     if (status === 0) return done()
-    fail(new UserError(`${tool} failed (exit ${status}):\n${stderr.trim().split('\n').slice(-5).join('\n')}`, 2))
+    fail(toolFailed(tool, status, stderr))
   })
 })
 

@@ -10,3 +10,6 @@ export class UserError extends Error {
 export class SetupError extends UserError {
   constructor(message: string, details = '') { super(message, 2, details) }
 }
+
+/** What to tell the owner when the disk is full, whoever found it. */
+export const DISK_FULL = 'The disk is full (no space left on device). Free some space and run it again.'
