@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { makeRenderFailingBin } from '../src/testing/fake-ffmpeg.ts'
 import { makeAudioOnlyClip, makeClip, makeTempDir, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
 
 const cli = resolve(import.meta.dirname, '../src/cli.ts')
@@ -257,5 +258,20 @@ describe('cut command safety (end to end)', () => {
     expect(result.stderr).toContain('broken.mp4')
     expect(result.stderr).not.toContain('    at ')
     expect(existsSync(join(dir, 'out'))).toBe(false)
+  })
+
+  it('a render failure exits 2 with ffmpeg\'s last lines and leaves no .mp4 or .json behind', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause)
+    const bin = makeRenderFailingBin(dir)
+
+    const result = spawnSync('node', [cli, 'cut', clip], {
+      cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` },
+    })
+
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('fake render failed')
+    expect(result.stderr).not.toContain('    at ')
+    expect(readdirSync(join(dir, 'out'))).toEqual([])
   })
 })
