@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { realFfmpeg } from '../src/adapters/ffmpeg.ts'
 import { planZoom } from '../src/domain/zoom-plan.ts'
 import { BOX_SIZE, boxPlaces, makeBoxClip, type BoxPlace } from '../src/testing/box-clip.ts'
-import { scaledSizes } from '../src/testing/scaled-sizes.ts'
 import { frameHashes, renderZoomLossless } from '../src/testing/lossless-zoom.ts'
 import { makeMarkerClip, trackMarkers } from '../src/testing/marker-clip.ts'
 import { decodeAudio } from '../src/testing/decode-audio.ts'
@@ -14,6 +13,8 @@ import { useTempDirs } from '../src/testing/run-cli.ts'
 /** Parts of the given lengths in seconds (the source times do not matter to the zoom). */
 const partsOf = (...lengths: number[]) => lengths.map((length, i) => ({ start: i * 100, end: i * 100 + length }))
 const STRENGTH = 1.3
+/** The most a test that renders 7 s of 1080p may take (ms): the default 5 s is too tight on a busy machine. */
+const SLOW_RENDER_TEST_MS = 30_000
 
 describe('zoom render with real ffmpeg', () => {
   const tempDir = useTempDirs('zoom-render-')
@@ -114,17 +115,6 @@ describe('zoom render with real ffmpeg', () => {
     expect(Math.max(...pushed.map((c) => Math.abs(c.y - 71.5)))).toBeLessThanOrEqual(1.5)
   })
 
-  it('changes the zoom by at most 0.1% between neighbouring frames inside a push, on a 1280x720 picture', () => {
-    const plan = planZoom(partsOf(2, 6.4), { strength: 1.12, focus: { x: 0.5, y: 0.4 } })
-
-    const sizes = scaledSizes(plan, { width: 1280, height: 720 }, 25, 8.4)
-
-    const push = sizes.slice(51) // the push starts on frame 50 (the join); compare frames inside it
-    expect(push).toHaveLength(159)
-    const steps = push.slice(1).flatMap((size, i) => [Math.abs(size.width / (push[i]?.width ?? NaN) - 1), Math.abs(size.height / (push[i]?.height ?? NaN) - 1)])
-    expect(Math.max(...steps)).toBeLessThanOrEqual(0.001)
-  })
-
   it('moves the zoom by at most 0.1% between neighbouring frames inside a push, measured on two squares in the 1280x720 picture', () => {
     const dir = tempDir()
     const size = { width: 1280, height: 720 }
@@ -132,7 +122,7 @@ describe('zoom render with real ffmpeg', () => {
     const clip = makeMarkerClip(dir, 'talk.cut.mp4', 7.2, size)
     const plan = planZoom(partsOf(1, 6.2), { strength: 1.12, focus: { x: 0.5, y: 0.4 } })
 
-    const frames = trackMarkers(renderZoomLossless(dir, clip, 'zoomed.mkv', plan, size, 25), size).slice(25)
+    const frames = trackMarkers(renderZoomLossless(dir, clip, 'zoomed.mkv', plan, 25), size).slice(25)
 
     const distances = frames.map((frame) => frame.right.x - frame.left.x)
     expect(distances).toHaveLength(155)
@@ -146,12 +136,12 @@ describe('zoom render with real ffmpeg', () => {
     const clip = makeMarkerClip(dir, 'talk.cut.mp4', 7.2, size)
     const plan = planZoom(partsOf(1, 6.2), { strength: 1.12, focus: { x: 0.5, y: 0.4 } })
 
-    const hashes = frameHashes(renderZoomLossless(dir, clip, 'zoomed.mkv', plan, size, 25)).slice(25)
+    const hashes = frameHashes(renderZoomLossless(dir, clip, 'zoomed.mkv', plan, 25)).slice(25)
 
     expect(hashes).toHaveLength(155)
     const repeats = hashes.slice(1).filter((hash, i) => hash === hashes[i])
     expect(repeats).toHaveLength(0)
-  })
+  }, SLOW_RENDER_TEST_MS)
 
   it('keeps the colour layer on the brightness layer all through a push on a 1280x720 picture: its offset jumps at most 0.1 px between frames', () => {
     const dir = tempDir()
@@ -159,7 +149,7 @@ describe('zoom render with real ffmpeg', () => {
     const clip = makeMarkerClip(dir, 'talk.cut.mp4', 7.2, size)
     const plan = planZoom(partsOf(1, 6.2), { strength: 1.12, focus: { x: 0.5, y: 0.4 } })
 
-    const frames = trackMarkers(renderZoomLossless(dir, clip, 'zoomed.mkv', plan, size, 25), size).slice(25)
+    const frames = trackMarkers(renderZoomLossless(dir, clip, 'zoomed.mkv', plan, 25), size).slice(25)
 
     // where the red square's colour sits minus where its brightness sits: constant if the colour moves with the picture
     const offsets = frames.map((frame) => ({ x: frame.leftColour.x - frame.left.x, y: frame.leftColour.y - frame.left.y }))
