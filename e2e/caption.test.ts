@@ -25,12 +25,12 @@ describe('caption command end to end (fake transcriber)', () => {
     const result = caption(dir, video, env)
 
     expect(result.status, result.stderr).toBe(0)
-    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.captioned.json', 'talk.cut.captioned.mp4', 'talk.cut.captioned.srt'])
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.captioned.mp4', 'talk.cut.captioned.srt', 'talk.cut.captioned.words.json'])
     expect(probeSeconds(join(dir, 'out/talk.cut.captioned.mp4'))).toBeCloseTo(2, 1)
     expect(readFileSync(join(dir, 'out/talk.cut.captioned.srt'), 'utf8')).toBe(
       '1\n00:00:00,000 --> 00:00:01,000\nHey everyone, welcome\n\n2\n00:00:01,050 --> 00:00:01,550\nback.\n\n')
     expect(result.stdout).toContain('Captioned 4 words in 2 lines')
-    expect(existsSync(join(dir, 'out/talk.cut.captioned.json'))).toBe(true)
+    expect(existsSync(join(dir, 'out/talk.cut.captioned.words.json'))).toBe(true)
   })
 
   it('leaves the input video exactly as it was (checksum and timestamp), also when it sits in inbox/, and writes only to --out', () => {
@@ -46,7 +46,7 @@ describe('caption command end to end (fake transcriber)', () => {
     expect(result.status, result.stderr).toBe(0)
     expect({ sum: createHash('sha256').update(readFileSync(raw)).digest('hex'), mtime: statSync(raw).mtimeMs }).toEqual(before)
     expect(readdirSync(inbox)).toEqual(['talk.mp4'])
-    expect(readdirSync(join(dir, 'edits')).sort()).toEqual(['talk.captioned.json', 'talk.captioned.mp4', 'talk.captioned.srt'])
+    expect(readdirSync(join(dir, 'edits')).sort()).toEqual(['talk.captioned.mp4', 'talk.captioned.srt', 'talk.captioned.words.json'])
     expect(existsSync(join(dir, 'out'))).toBe(false)
   })
 
@@ -77,8 +77,8 @@ describe('caption command end to end (fake transcriber)', () => {
 
     expect(second.status, second.stderr).toBe(0)
     expect(readdirSync(join(dir, 'out')).sort()).toEqual([
-      'talk.cut.captioned-2.json', 'talk.cut.captioned-2.mp4', 'talk.cut.captioned-2.srt',
-      'talk.cut.captioned.json', 'talk.cut.captioned.mp4', 'talk.cut.captioned.srt',
+      'talk.cut.captioned-2.mp4', 'talk.cut.captioned-2.srt', 'talk.cut.captioned-2.words.json',
+      'talk.cut.captioned.mp4', 'talk.cut.captioned.srt', 'talk.cut.captioned.words.json',
     ])
     expect(readFileSync(join(dir, 'out/talk.cut.captioned.srt'), 'utf8')).toBe(first)
     expect(readFileSync(join(dir, 'out/talk.cut.captioned-2.srt'), 'utf8')).toContain('Other')
@@ -94,8 +94,8 @@ describe('caption command end to end (fake transcriber)', () => {
 
     expect(statuses).toEqual([0, 0])
     expect(readdirSync(join(dir, 'out')).sort()).toEqual([
-      'talk.cut.captioned-2.json', 'talk.cut.captioned-2.mp4', 'talk.cut.captioned-2.srt',
-      'talk.cut.captioned.json', 'talk.cut.captioned.mp4', 'talk.cut.captioned.srt',
+      'talk.cut.captioned-2.mp4', 'talk.cut.captioned-2.srt', 'talk.cut.captioned-2.words.json',
+      'talk.cut.captioned.mp4', 'talk.cut.captioned.srt', 'talk.cut.captioned.words.json',
     ])
   })
 
@@ -120,7 +120,7 @@ describe('caption command end to end (fake transcriber)', () => {
 
     caption(dir, video, env)
 
-    const saved = JSON.parse(readFileSync(join(dir, 'out/talk.cut.captioned.json'), 'utf8')) as { source: string; words: { text: string }[]; lines: { text: string; start: number; end: number }[] }
+    const saved = JSON.parse(readFileSync(join(dir, 'out/talk.cut.captioned.words.json'), 'utf8')) as { source: string; words: { text: string }[]; lines: { text: string; start: number; end: number }[] }
     expect(saved.source).toBe(video)
     expect(saved.words.map((word) => word.text)).toEqual(['Hey', 'everyone,', 'welcome', 'back.'])
     expect(saved.lines.map((line) => [line.text, Math.round(line.start * 100) / 100, Math.round(line.end * 100) / 100])).toEqual([['Hey everyone, welcome', 0, 1], ['back.', 1.05, 1.55]])

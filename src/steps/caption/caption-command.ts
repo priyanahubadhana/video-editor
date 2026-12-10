@@ -35,7 +35,7 @@ const SILENCE: SilenceOptions = { noiseDb: -35, minSilence: 0.2 }
 
 const FONTS_DIR = resolve(import.meta.dirname, '../../../assets/fonts')
 
-/** Listens to `video`, burns word captions into a copy, and writes <name>.captioned.mp4, .srt and .json (the words) into the output folder. */
+/** Listens to `video`, burns word captions into a copy, and writes <name>.captioned.mp4, .srt and .words.json into the output folder. */
 export async function runCaption({ video, output, ffmpeg, transcriber, signal }: CaptionRequest): Promise<CaptionResult> {
   output.assertWritable()
   const info = ffmpeg.probe(video)
@@ -54,7 +54,7 @@ export async function runCaption({ video, output, ffmpeg, transcriber, signal }:
     const ass = join(work, 'captions.ass')
     writeFileSync(ass, buildAss(lines, size))
 
-    const claim = output.claim(basename(video, extname(video)), 'captioned', ['mp4', 'srt'])
+    const claim = output.claim(basename(video, extname(video)), 'captioned', ['mp4', 'srt'], 'words.json')
     try {
       await ffmpeg.burnSubtitles(video, ass, FONTS_DIR, claim.partialPath('mp4'), signal)
       claim.writeText('srt', toSrt(lines))

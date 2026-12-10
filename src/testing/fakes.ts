@@ -24,7 +24,7 @@ export function fakeOutputFolder<Saved = unknown>(): OutputFolder & { readonly e
   return {
     events, saved,
     assertWritable: () => { events.push('assertWritable') },
-    claim(base, step, extensions = []) {
+    claim(base, step, extensions = [], dataExtension = 'json') {
       events.push(`claim ${base}`)
       const name = `/fake/${base}.${step}`
       return {
@@ -32,7 +32,7 @@ export function fakeOutputFolder<Saved = unknown>(): OutputFolder & { readonly e
         writeText: (ext) => { events.push(`writeText ${ext}`) },
         commit: (data) => {
           events.push('commit'); saved.push(data as Saved)
-          return { jsonPath: `${name}.json`, artifacts: Object.fromEntries(extensions.map((ext) => [ext, `${name}.${ext}`])) }
+          return { jsonPath: `${name}.${dataExtension}`, artifacts: Object.fromEntries(extensions.map((ext) => [ext, `${name}.${ext}`])) }
         },
         abandon: () => { events.push('abandon') },
       }

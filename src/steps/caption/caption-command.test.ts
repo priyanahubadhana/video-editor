@@ -21,7 +21,7 @@ describe('runCaption', () => {
     expect(output.saved[0]?.lines.map((line) => line.text)).toEqual(['Hey everyone, welcome', 'back.'])
     expect(output.saved[0]?.source).toMatch(/edits[\\/]talk\.cut\.mp4$/)
     expect(result).toEqual({
-      videoPath: '/fake/talk.cut.captioned.mp4', srtPath: '/fake/talk.cut.captioned.srt', wordsPath: '/fake/talk.cut.captioned.json',
+      videoPath: '/fake/talk.cut.captioned.mp4', srtPath: '/fake/talk.cut.captioned.srt', wordsPath: '/fake/talk.cut.captioned.words.json',
       wordCount: 4, lineCount: 2,
     })
   })
