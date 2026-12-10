@@ -1,4 +1,4 @@
-import { closeSync, existsSync, mkdirSync, openSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { CutError } from './cut-error.ts'
 import type { Ffmpeg } from './ffmpeg.ts'
@@ -67,6 +67,7 @@ export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: C
   } catch (error) {
     closeSync(json)
     unlinkSync(join(outDir, `${name}.json`))
+    rmSync(join(outDir, `${name}.mp4`), { force: true })
     throw error
   }
   const list: CutList = {
