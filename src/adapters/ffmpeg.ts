@@ -186,7 +186,14 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', clip, '-an', '-map', '0:v:0', '-vf', `scale=320:-2,scdet=threshold=${threshold}`, '-f', 'null', '-'])
       return [...stderr.matchAll(/lavfi\.scd\.time: ([0-9.]+)/g)].map((match) => Number(match[1]))
     },
-    loudness() { return 0 },
+    loudness(clip) {
+      const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', clip, '-vn', '-map', '0:a:0', '-af', 'ebur128', '-f', 'null', '-'])
+      // the summary at the end, not the running "I:" on every line before it
+      const summary = stderr.slice(stderr.lastIndexOf('Integrated loudness:'))
+      const lufs = Number(/I:\s+(-?[0-9.]+) LUFS/.exec(summary)?.[1])
+      if (!Number.isFinite(lufs)) throw new Error(`Cannot read the loudness of ${clip}: ffmpeg gave no summary`)
+      return lufs
+    },
     greyFrame(_clip, _seconds, size) { return { ...size, pixels: new Uint8Array(size.width * size.height) } },
     async extractAudio(clip, wav, signal) {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
