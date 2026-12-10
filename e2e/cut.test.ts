@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { makeClip, makeTempDir, probeSeconds } from '../src/testing/make-clip.ts'
 
 const cli = resolve(import.meta.dirname, '../src/cli.ts')
@@ -12,12 +12,8 @@ function cut(cwd: string, clip: string) {
 }
 
 describe('cut command end to end', () => {
-  const dirs: string[] = []
-  afterEach(() => { dirs.length = 0 })
-
   it('removes a 2 s pause: output length is the planned length within one frame, JSON lists the parts', () => {
     const dir = makeTempDir('cut-e2e-')
-    dirs.push(dir)
     const clip = makeClip(dir, 'talk.mp4', [
       { kind: 'tone', seconds: 1 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 1 },
     ])
