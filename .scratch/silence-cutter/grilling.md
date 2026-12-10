@@ -13,7 +13,7 @@ Facts looked up (not asked): ffmpeg 6.1 is in the build machine; its `silencedet
 - **Q4 Styles.** Three cut styles: `calm` (cut silences ≥ 0.75 s, keep 0.20 s padding: Ali), `normal` (≥ 0.5 s, 0.12 s: default), `punchy` (≥ 0.3 s, 0.06 s: Varun / Dan). ➡️ **(pick)** yes. Worry: numbers are first guesses; tune after the owner sees real footage.
 - **Q5 Noise floor.** Silence = quieter than -35 dB by default, settable. ➡️ **(pick)** yes. Worry: noisy rooms need -30; we print the setting used.
 - **Q6 Padding rule.** Each kept speech part gets padding on both sides so first and last sounds aren't clipped; padded parts that touch or overlap merge into one. ➡️ **(pick)** yes.
-- **Q7 Tiny bits.** Speech parts shorter than 0.15 s after padding are dropped (clicks, bumps). ➡️ **(pick)** yes. Worry: a very short "yes" might be lost; 0.15 s is shorter than any spoken word.
+- **Q7 Tiny bits.** Speech parts shorter than 0.15 s (before padding; corrected 10 Dec after the builder showed after-padding can never fire) are dropped (clicks, bumps). ➡️ **(pick)** yes. Worry: a very short "yes" might be lost; 0.15 s is shorter than any spoken word.
 - **Q8 Nothing to cut / all silent.** No silences found: still write the output (a copy, re-encoded) and say "nothing to cut". All silent: stop with a message, write nothing. ➡️ **(pick)** yes.
 
 ## Round 3 (frontier: render quality)

@@ -18,7 +18,7 @@ One command takes a raw clip and writes a tighter video to `out/`, with the dead
 2. As a creator, I want pauses longer than my style's limit removed, so that the video keeps pace.
 3. As a creator, I want a little padding kept around each speech part, so that first and last sounds of words are not clipped.
 4. As a creator, I want speech parts that end up touching to merge, so that there are no needless joins.
-5. As a creator, I want tiny bumps and clicks (shorter than 0.15 s) dropped, so that stray noises don't become flashes.
+5. As a creator, I want tiny bumps and clicks (shorter than 0.15 s, measured before padding) dropped, so that stray noises don't become flashes.
 6. As a creator, I want `calm`, `normal` and `punchy` styles, so that a calm explainer and a fast short both fit.
 7. As a creator in a noisy room, I want to set the noise floor, so that room hum doesn't count as speech.
 8. As a creator, I want my raw clip never changed, moved or overwritten, so that I can always start over.

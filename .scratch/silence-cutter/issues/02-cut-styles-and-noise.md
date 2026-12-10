@@ -1,6 +1,6 @@
 # 02: Cut styles and noise floor
 
-**What to build:** `--style calm|normal|punchy` picks the minimum silence and padding; `--noise <dB>` sets the noise floor. Speech parts shorter than 0.15 s after padding are dropped. The chosen style and noise floor are saved in the cut list and printed.
+**What to build:** `--style calm|normal|punchy` picks the minimum silence and padding; `--noise <dB>` sets the noise floor. Speech parts shorter than 0.15 s (measured before padding) are dropped. The chosen style and noise floor are saved in the cut list and printed.
 
 **Blocked by:** 01
 
