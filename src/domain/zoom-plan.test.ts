@@ -52,4 +52,13 @@ describe('planZoom', () => {
       { start: 9, end: 9.5, from: 1.12 * 1.03, to: 1.12 * 1.03 },
     ])
   })
+
+  it('does not push two short parts that only add up past 6 seconds (5.5 s + 0.75 s)', () => {
+    const plan = planZoom(partsOf(2, 5.5, 0.75), settings)
+
+    expect(plan.segments).toEqual([
+      { start: 0, end: 2, from: 1, to: 1 },
+      { start: 2, end: 8.25, from: 1.12, to: 1.12 },
+    ])
+  })
 })
