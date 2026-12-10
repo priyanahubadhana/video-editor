@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -35,6 +35,25 @@ describe('cut command safety (end to end)', () => {
     expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut-2.json', 'talk.cut-2.mp4', 'talk.cut.json', 'talk.cut.mp4'])
     expect(sha(join(dir, 'out/talk.cut.mp4'))).toBe(firstHash)
     expect(readFileSync(join(dir, 'out/talk.cut.json'), 'utf8')).toBe(firstJson)
+  })
+
+  it('three concurrent runs each succeed and leave three distinct mp4 + json pairs', async () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause)
+    const run = () => new Promise<number | null>((done) => {
+      spawn('node', [cli, 'cut', clip], { cwd: dir, stdio: 'ignore' }).on('close', done)
+    })
+
+    const codes = await Promise.all([run(), run(), run()])
+
+    expect(codes).toEqual([0, 0, 0])
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual([
+      'talk.cut-2.json', 'talk.cut-2.mp4', 'talk.cut-3.json', 'talk.cut-3.mp4', 'talk.cut.json', 'talk.cut.mp4',
+    ])
+    for (const name of ['talk.cut', 'talk.cut-2', 'talk.cut-3']) {
+      expect(JSON.parse(readFileSync(join(dir, `out/${name}.json`), 'utf8')).parts.length).toBeGreaterThan(0)
+      expect(probeSeconds(join(dir, `out/${name}.mp4`))).toBeGreaterThan(0)
+    }
   })
 
   it('a missing file exits 1 with a plain message and writes nothing', () => {
@@ -163,6 +182,17 @@ describe('cut command safety (end to end)', () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('inbox')
     expect(readdirSync(inbox)).toEqual([])
+  })
+
+  it.each([['--out', 'folder'], ['--style', 'style name'], ['--noise', 'number']])('%s followed by another flag says what it needs', (flag) => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause)
+    const other = flag === '--out' ? '--style' : '--out'
+
+    const result = cut(dir, clip, flag, other, 'calm')
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(`${flag} needs`)
   })
 
   it('--out to another folder writes the outputs there', () => {
