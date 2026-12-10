@@ -2,6 +2,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import type { OutputFolder } from '../../adapters/output-folder.ts'
 import { readUserFile } from '../../adapters/user-file.ts'
+import { UserError } from '../../domain/user-error.ts'
 import { parseCutList } from '../../domain/cut-list.ts'
 import { planZoom, ZOOM_STRENGTHS, type Focus, type ZoomPlan } from '../../domain/zoom-plan.ts'
 
@@ -37,6 +38,10 @@ export async function runZoom({ video, cutList, strength, focus, output, ffmpeg,
   output.assertWritable()
   const listPath = cutList ?? listNextTo(video)
   const list = parseCutList(readUserFile(listPath, '--cut-list'))
+  const info = ffmpeg.probe(video)
+  if (Math.abs(info.seconds - list.outputSeconds) > 1 / info.fps) {
+    throw new UserError(`${video} is ${info.seconds} s long, but its cut list ${listPath} adds up to ${list.outputSeconds} s. Is this the video that list was made for? Use --cut-list to name the right one.`, 1)
+  }
   const plan = planZoom(list.parts, { strength: strength ?? ZOOM_STRENGTHS.get(list.style) ?? DEFAULT_STRENGTH, focus })
 
   const claim = output.claim(basename(video, extname(video)), 'zoom', ['mp4'])
