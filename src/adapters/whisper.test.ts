@@ -73,6 +73,18 @@ describe('createTranscriber', () => {
     expect((failure as UserError).message).toBe("Whisper could not listen to the video: ModuleNotFoundError: No module named 'pywhispercpp'. Install it with: pip install pywhispercpp")
   })
 
+  it('says the model file looks broken, and does not blame pywhispercpp, when the model fails to load', async () => {
+    const dir = tempDir()
+    const model = writeFakeModel(dir)
+    const python = writeFakePython(dir, { output: '', exitCode: 1, stderr: "whisper_init_from_file_with_params_no_state: failed to load model\nTraceback (most recent call last):\nRuntimeError: bad magic\n" })
+
+    const failure = await createTranscriber({ VE_PYTHON: python, VE_WHISPER_MODEL: model }).transcribe('/work/audio.wav').catch((error: unknown) => error)
+
+    expect((failure as UserError).exitCode).toBe(2)
+    expect((failure as UserError).message).toBe('The speech model file looks broken or incomplete: download ggml-base.en.bin again into models/.')
+    expect((failure as UserError).details).toContain('RuntimeError: bad magic')
+  })
+
   it('fails with the plain unreadable-answer sentence (exit 2) when the script prints something that is not words', async () => {
     const dir = tempDir()
     const model = writeFakeModel(dir)
