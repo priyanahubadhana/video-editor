@@ -10,4 +10,9 @@ describe('explainFailure', () => {
       exitCode: 1,
     })
   })
+
+  it('prints any other error as one plain line with exit 2', () => {
+    expect(explainFailure(new Error('disk exploded'))).toEqual({ message: 'Something went wrong: disk exploded', exitCode: 2 })
+    expect(explainFailure('a string was thrown')).toEqual({ message: 'Something went wrong: a string was thrown', exitCode: 2 })
+  })
 })
