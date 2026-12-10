@@ -3,11 +3,11 @@ import { formatCutSummary } from './cut-summary.ts'
 import { explainFailure } from './cut-error.ts'
 import { realFfmpeg } from './ffmpeg.ts'
 import { realOutputFolder } from './output-folder.ts'
-import { CUT_STYLES, isCutStyleName } from './settings.ts'
+import { CUT_STYLES } from './settings.ts'
 
 /** Every flag the cut command accepts, with what to say when its value is missing or bad. */
 const FLAGS = {
-  '--style': `--style needs a style name: ${Object.keys(CUT_STYLES).join(', ')}`,
+  '--style': `--style needs a style name: ${[...CUT_STYLES.keys()].join(', ')}`,
   '--noise': '--noise needs a number in dB, for example --noise -30',
   '--out': '--out needs a folder, for example --out edits',
 } as const
@@ -40,11 +40,12 @@ if (command !== 'cut' || clip === undefined) {
 }
 const flags = parseFlags(rest)
 
-const style = flags.get('--style') ?? 'normal'
-if (!isCutStyleName(style)) fail(`Unknown style "${style}". Styles: ${Object.keys(CUT_STYLES).join(', ')}`)
+const styleId = flags.get('--style') ?? 'normal'
+const style = CUT_STYLES.get(styleId)
+if (style === undefined) fail(`Unknown style "${styleId}". Styles: ${[...CUT_STYLES.keys()].join(', ')}`)
 
 const noiseText = flags.get('--noise')
-const noiseDb = noiseText === undefined ? CUT_STYLES[style].noiseDb : Number(noiseText)
+const noiseDb = noiseText === undefined ? style.noiseDb : Number(noiseText)
 if (noiseText?.trim() === '' || !Number.isFinite(noiseDb)) fail(FLAGS['--noise'])
 
 const outDir = flags.get('--out') ?? 'out'
@@ -65,7 +66,7 @@ function reportProgress(part: number, parts: number): void {
 
 try {
   console.log(formatCutSummary(await runCut({
-    clip, output: realOutputFolder(outDir), ffmpeg: realFfmpeg, settings: { ...CUT_STYLES[style], noiseDb },
+    clip, output: realOutputFolder(outDir), ffmpeg: realFfmpeg, settings: { ...style, noiseDb },
     signal: stop.signal, onProgress: reportProgress,
   })))
 } catch (error) {
