@@ -1,9 +1,30 @@
 import { runCut } from './cut-command.ts'
 import { realFfmpeg } from './ffmpeg.ts'
+import { CUT_STYLES, isCutStyleName } from './settings.ts'
 
-const [command, clip] = process.argv.slice(2)
+const [command, clip, ...options] = process.argv.slice(2)
 if (command !== 'cut' || clip === undefined) {
-  console.error('Usage: node src/cli.ts cut <clip>')
+  console.error('Usage: node src/cli.ts cut <clip> [--style calm|normal|punchy] [--noise <dB>]')
   process.exit(1)
 }
-console.log(runCut(clip, 'out', realFfmpeg))
+const FLAGS = ['--style', '--noise']
+for (const option of options.filter((_, i) => i % 2 === 0)) {
+  if (!FLAGS.includes(option)) {
+    console.error(`Unknown option "${option}". Valid flags: ${FLAGS.join(', ')}`)
+    process.exit(1)
+  }
+}
+const styleFlag = options.indexOf('--style')
+const style = styleFlag >= 0 ? options[styleFlag + 1] ?? '' : 'normal'
+if (!isCutStyleName(style)) {
+  console.error(`Unknown style "${style}". Styles: ${Object.keys(CUT_STYLES).join(', ')}`)
+  process.exit(1)
+}
+const noiseFlag = options.indexOf('--noise')
+const noiseText = noiseFlag >= 0 ? options[noiseFlag + 1] ?? '' : undefined
+const noiseDb = noiseText === undefined ? CUT_STYLES[style].noiseDb : Number(noiseText)
+if (noiseText?.trim() === '' || !Number.isFinite(noiseDb)) {
+  console.error("--noise needs a number in dB, for example --noise -30")
+  process.exit(1)
+}
+console.log(runCut(clip, 'out', realFfmpeg, { ...CUT_STYLES[style], noiseDb }))

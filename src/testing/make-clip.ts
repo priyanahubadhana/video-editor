@@ -3,7 +3,10 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-export interface ToneOrSilence { readonly kind: 'tone' | 'silence'; readonly seconds: number }
+export interface ToneOrSilence { readonly kind: 'tone' | 'silence'; readonly seconds: number
+  /** Multiplies the tone level (default 1; the base sine peaks at -18 dB). */
+  readonly volume?: number
+}
 
 export function makeTempDir(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix))
@@ -16,7 +19,7 @@ export function makeClip(
   const total = options.videoSeconds ?? pieces.reduce((sum, piece) => sum + piece.seconds, 0)
   const audioInputs = pieces.flatMap((piece) => [
     '-f', 'lavfi', '-t', String(piece.seconds), '-i',
-    piece.kind === 'tone' ? 'sine=frequency=440:sample_rate=48000' : 'anullsrc=r=48000:cl=mono',
+    piece.kind === 'tone' ? `sine=frequency=440:sample_rate=48000,volume=${piece.volume ?? 1}` : 'anullsrc=r=48000:cl=mono',
   ])
   const concatInputs = pieces.map((_, i) => `[${i + 1}:a]`).join('')
   const path = join(dir, name)
