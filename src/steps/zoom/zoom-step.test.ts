@@ -24,6 +24,14 @@ describe('zoomStep.parse flags', () => {
   })
 })
 
+describe('zoomStep.parse strength names and limits', () => {
+  it('turns calm, normal and punchy into 1.06, 1.12 and 1.18, and accepts both ends of the number range, 1 and 1.3', () => {
+    const strengthOf = (text: string): number | undefined => parseStepArgs(zoomStep, ['a.mp4', '--strength', text]).strength
+
+    expect(['calm', 'normal', 'punchy', '1', '1.3'].map(strengthOf)).toEqual([1.06, 1.12, 1.18, 1, 1.3])
+  })
+})
+
 describe('zoomStep.parse refusals', () => {
   it.each([
     ['no video', [], 'Usage: node src/cli.ts zoom <cut video>'],
