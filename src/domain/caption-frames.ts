@@ -201,6 +201,9 @@ const SHOWING = 0.25
 /** A caption's middle stays within this share of the height of where most of them sit. */
 const STEADY = 0.04
 
+/** A reading is confident when at least this share of the frames with a box have it in the caption band. */
+const CONFIDENT_BAND = 0.75
+
 /** The caption look of one video, as shares of its frame so any size compares. */
 export interface CaptionsSeen {
   /** Which caption layout it is: portrait frames are Shorts. */
@@ -270,6 +273,7 @@ export function readCaptions(frames: readonly (FrameCaption | undefined)[], size
     ...(found.filter((caption) => caption.lines >= 2).length > found.length / 2 ? ['two lines' as const] : []),
     // the whole frame is searched, but captions belong in the lower half: one higher up may be something else
     ...(centerY < 0.5 ? ['unusual position' as const] : []),
+    ...(found.length < CONFIDENT_BAND * any.length ? ['unsteady band' as const] : []),
   ]
   return { kind: 'captions', captions: {
     layout: size.height > size.width ? 'shorts' : 'landscape',
