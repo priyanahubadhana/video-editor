@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { UserError } from './user-error.ts'
 import { parseFixes } from './fixes.ts'
 
 describe('parseFixes', () => {
@@ -9,5 +10,25 @@ describe('parseFixes', () => {
       { wrong: ['a', 'prompt'], right: ['the', 'prompt'] },
       { wrong: ['claud'], right: ['Claude'] },
     ])
+  })
+})
+
+describe('parseFixes with a bad line', () => {
+  it.each([
+    ['no arrow', 'ok => fine\nclaud Claude', 'line 2'],
+    ['nothing before the arrow', '# c\n\n => Claude', 'line 3'],
+    ['nothing after the arrow', 'claud =>', 'line 1'],
+    ['two arrows', 'a => b => c', 'line 1'],
+    ['a wrong side with no letters or digits', '... => dots', 'line 1'],
+    ['a control character', 'a => b\u0000', 'line 1'],
+    ['a line that is far too long', `a => ${'b '.repeat(100)}`, 'line 1'],
+  ])('fails with exit 1 naming the file and the line for %s', (_what, text, where) => {
+    expect.assertions(4)
+    try { parseFixes(text, 'my-fixes.txt') } catch (error) {
+      expect(error).toBeInstanceOf(UserError)
+      expect((error as UserError).exitCode).toBe(1)
+      expect((error as UserError).message).toContain(`my-fixes.txt ${where}`)
+      expect((error as UserError).message).toContain('wrong => right')
+    }
   })
 })
