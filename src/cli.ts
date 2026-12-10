@@ -7,6 +7,13 @@ if (command !== 'cut' || clip === undefined) {
   console.error('Usage: node src/cli.ts cut <clip> [--style calm|normal|punchy] [--noise <dB>]')
   process.exit(1)
 }
+const FLAGS = ['--style', '--noise']
+for (const option of options.filter((_, i) => i % 2 === 0)) {
+  if (!FLAGS.includes(option)) {
+    console.error(`Unknown option "${option}". Valid flags: ${FLAGS.join(', ')}`)
+    process.exit(1)
+  }
+}
 const styleFlag = options.indexOf('--style')
 const style = styleFlag >= 0 ? options[styleFlag + 1] ?? '' : 'normal'
 if (!isCutStyleName(style)) {
@@ -14,8 +21,9 @@ if (!isCutStyleName(style)) {
   process.exit(1)
 }
 const noiseFlag = options.indexOf('--noise')
-const noiseDb = noiseFlag >= 0 ? Number(options[noiseFlag + 1]) : CUT_STYLES[style].noiseDb
-if (!Number.isFinite(noiseDb)) {
+const noiseText = noiseFlag >= 0 ? options[noiseFlag + 1] ?? '' : undefined
+const noiseDb = noiseText === undefined ? CUT_STYLES[style].noiseDb : Number(noiseText)
+if (noiseText?.trim() === '' || !Number.isFinite(noiseDb)) {
   console.error("--noise needs a number in dB, for example --noise -30")
   process.exit(1)
 }
