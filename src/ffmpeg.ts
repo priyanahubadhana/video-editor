@@ -14,10 +14,21 @@ export interface Ffmpeg {
   render(clip: string, parts: readonly SpeechPart[], output: string): void
 }
 
+/** Length in seconds of the audio fade at each join. */
+export const JOIN_FADE_SECONDS = 0.01
+
+/** Fade in at a part's start and out at its end, except at the very first and last edges of the output. */
+function joinFades(part: SpeechPart, index: number, count: number): string {
+  const fades: string[] = []
+  if (index > 0) fades.push(`afade=t=in:st=0:d=${JOIN_FADE_SECONDS}`)
+  if (index < count - 1) fades.push(`afade=t=out:st=${Math.max(0, part.end - part.start - JOIN_FADE_SECONDS)}:d=${JOIN_FADE_SECONDS}`)
+  return fades.map((f) => `,${f}`).join('')
+}
+
 export function buildFilterGraph(parts: readonly SpeechPart[]): string {
   const branches = parts.map((p, i) =>
     `[0:v]trim=start=${p.start}:end=${p.end},setpts=PTS-STARTPTS[v${i}];` +
-    `[0:a]atrim=start=${p.start}:end=${p.end},asetpts=PTS-STARTPTS[a${i}]`)
+    `[0:a]atrim=start=${p.start}:end=${p.end},asetpts=PTS-STARTPTS${joinFades(p, i, parts.length)}[a${i}]`)
   const inputs = parts.map((_, i) => `[v${i}][a${i}]`).join('')
   return `${branches.join(';')};${inputs}concat=n=${parts.length}:v=1:a=1[v][a]`
 }
