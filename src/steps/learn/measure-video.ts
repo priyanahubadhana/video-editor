@@ -69,6 +69,13 @@ export const UNREADABLE = 'not a video I can read: it may be broken or still dow
 export function skipReason(error: unknown, signal: AbortSignal | undefined): string {
   signal?.throwIfAborted()
   if (error instanceof SetupError) throw error
+  // the system's own error codes (ENOSPC, EIO, EMFILE...) come from our work files, never from the video: ffmpeg reads that
+  const code = error instanceof Error && 'code' in error && typeof error.code === 'string' && /^E[A-Z]+$/.test(error.code) ? error.code : undefined
+  if (code !== undefined) {
+    throw new SetupError(code === 'ENOSPC'
+      ? 'The disk is full (no space left on device). Free some space and run it again.'
+      : `The computer could not read or write a work file (${code}). Check the disk and run it again.`, error instanceof Error ? error.message : '')
+  }
   return error instanceof UnusableVideo ? error.reason : UNREADABLE
 }
 
