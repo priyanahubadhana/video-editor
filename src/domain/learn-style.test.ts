@@ -53,6 +53,14 @@ describe('learnStyle report', () => {
   })
 })
 
+describe('learnStyle shortest cut pause', () => {
+  it('says the shortest pause it cuts is estimated, not measured', () => {
+    const { report } = learnStyle('mine', [video({ cutPauses: [0.4] })])
+
+    expect(report).toContain('pauses from 0.75 s are cut. That one is estimated from the kept pause, not measured: a finished video no longer has the pauses that were cut.')
+  })
+})
+
 describe('learnStyle from one video', () => {
   it('says the numbers are a first guess', () => {
     const { report } = learnStyle('mine', [video({ name: 'only.mp4', cutPauses: [0.4] })])
