@@ -82,6 +82,9 @@ export function parseStyle(text: string, fileName: string): Style {
   const terms = (value: unknown): string[] => {
     if (!Array.isArray(value) || value.length === 0 || value.length > MAX_TERMS) return fail('terms', `must be a list of 1 to ${MAX_TERMS} words or phrases, the channel's name first`)
     const list = value.map((term: unknown, i) => (typeof term === 'string' && term.trim() !== '' && !unfit(term) ? term.trim().split(/\s+/).join(' ') : fail(`terms[${i}]`, 'must be a word or phrase on one line')))
+    // the same word in another case or Unicode form (é as one character or as e + accent) is the same word to Whisper
+    const keys = list.map((term) => term.normalize('NFC').toLowerCase())
+    keys.forEach((key, i) => { const first = keys.indexOf(key); if (first < i) fail(`terms[${i}]`, `repeats terms[${first}]; list each word once`) })
     if (list.join('').length > MAX_TOTAL) return fail('terms', `add up to more than ${MAX_TOTAL} characters (Whisper only takes a short list)`)
     return list
   }
