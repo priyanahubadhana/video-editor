@@ -254,4 +254,23 @@ describe('learnStep.run on pictures of odd shapes', () => {
 
     expect(Math.max(...widths)).toBeLessThanOrEqual(1920)
   })
+
+  it('skips a picture far wider than any video (4000 x 16), saying why, without reading a frame of it', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a-strip.mp4'), 'x')
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    const framesRead: string[] = []
+    const real = calmReference()
+    const ffmpeg = calmReference({
+      videoSize: (clip) => (clip.endsWith('a-strip.mp4') ? { width: 4000, height: 16 } : real.videoSize(clip)),
+      colourFrames: (clip) => { framesRead.push(clip); return [] },
+      greyFrame: (clip, seconds, size) => { framesRead.push(clip); return real.greyFrame(clip, seconds, size) },
+    })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    const result = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(framesRead.filter((clip) => clip.endsWith('a-strip.mp4'))).toEqual([])
+    expect(readFileSync(result.reportPath, 'utf8')).toContain('Skipped: a-strip.mp4 (its picture is 4000 x 16, too wide or too tall for a video to learn from).')
+  })
 })
