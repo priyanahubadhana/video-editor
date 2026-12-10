@@ -204,6 +204,9 @@ const STEADY = 0.04
 /** A reading is confident when at least this share of the frames with a box have it in the caption band. */
 const CONFIDENT_BAND = 0.75
 
+/** ... and when the big letters (one frame in ten bigger) are at most this many times the small ones (one in ten smaller); our own renders step down to 80%, 1.25 times. */
+const EVEN_SIZE = 1.4
+
 /** The caption look of one video, as shares of its frame so any size compares. */
 export interface CaptionsSeen {
   /** Which caption layout it is: portrait frames are Shorts. */
@@ -269,22 +272,32 @@ export function readCaptions(frames: readonly (FrameCaption | undefined)[], size
   const text = found.map((caption) => agreeing(caption.text)).reduce((best, group) => (group.length > best.length ? group : best), [])
   const counts = found.map((caption) => caption.words)
   const centerY = median(found.map(middle))
+  const capPx = median(found.map((caption) => caption.capPx))
   const doubts: CaptionDoubt[] = [
     ...(found.filter((caption) => caption.lines >= 2).length > found.length / 2 ? ['two lines' as const] : []),
     // the whole frame is searched, but captions belong in the lower half: one higher up may be something else
     ...(centerY < 0.5 ? ['unusual position' as const] : []),
     ...(found.length < CONFIDENT_BAND * any.length ? ['unsteady band' as const] : []),
+    ...(sizeSpread(found.map((caption) => caption.capPx)) > EVEN_SIZE ? ['uneven size' as const] : []),
   ]
   return { kind: 'captions', captions: {
     layout: size.height > size.width ? 'shorts' : 'landscape',
     centerY,
-    size: median(found.map((caption) => caption.capPx)) / CAP_EM / size.height,
+    size: capPx / CAP_EM / size.height,
     box: channel(found.map((caption) => caption.box)),
     text: channel(text),
     // the most words seen in at least one frame in ten
     wordsPerLine: Math.max(...counts.filter((count) => counts.filter((other) => other >= count).length >= 0.1 * counts.length)),
     ...(doubts.length === 0 ? {} : { doubts }),
   } }
+}
+
+/** How many times the big values (one in ten bigger) are the small ones (one in ten smaller). */
+function sizeSpread(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  const small = sorted[Math.floor(0.1 * sorted.length)] ?? 1
+  const big = sorted[Math.ceil(0.9 * sorted.length) - 1] ?? 1
+  return big / Math.max(1, small)
 }
 
 /** The middle value (the mean of the two middle ones for an even count); 0 for none. */
