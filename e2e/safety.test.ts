@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { makeClip, makeTempDir, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
@@ -111,6 +110,59 @@ describe('cut command safety (end to end)', () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('inbox')
     expect(readdirSync(inbox)).toEqual(['talk.mp4'])
+  })
+
+  it('--out that is a symlink to inbox/ is refused and nothing is written', () => {
+    const dir = tempDir()
+    const inbox = join(dir, 'inbox')
+    mkdirSync(inbox)
+    const clip = makeClip(inbox, 'talk.mp4', pause)
+    symlinkSync(inbox, join(dir, 'link'))
+
+    const result = cut(dir, clip, '--out', 'link')
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('inbox')
+    expect(readdirSync(inbox)).toEqual(['talk.mp4'])
+  })
+
+  it('an out/ that is a symlink to inbox/ is refused and nothing is written', () => {
+    const dir = tempDir()
+    const inbox = join(dir, 'inbox')
+    mkdirSync(inbox)
+    const clip = makeClip(inbox, 'talk.mp4', pause)
+    symlinkSync(inbox, join(dir, 'out'))
+
+    const result = cut(dir, clip)
+
+    expect(result.status).toBe(1)
+    expect(readdirSync(inbox)).toEqual(['talk.mp4'])
+  })
+
+  it('a new folder under a symlink to inbox/ is refused and not created', () => {
+    const dir = tempDir()
+    const inbox = join(dir, 'inbox')
+    mkdirSync(inbox)
+    const clip = makeClip(inbox, 'talk.mp4', pause)
+    symlinkSync(inbox, join(dir, 'link'))
+
+    const result = cut(dir, clip, '--out', 'link/new')
+
+    expect(result.status).toBe(1)
+    expect(readdirSync(inbox)).toEqual(['talk.mp4'])
+  })
+
+  it.each(['Inbox', 'INBOX'])('--out inside %s/ is refused (case does not matter)', (name) => {
+    const dir = tempDir()
+    const inbox = join(dir, name)
+    mkdirSync(inbox)
+    const clip = makeClip(dir, 'talk.mp4', pause)
+
+    const result = cut(dir, clip, '--out', join(inbox, 'edits'))
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('inbox')
+    expect(readdirSync(inbox)).toEqual([])
   })
 
   it('--out to another folder writes the outputs there', () => {
