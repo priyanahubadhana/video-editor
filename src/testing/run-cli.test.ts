@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { writeFakeModel, writeHangingPython } from './fake-transcriber.ts'
+import { writeSpinningCli } from './spinning-cli.ts'
 import { makeClip } from './make-clip.ts'
 import { runCli, startCli, stopStrayClis, useTempDirs } from './run-cli.ts'
 
@@ -24,6 +25,18 @@ describe('runCli (the e2e helper)', () => {
     expect((result.error as NodeJS.ErrnoException | undefined)?.code).toBe('ETIMEDOUT')
     const pid = Number(readFileSync(join(dir, 'hanging.pid'), 'utf8'))
     expect(() => process.kill(pid, 0)).toThrow()
+  }, 60_000)
+
+  it('kills a CLI that ignores SIGTERM and spins, and the helper it started, after the grace period; the run is reported as timed out', () => {
+    const dir = tempDir()
+    pidFiles.push(join(dir, 'spinner.pid'), join(dir, 'helper.pid'))
+
+    const result = runCli([], { cwd: dir, cli: writeSpinningCli(dir), timeoutMs: 1500, killGraceMs: 500 })
+
+    expect((result.error as NodeJS.ErrnoException | undefined)?.code).toBe('ETIMEDOUT')
+    for (const name of ['spinner.pid', 'helper.pid']) {
+      expect(() => process.kill(Number(readFileSync(join(dir, name), 'utf8')), 0), name).toThrow()
+    }
   }, 60_000)
 
   it('stops a CLI that was started without waiting, and the tool it started, when the test is over', async () => {

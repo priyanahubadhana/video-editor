@@ -17,7 +17,7 @@ export const CLI_TIMEOUT_MS = 240_000
  * Runs the CLI with these arguments and waits. After `timeoutMs` it is sent SIGTERM (the CLI's own Ctrl+C path, which stops the tool it started and
  * cleans up); the result then has `error.code` ETIMEDOUT. `env` replaces the whole environment when given.
  */
-export function runCli(args: readonly string[], options: { readonly cwd: string; readonly env?: NodeJS.ProcessEnv; readonly timeoutMs?: number }): SpawnSyncReturns<string> {
+export function runCli(args: readonly string[], options: { readonly cwd: string; readonly env?: NodeJS.ProcessEnv; readonly timeoutMs?: number; readonly cli?: string; readonly killGraceMs?: number }): SpawnSyncReturns<string> {
   return spawnSync(process.execPath, [cliPath, ...args], {
     cwd: options.cwd, encoding: 'utf8', timeout: options.timeoutMs ?? CLI_TIMEOUT_MS, killSignal: 'SIGTERM',
     ...(options.env === undefined ? {} : { env: options.env }),
