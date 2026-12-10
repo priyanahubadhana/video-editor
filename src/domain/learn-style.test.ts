@@ -155,4 +155,9 @@ describe('learnStyle captions', () => {
     expect(preset.caption).toEqual({ colours: { pill: '#F7F0E1', ink: '#1B1F2E', active: '#1B1F2E' }, shorts: { sizePx: 96, centerY: 0.55, limits: { maxWords: 2 } } })
     expect(report).toContain('- Shorts captions (seen in 1 of 2 videos): 2 words at a time, 55% down the screen, dark text on a cream box; text 96 px on a 1920-high frame.')
   })
+  it('marks the caption height and size unsure when the videos disagree', () => {
+    const { report } = learnStyle('mine', [video({ captions: captions({ centerY: 0.6, size: 50 / 1080 }) }), video({ captions: captions({ centerY: 0.9, size: 90 / 1080 }) })])
+
+    expect(report).toContain('Unsure (the videos disagree by more than 25%): caption height (60% to 90%), caption size (50 px to 90 px).')
+  })
 })
