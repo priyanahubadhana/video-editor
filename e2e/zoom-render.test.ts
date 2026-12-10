@@ -204,6 +204,23 @@ describe('zoom render with real ffmpeg', () => {
     expect(ssimAgainstLanczosCrop(join(dir, 'push.mp4'), clip, 112, 1.25, size, focus)).toBeGreaterThanOrEqual(0.98)
   }, SLOW_RENDER_TEST_MS)
 
+  it('matches a plain lanczos crop at SSIM 0.98 or better on a 1920x1080 picture, on a punch-in frame and on a frame in the middle of a push', async () => {
+    const dir = tempDir()
+    const size = { width: 1920, height: 1080 }
+    const focus = { x: 0.5, y: 0.5 }
+    // fine detail, so a soft or shifted zoom shows; 1.25 makes whole pixel sizes for the plain crop (2400x1350)
+    const clip = join(dir, 'talk.cut.mp4')
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-t', '8', '-i', 'testsrc2=size=1920x1080:rate=25', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', clip])
+    // the push ends 3% closer than it begins and eases (smoothstep), so halfway through (frame 112 of 25..199) it is 1.5% closer: strength 1.25 / 1.015 makes that 1.25 exactly
+    const pushStrength = 1.25 / 1.015
+
+    await realFfmpeg.zoom(clip, planZoom(partsOf(1, 7), { strength: 1.25, focus }), join(dir, 'punch.mp4'))
+    await realFfmpeg.zoom(clip, planZoom(partsOf(1, 7), { strength: pushStrength, focus }), join(dir, 'push.mp4'))
+
+    expect(ssimAgainstLanczosCrop(join(dir, 'punch.mp4'), clip, 30, 1.25, size, focus)).toBeGreaterThanOrEqual(0.98)
+    expect(ssimAgainstLanczosCrop(join(dir, 'push.mp4'), clip, 112, 1.25, size, focus)).toBeGreaterThanOrEqual(0.98)
+  }, SLOW_RENDER_TEST_MS)
+
   it('leaves the frames before the first zoom as sharp as the cut video: SSIM of the first second against the source is at least 0.995', async () => {
     const dir = tempDir()
     const clip = join(dir, 'talk.cut.mp4')
