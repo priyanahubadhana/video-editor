@@ -190,3 +190,21 @@ describe('loudness', () => {
     expect(ffmpeg.loudness('talk.mp4')).toBe(-15.8)
   })
 })
+
+describe('greyFrame', () => {
+  it('gives the frame at a time as grey bytes of the asked size, leaving no work file behind', () => {
+    let written = ''
+    const ffmpeg = createFfmpeg((_tool, args) => {
+      written = args[args.length - 1] ?? ''
+      expect(args.join(' ')).toContain('-ss 2.5')
+      expect(args.join(' ')).toContain('scale=4:2')
+      writeFileSync(written, Buffer.from([0, 50, 100, 150, 200, 250, 255, 1]))
+      return { stdout: '', stderr: '' }
+    }, async () => {})
+
+    const frame = ffmpeg.greyFrame('talk.mp4', 2.5, { width: 4, height: 2 })
+
+    expect(frame).toEqual({ width: 4, height: 2, pixels: new Uint8Array([0, 50, 100, 150, 200, 250, 255, 1]) })
+    expect(existsSync(written)).toBe(false)
+  })
+})
