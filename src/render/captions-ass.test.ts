@@ -173,4 +173,16 @@ describe('buildAss', () => {
     expect(y).toBeGreaterThanOrEqual(baseline + 0.29 * 72) // the font's descent
     expect((Math.max(...ys) - Math.min(...ys)) / 72).toBeCloseTo(0.06, 2)
   })
+
+  it('draws the underline in the brand lavender edge #B9A6EA, visible on the cream pill (contrast 1.7:1 or better)', () => {
+    const words = [{ text: 'everyone', start: 0, end: 1 }]
+    const ass = buildAss([{ text: 'everyone', start: 0, end: 1, words }], HD)
+
+    expect(ass.split('\n').filter((row) => row.includes('\\1c&HEAA6B9&'))).toHaveLength(1)
+    const luminance = (hex: string): number => {
+      const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    expect((luminance(CAPTION_COLOURS.pill) + 0.05) / (luminance(CAPTION_COLOURS.underline) + 0.05)).toBeGreaterThanOrEqual(1.7)
+  })
 })
