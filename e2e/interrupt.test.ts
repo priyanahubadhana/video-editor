@@ -58,4 +58,15 @@ describe('a render that is still running', () => {
     expect(status).toBe(signal === 'SIGINT' ? 130 : 143)
     expect(readdirSync(join(dir, 'out'))).toEqual([])
   }, 60_000)
+
+  it('says which part it is on: "rendering part N of M"', async () => {
+    const dir = tempDir()
+    const { child, exited } = await startHangingCut(dir)
+
+    child.kill('SIGTERM')
+    const { stderr } = await exited
+
+    expect(stderr).toContain('rendering part 1 of 2')
+    expect(stderr).toContain('rendering part 2 of 2')
+  }, 60_000)
 })
