@@ -99,3 +99,14 @@ describe('videoSize', () => {
     expect(calls[0]).toEqual(expect.arrayContaining(['-select_streams', 'V:0', 'stream=width,height', 'talk.mp4']))
   })
 })
+
+describe('extractAudio', () => {
+  it('decodes the first audio track to 16 kHz mono WAV without overwriting anything', async () => {
+    const calls: string[][] = []
+    const ffmpeg = createFfmpeg(() => ({ stdout: '', stderr: '' }), async (_tool, args) => { calls.push([...args]) })
+
+    await ffmpeg.extractAudio('talk.mp4', '/work/audio.wav')
+
+    expect(calls).toEqual([['-n', '-loglevel', 'error', '-i', 'talk.mp4', '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '/work/audio.wav']])
+  })
+})

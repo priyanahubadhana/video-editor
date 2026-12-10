@@ -19,6 +19,10 @@ export interface Ffmpeg {
   videoSize(clip: string): VideoSize
   /** The silences in the clip's first audio track (an open one at the end runs to the clip's end, from `info`, the caller's own probe of the clip). */
   detectSilence(clip: string, options: SilenceOptions, info: ClipInfo): Silence[]
+  /** Writes the first audio track of `clip` as a 16 kHz mono WAV at `wav` (a path that does not exist yet; never overwrites). */
+  extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
+  /** Burns the ASS subtitle file onto the picture (fonts from `fontsDir`), re-encoding the video and copying the audio, into `output` (a path that does not exist yet; never overwrites). */
+  burnSubtitles(clip: string, ass: string, fontsDir: string, output: string, signal?: AbortSignal): Promise<void>
   /**
    * Makes the output from the plan. Aborting `signal` kills the running ffmpeg and rejects; `onProgress` hears "part N of M" as each part starts.
    * Leaves no work files behind; the half-made `output` itself is the caller's to remove.
@@ -138,6 +142,8 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       ])
       return parseSilences(stderr, info.seconds)
     },
+    async extractAudio() {},
+    async burnSubtitles() {},
     async render(clip, plan, output, options = {}) {
       if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {
         throw new UserError('This ffmpeg has no libx264 encoder, so it cannot make H.264 video. Install a full ffmpeg build and try again.', 2)

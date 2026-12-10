@@ -8,6 +8,8 @@ export function fakeFfmpeg(overrides: Partial<Ffmpeg> = {}): Ffmpeg {
     videoSize: () => ({ width: 1920, height: 1080 }),
     hasAudio: () => true,
     detectSilence: () => [{ start: 1, end: 3 }],
+    extractAudio: async () => {},
+    burnSubtitles: async () => {},
     render: async () => {},
     ...overrides,
   }
