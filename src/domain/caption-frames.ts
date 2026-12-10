@@ -173,6 +173,30 @@ export interface CaptionsSeen {
 }
 
 /** The captions of one video from what each sampled frame showed (undefined: no caption), or undefined when it shows none. Pure. */
-export function captionsSeen(_frames: readonly (FrameCaption | undefined)[], _size: { readonly width: number; readonly height: number }): CaptionsSeen | undefined {
-  return undefined
+export function captionsSeen(frames: readonly (FrameCaption | undefined)[], size: { readonly width: number; readonly height: number }): CaptionsSeen | undefined {
+  const found = frames.filter((frame): frame is FrameCaption => frame !== undefined)
+  if (found.length === 0) return undefined
+  const middle = (caption: FrameCaption): number => (caption.top + caption.bottom) / 2 / size.height
+  const centerY = median(found.map(middle))
+  const channel = (colours: readonly Rgb[]): Rgb => ({ r: median(colours.map((c) => c.r)), g: median(colours.map((c) => c.g)), b: median(colours.map((c) => c.b)) })
+  // the text colour most frames agree on: a frame showing mostly the spoken word's colour is outvoted
+  const agreeing = (colour: Rgb): Rgb[] => found.map((caption) => caption.text).filter((text) => near(text, colour, FLAT))
+  const text = found.map((caption) => agreeing(caption.text)).reduce((best, group) => (group.length > best.length ? group : best), [])
+  const counts = found.map((caption) => caption.words)
+  return {
+    layout: size.height > size.width ? 'shorts' : 'landscape',
+    centerY,
+    size: median(found.map((caption) => caption.capPx)) / CAP_EM / size.height,
+    box: channel(found.map((caption) => caption.box)),
+    text: channel(text),
+    // the most words seen in at least one frame in ten
+    wordsPerLine: Math.max(...counts.filter((count) => counts.filter((other) => other >= count).length >= 0.1 * counts.length)),
+  }
+}
+
+/** The middle value (the mean of the two middle ones for an even count); 0 for none. */
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1 ? (sorted[mid] ?? 0) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
 }
