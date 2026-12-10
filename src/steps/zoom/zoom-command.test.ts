@@ -79,4 +79,15 @@ describe('runZoom with fakes', () => {
 
     await expect(runZoom({ video: join(tempDir(), 'talk.cut.mp4'), focus: FOCUS, output, ffmpeg: fakeFfmpeg() })).rejects.toThrow(/inbox/)
   })
+
+  it('zooms by the strength of the cut list\'s style when no strength is given', async () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'talk.cut.json'), JSON.stringify({ ...CUT_LIST, style: 'punchy' }))
+    const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }) })
+
+    const { plan } = await runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output: fakeOutputFolder(), ffmpeg })
+
+    expect(plan.strength).toBe(1.18)
+    expect(plan.segments[1]?.to).toBe(1.18)
+  })
 })
