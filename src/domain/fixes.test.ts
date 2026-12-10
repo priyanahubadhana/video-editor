@@ -68,4 +68,13 @@ describe('applyFixes will not join words across a break', () => {
 
     expect(applyFixes(words, parseFixes('a prompt => the prompt', 'f.txt'))).toEqual(words)
   })
+
+  it('leaves a phrase alone across a pause of 0.30 s or more, but joins it across a shorter one', () => {
+    const slow = [{ text: 'a', start: 0, end: 0.2 }, { text: 'prompt', start: 0.5, end: 1 }]
+    const quick = [{ text: 'a', start: 0, end: 0.2 }, { text: 'prompt', start: 0.49, end: 1 }]
+    const fixes = parseFixes('a prompt => the prompt', 'f.txt')
+
+    expect(applyFixes(slow, fixes)).toEqual(slow)
+    expect(applyFixes(quick, fixes).map((word) => word.text)).toEqual(['the', 'prompt'])
+  })
 })
