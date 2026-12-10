@@ -30,4 +30,8 @@ describe('readUserFile', () => {
       [1, `--fix: ${join(dir, 'big.txt')} is too big for a list of words (over 1 MB).`],
     ])
   })
+
+  it('fails with a plain sentence (exit 1) for /dev/zero, which has no end, instead of reading it', () => {
+    expect(() => readUserFile('/dev/zero', '--fix')).toThrow(new UserError('--fix: I cannot read /dev/zero. Check the path.', 1))
+  })
 })
