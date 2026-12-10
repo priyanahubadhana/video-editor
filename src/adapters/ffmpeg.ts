@@ -8,6 +8,7 @@ import type { VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
 import type { ZoomPlan } from '../domain/zoom-plan.ts'
 import type { Silence } from '../domain/speech-part.ts'
+import { frameAt } from '../render/join-frames.ts'
 import { zoomFilter } from '../render/zoom-filter.ts'
 import { parseSilences } from './parse-silences.ts'
 
@@ -128,6 +129,12 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     ])
     return parseProbe(stdout, clip)
   }
+  const videoSize = (clip: string): VideoSize => {
+    const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', clip])
+    const [width, height] = stdout.trim().split(',').map(Number)
+    if (width === undefined || height === undefined || !(width > 0) || !(height > 0)) throw new Error(`Cannot read ${clip}: no picture size`)
+    return { width, height }
+  }
   /** Re-encodes the picture (x264, CRF 18) with the given input and filter arguments and copies the audio, into `output` (never overwrites). */
   const reencode = (inputAndFilter: readonly string[], output: string, signal: AbortSignal | undefined): Promise<void> => runAsync('ffmpeg', [
     '-n', '-loglevel', 'error', ...inputAndFilter,
@@ -137,12 +144,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
   ], signal)
   return {
     probe,
-    videoSize(clip) {
-      const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', clip])
-      const [width, height] = stdout.trim().split(',').map(Number)
-      if (width === undefined || height === undefined || !(width > 0) || !(height > 0)) throw new Error(`Cannot read ${clip}: no picture size`)
-      return { width, height }
-    },
+    videoSize,
     hasAudio(clip) {
       const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
       return stdout.trim() !== ''
@@ -165,7 +167,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       const work = mkdtempSync(join(tmpdir(), 'zoom-'))
       try {
         const script = join(work, 'zoom.filter')
-        writeFileSync(script, zoomFilter(plan, { size: this.videoSize(clip), fps: probe(clip).fps }))
+        writeFileSync(script, zoomFilter(plan, { size: videoSize(clip), fps: probe(clip).fps }))
         await reencode(['-i', clip, '-filter_script:v', script], output, signal)
       } finally {
         rmSync(work, { recursive: true, force: true })
@@ -186,7 +188,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
           // lengths come from cumulative planned time, so rounding never adds up to drift between picture and sound
           const from = planned
           planned += segment.end - segment.start
-          const frames = Math.round(planned * plan.fps) - Math.round(from * plan.fps)
+          const frames = frameAt(planned, plan.fps) - frameAt(from, plan.fps)
           const samples = Math.round(planned * sampleRate) - Math.round(from * sampleRate)
           options.onProgress?.(i + 1, plan.segments.length)
           const name = `part-${String(i + 1).padStart(5, '0')}.mkv`

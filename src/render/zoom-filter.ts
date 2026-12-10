@@ -1,4 +1,5 @@
 import type { ZoomPlan } from '../domain/zoom-plan.ts'
+import { frameAt } from './join-frames.ts'
 import type { VideoSize } from '../domain/video-size.ts'
 
 /**
@@ -9,7 +10,7 @@ import type { VideoSize } from '../domain/video-size.ts'
  * The crop starts at focus x (or y) times the room the zoom adds: the focus point stays on the same screen pixel at a punch-in (the eyes do not jump), and for any focus in 0..1 the window stays inside the scaled picture.
  */
 export function zoomFilter(plan: ZoomPlan, { size, fps }: { readonly size: VideoSize; readonly fps: number }): string {
-  const frame = (seconds: number): number => Math.round(seconds * fps)
+  const frame = (seconds: number): number => frameAt(seconds, fps)
   const zoomed = plan.segments.filter((segment) => segment.from > 1)
   // each zoomed stretch adds its extra zoom on its frames; no stretch, no extra: 1 + 0
   const extra = zoomed.map((segment) => `${segment.from - 1}*between(n,${frame(segment.start)},${frame(segment.end) - 1})`).join('+') || '0'
