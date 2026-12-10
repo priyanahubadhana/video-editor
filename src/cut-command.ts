@@ -49,5 +49,6 @@ export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: C
   writeFileSync(join(outDir, `${name}.json`), JSON.stringify(list, null, 2))
 
   const removed = ((info.seconds - outputSeconds) / info.seconds) * 100
-  return `${info.seconds.toFixed(2)} s -> ${outputSeconds.toFixed(2)} s (${removed.toFixed(0)}% removed), style ${settings.style}, noise floor ${settings.noiseDb} dB`
+  const nothingToCut = info.seconds - outputSeconds < 1 / info.fps ? ' - nothing to cut, re-encoded copy written' : ''
+  return `${info.seconds.toFixed(2)} s -> ${outputSeconds.toFixed(2)} s (${removed.toFixed(0)}% removed), style ${settings.style}, noise floor ${settings.noiseDb} dB${nothingToCut}`
 }
