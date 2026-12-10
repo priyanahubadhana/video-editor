@@ -64,4 +64,14 @@ describe('learn captions we did not make (end to end, fake transcriber)', () => 
     expect(report).toContain('- Captions: none seen, so the caption look comes from normal')
     expect(report).toContain('Titles seen in theirs.mp4 (text that stays more than 3 s is a title, not a caption).')
   }, 120_000)
+
+  it('learns captions near the top of the screen, but marks their height unsure (an unusual position)', () => {
+    const dir = tempDir()
+    const atTop = THREE_WORDS.map((text, i) => ({ text, from: i, to: i + 1 }))
+
+    const { preset, report } = learnFrom(dir, captionedClip(dir, atTop, { fontPx: 36, centreY: 0.09 }))
+
+    expect(Math.abs((preset.caption?.landscape?.centerY ?? NaN) - 0.09), report).toBeLessThanOrEqual(0.03)
+    expect(report).toMatch(/Unsure in theirs\.mp4: caption height \(unusual position: \d+% down, above the middle of the screen\)/)
+  }, 120_000)
 })
