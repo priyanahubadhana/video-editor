@@ -2,7 +2,7 @@ import { isRecord } from '../domain/is-record.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { WORK_TEMP_PREFIX } from './stale-temp.ts'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 import { evenSize, type VideoSize } from '../domain/video-size.ts'
@@ -209,8 +209,10 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       try {
         const raw = join(work, 'frame.gray')
         run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(seconds), '-i', input(clip), '-map', '0:v:0', '-frames:v', '1', '-vf', `scale=${width}:${height}:flags=area,format=gray`, '-f', 'rawvideo', raw])
+        // checked on disk first, like colourFrames
+        const bytes = statSync(raw).size
+        if (bytes !== width * height) throw new Error(`Cannot read the frame at ${seconds} s of ${clip}: got ${bytes} bytes, not ${width * height}`)
         const pixels = new Uint8Array(readFileSync(raw))
-        if (pixels.length !== width * height) throw new Error(`Cannot read the frame at ${seconds} s of ${clip}: got ${pixels.length} bytes, not ${width * height}`)
         return { width, height, pixels }
       } finally {
         rmSync(work, { recursive: true, force: true })
@@ -222,8 +224,11 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       try {
         const raw = join(work, 'frames.rgb')
         run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(from), '-t', String(seconds), '-i', input(clip), '-map', '0:v:0', '-vf', `fps=${fps},scale=${width}:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', raw])
-        const bytes = readFileSync(raw)
         const size = width * height * 3
+        // checked on disk first, so a picture far bigger than asked for is never read into memory
+        const most = Math.ceil(seconds * fps) + 1
+        if (statSync(raw).size > most * size) throw new Error(`Cannot read the frames from ${from} s of ${clip}: ffmpeg gave more than the ${most} frames asked for`)
+        const bytes = readFileSync(raw)
         return Array.from({ length: Math.floor(bytes.length / size) }, (_, i) => ({ width, height, pixels: new Uint8Array(bytes.subarray(i * size, (i + 1) * size)) }))
       } finally {
         rmSync(work, { recursive: true, force: true })
