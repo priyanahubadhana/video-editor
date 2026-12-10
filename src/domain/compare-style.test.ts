@@ -24,4 +24,10 @@ describe('compare', () => {
 
     expect(rows.find((row) => row.what === 'punch-in zoom')).toMatchObject({ style: '6% closer', video: '8% closer', verdict: 'zoom a bit big' })
   })
+
+  it('calls no zoom close to a style that has no zoom', () => {
+    const { rows } = compare({ ...video([0.4]), punches: [1] }, { ...CALM_STYLE, zoom: { strength: 1 } })
+
+    expect(rows.find((row) => row.what === 'punch-in zoom')).toMatchObject({ verdict: 'close', closeness: 1 })
+  })
 })
