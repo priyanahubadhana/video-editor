@@ -229,6 +229,18 @@ describe('colourFrames', () => {
   })
 })
 
+describe('colourFrames that come back far bigger than asked', () => {
+  it('refuses them, by their size on disk, instead of reading them into memory', () => {
+    const ffmpeg = createFfmpeg((_tool, args) => {
+      // 100 frames of 2 x 1 when 10 s at 2 a second were asked for (about 21 at most)
+      writeFileSync(args[args.length - 1] ?? '', Buffer.alloc(100 * 2 * 1 * 3))
+      return { stdout: '', stderr: '' }
+    }, async () => {})
+
+    expect(() => ffmpeg.colourFrames('talk.mp4', { from: 10, seconds: 10, fps: 2 }, { width: 2, height: 1 })).toThrow(/more than the 21 frames asked for/)
+  })
+})
+
 describe('clip names that look like ffmpeg options or protocols', () => {
   it.each(['concat:x.mp4', '-x.mp4'])('passes %s to ffmpeg and ffprobe as an absolute path, never as it was typed', async (name) => {
     const inputs: string[] = []
