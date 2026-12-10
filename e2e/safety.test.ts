@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseCutList } from '../src/cut-list.ts'
 import { makeRenderFailingBin } from '../src/testing/fake-ffmpeg.ts'
@@ -266,7 +266,7 @@ describe('cut command safety (end to end)', () => {
     const clip = makeClip(dir, 'talk.mp4', pause)
     const bin = makeRenderFailingBin(dir)
 
-    const result = cutWithEnv(dir, clip, { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` })
+    const result = cutWithEnv(dir, clip, { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` })
 
     expect(result.status).toBe(2)
     expect(result.stderr).toContain('fake render failed')
