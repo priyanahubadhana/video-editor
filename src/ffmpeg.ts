@@ -1,7 +1,8 @@
-import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { CutError } from './cut-error.ts'
-import type { SpeechPart } from './planner/speech-part.ts'
+import type { RenderPlan, RenderSegment } from './planner/plan-render.ts'
 import type { CutSettings } from './settings.ts'
 
 export interface ClipInfo { readonly seconds: number; readonly fps: number }
@@ -13,26 +14,16 @@ export interface Ffmpeg {
   hasAudio(clip: string): boolean
   /** Raw `silencedetect` stderr for the clip. */
   detectSilence(clip: string, settings: CutSettings): string
-  render(clip: string, parts: readonly SpeechPart[], output: string): void
+  /**
+   * Makes the output from the plan. Aborting `signal` kills the running ffmpeg and rejects; `onProgress` hears "part N of M" as each part starts.
+   * Leaves no work files behind; the half-made `output` itself is the caller's to remove.
+   */
+  render(clip: string, plan: RenderPlan, output: string, options?: RenderOptions): Promise<void>
 }
 
-/** Length in seconds of the audio fade at each join. */
-export const JOIN_FADE_SECONDS = 0.01
-
-/** Fade in at a part's start and out at its end, except at the very first and last edges of the output. */
-function joinFades(part: SpeechPart, index: number, count: number): string {
-  const fades: string[] = []
-  if (index > 0) fades.push(`afade=t=in:st=0:d=${JOIN_FADE_SECONDS}`)
-  if (index < count - 1) fades.push(`afade=t=out:st=${Math.max(0, part.end - part.start - JOIN_FADE_SECONDS)}:d=${JOIN_FADE_SECONDS}`)
-  return fades.map((f) => `,${f}`).join('')
-}
-
-export function buildFilterGraph(parts: readonly SpeechPart[]): string {
-  const branches = parts.map((p, i) =>
-    `[0:v]trim=start=${p.start}:end=${p.end},setpts=PTS-STARTPTS[v${i}];` +
-    `[0:a]atrim=start=${p.start}:end=${p.end},asetpts=PTS-STARTPTS${joinFades(p, i, parts.length)}[a${i}]`)
-  const inputs = parts.map((_, i) => `[v${i}][a${i}]`).join('')
-  return `${branches.join(';')};${inputs}concat=n=${parts.length}:v=1:a=1[v][a]`
+export interface RenderOptions {
+  readonly signal?: AbortSignal
+  readonly onProgress?: (part: number, parts: number) => void
 }
 
 /** Reads ffprobe's JSON at the boundary into a ClipInfo; the length comes from the video stream (the container may be longer). */
@@ -58,13 +49,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+/** Runs one tool to the end and returns what it printed; throws a CutError when it cannot run or fails. */
+export type RunTool = (tool: 'ffmpeg' | 'ffprobe', args: readonly string[]) => { stdout: string; stderr: string }
+
+/** Same, without blocking, so a signal can stop it: aborting kills the tool and throws a CutError. */
+export type RunToolAsync = (tool: 'ffmpeg', args: readonly string[], signal?: AbortSignal) => Promise<void>
+
+/** How a tool that ended without an exit code is described. */
+const stoppedBy = (tool: string, signal: NodeJS.Signals): string => `${tool} was stopped by signal ${signal}`
+
 /** Runs one tool; a missing tool or a non-zero exit becomes a CutError (exit 2) with the tool's last stderr lines. */
-function run(tool: 'ffmpeg' | 'ffprobe', args: readonly string[]): { stdout: string; stderr: string } {
+const spawnTool: RunTool = (tool, args) => {
   const result = spawnSync(tool, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   if (result.error !== undefined) {
     const missing = 'code' in result.error && result.error.code === 'ENOENT'
     throw new CutError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${result.error.message}`, 2)
   }
+  if (result.signal !== null) throw new CutError(stoppedBy(tool, result.signal), 2)
   if (result.status !== 0) {
     const tail = result.stderr.trim().split('\n').slice(-5).join('\n')
     throw new CutError(`${tool} failed (exit ${result.status}):\n${tail}`, 2)
@@ -72,31 +73,107 @@ function run(tool: 'ffmpeg' | 'ffprobe', args: readonly string[]): { stdout: str
   return { stdout: result.stdout, stderr: result.stderr }
 }
 
-export const realFfmpeg: Ffmpeg = {
-  probe(clip) {
-    if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
-    const { stdout } = run('ffprobe', [
-      '-v', 'error', '-select_streams', 'V:0',
-      '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
-    ])
-    return parseProbe(stdout, clip)
-  },
-  hasAudio(clip) {
-    const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
-    return stdout.trim() !== ''
-  },
-  detectSilence(clip, settings) {
-    return run('ffmpeg', [
-      '-hide_banner', '-nostats', '-i', clip, '-vn',
-      '-af', `silencedetect=noise=${settings.noiseDb}dB:d=${settings.minSilence}`, '-f', 'null', '-',
-    ]).stderr
-  },
-  render(clip, parts, output) {
-    run('ffmpeg', [
-      '-n', '-loglevel', 'error', '-i', clip,
-      '-filter_complex', buildFilterGraph(parts), '-map', '[v]', '-map', '[a]',
-      '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p',
-      '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output,
-    ])
-  },
+/** How long a tool may take to exit after it is asked to stop, before it is killed outright. */
+const STOP_GRACE_MS = 5000
+
+const spawnToolAsync: RunToolAsync = (tool, args, signal) => new Promise((done, fail) => {
+  const child = spawn(tool, args, { stdio: ['ignore', 'ignore', 'pipe'], ...(signal === undefined ? {} : { signal }) })
+  let stderr = ''
+  let stopped = false
+  let hardKill: NodeJS.Timeout | undefined
+  child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-4000) })
+  child.on('error', (error) => {
+    if (error.name === 'AbortError') {
+      // Node has sent SIGTERM; the tool still holds its files, so reject only once it has exited (SIGKILL if it will not)
+      stopped = true
+      hardKill = setTimeout(() => child.kill('SIGKILL'), STOP_GRACE_MS)
+      return
+    }
+    const missing = 'code' in error && error.code === 'ENOENT'
+    fail(new CutError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${error.message}`, 2))
+  })
+  child.on('close', (status, killedBy) => {
+    clearTimeout(hardKill)
+    if (stopped) return fail(new CutError(`${tool} was stopped before it finished.`, 2))
+    if (killedBy !== null) return fail(new CutError(stoppedBy(tool, killedBy), 2))
+    if (status === 0) return done()
+    fail(new CutError(`${tool} failed (exit ${status}):\n${stderr.trim().split('\n').slice(-5).join('\n')}`, 2))
+  })
+})
+
+/** The ffmpeg adapter over any way of running the tools (tests pass a recorder). */
+export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
+  return {
+    probe(clip) {
+      if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
+      const { stdout } = run('ffprobe', [
+        '-v', 'error', '-select_streams', 'V:0',
+        '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
+      ])
+      return parseProbe(stdout, clip)
+    },
+    hasAudio(clip) {
+      const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
+      return stdout.trim() !== ''
+    },
+    detectSilence(clip, settings) {
+      return run('ffmpeg', [
+        '-hide_banner', '-nostats', '-i', clip, '-vn', '-map', '0:a:0',
+        '-af', `silencedetect=noise=${settings.noiseDb}dB:d=${settings.minSilence}`, '-f', 'null', '-',
+      ]).stderr
+    },
+    async render(clip, plan, output, options = {}) {
+      // Memory stays flat because each segment is its own ffmpeg run, and no command line grows with the number of parts:
+      // the segments are joined through a list file.
+      const work = mkdtempSync(join(dirname(output), `.${basename(output)}.parts-`))
+      try {
+        const names: string[] = []
+        const sampleRate = audioSampleRate(run, clip)
+        let planned = 0
+        for (const [i, segment] of plan.segments.entries()) {
+          // lengths come from cumulative planned time, so rounding never adds up to drift between picture and sound
+          const from = planned
+          planned += segment.end - segment.start
+          const frames = Math.round(planned * plan.fps) - Math.round(from * plan.fps)
+          const samples = Math.round(planned * sampleRate) - Math.round(from * sampleRate)
+          options.onProgress?.(i + 1, plan.segments.length)
+          const name = `part-${String(i + 1).padStart(5, '0')}.mkv`
+          await runAsync('ffmpeg', segmentArgs(clip, segment, frames, samples, join(work, name)), options.signal)
+          names.push(name)
+        }
+        writeFileSync(join(work, 'parts.txt'), names.map((name) => `file '${name}'\n`).join(''))
+        await runAsync('ffmpeg', [
+          '-n', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(work, 'parts.txt'),
+          '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output,
+        ], options.signal)
+      } finally {
+        rmSync(work, { recursive: true, force: true })
+      }
+    },
+  }
 }
+
+/** Sample rate of the clip's first audio stream (the one the render maps). */
+function audioSampleRate(run: RunTool, clip: string): number {
+  const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', clip])
+  const rate = Number(stdout.trim())
+  if (!Number.isFinite(rate) || rate <= 0) throw new CutError(`Cannot read ${clip}: no audio sample rate`, 1)
+  return rate
+}
+
+/** One part: accurate seek, exact frame and sample counts, join fades, lossless PCM audio (so the AAC encode happens once, at the end). */
+function segmentArgs(clip: string, segment: RenderSegment, frames: number, samples: number, output: string): string[] {
+  const seconds = segment.end - segment.start
+  const fades = [
+    ...(segment.fadeInSeconds > 0 ? [`afade=t=in:st=0:d=${segment.fadeInSeconds}`] : []),
+    ...(segment.fadeOutSeconds > 0 ? [`afade=t=out:st=${Math.max(0, seconds - segment.fadeOutSeconds)}:d=${segment.fadeOutSeconds}`] : []),
+  ]
+  return [
+    '-n', '-loglevel', 'error', '-ss', String(segment.start), '-i', clip, '-t', String(seconds + 0.1),
+    '-map', '0:v:0', '-map', '0:a:0',
+    '-vf', `trim=end_frame=${frames}`, '-af', [...fades, `atrim=end_sample=${samples}`].join(','),
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', output,
+  ]
+}
+
+export const realFfmpeg: Ffmpeg = createFfmpeg(spawnTool, spawnToolAsync)

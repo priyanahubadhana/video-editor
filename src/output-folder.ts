@@ -1,14 +1,15 @@
-import { closeSync, existsSync, mkdirSync, openSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { CutList } from './cut-list.ts'
 import { CutError } from './cut-error.ts'
 
-/** A name in the output folder that only this run owns: `<name>.mp4` to render into, `<name>.json` for the cut list. */
+/** A name in the output folder that only this run owns: `<name>.mp4` (made at the end) and `<name>.json` for the cut list. */
 export interface OutputClaim {
+  /** Where to render: a temporary name next to the final one, so a half-made video never looks finished. */
   readonly videoPath: string
-  /** Saves the cut list; the claim is then final. */
+  /** Renames the finished video to its final name, then saves the cut list; the claim is then final. */
   commit(list: CutList): void
-  /** Gives the name back: removes the cut list and any partial video. */
+  /** Gives the name back: removes the cut list and the partial video. */
   abandon(): void
 }
 
@@ -38,13 +39,14 @@ function claimName(dir: string, base: string): OutputClaim {
   for (let n = 1; ; n++) {
     const name = n === 1 ? `${base}.cut` : `${base}.cut-${n}`
     const jsonPath = join(dir, `${name}.json`)
-    const videoPath = join(dir, `${name}.mp4`)
+    const finalPath = join(dir, `${name}.mp4`)
+    const videoPath = join(dir, `${name}.partial.mp4`)
     let json: number
     try { json = openSync(jsonPath, 'wx') } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'EEXIST') continue
       throw error
     }
-    if (existsSync(videoPath)) {
+    if (existsSync(finalPath)) {
       closeSync(json)
       unlinkSync(jsonPath)
       continue
@@ -52,6 +54,8 @@ function claimName(dir: string, base: string): OutputClaim {
     return {
       videoPath,
       commit(list) {
+        if (existsSync(finalPath)) throw new Error(`${finalPath} appeared while rendering; refusing to overwrite it`)
+        renameSync(videoPath, finalPath)
         writeFileSync(json, JSON.stringify(list, null, 2))
         closeSync(json)
       },

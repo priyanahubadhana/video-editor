@@ -14,12 +14,11 @@ function findRealFfmpeg(): string {
 }
 
 /**
- * Makes a folder holding an `ffmpeg` that behaves like the real one except when it renders
- * (the call with `-filter_complex`): it writes half an output file, prints an error and exits 1.
- * The fake is a node script (plus an `ffmpeg.cmd` shim for Windows), so it needs no shell.
+ * Writes `<dir>/fake-bin/ffmpeg` (a node script, plus an `ffmpeg.cmd` shim for Windows, so no shell is needed).
+ * It is the real ffmpeg, except that `trigger` (a JS condition over `args`) swaps in `body` (JS) for that call.
  * Put the returned folder first on PATH (joined with `path.delimiter`). Probing and silence detection still use the real tools.
  */
-export function makeRenderFailingBin(dir: string): string {
+function writeFakeBin(dir: string, trigger: string, body: string): string {
   const bin = join(dir, 'fake-bin')
   mkdirSync(bin)
   const script = join(bin, 'ffmpeg')
@@ -27,10 +26,8 @@ export function makeRenderFailingBin(dir: string): string {
 const { spawnSync } = require('node:child_process')
 const { writeFileSync } = require('node:fs')
 const args = process.argv.slice(2)
-if (args.includes('-filter_complex')) {
-  writeFileSync(args[args.length - 1], 'half a file')
-  console.error('fake render failed: disk went away')
-  process.exit(1)
+if (${trigger}) {
+${body}
 }
 const result = spawnSync(${JSON.stringify(findRealFfmpeg())}, args, { stdio: 'inherit' })
 process.exit(result.status ?? 1)
@@ -38,4 +35,34 @@ process.exit(result.status ?? 1)
   chmodSync(script, 0o755)
   writeFileSync(join(bin, 'ffmpeg.cmd'), `@"${process.execPath}" "%~dp0ffmpeg" %*\r\n`)
   return bin
+}
+
+/** A bin whose first video-encoding call (`libx264`) writes half a file, prints an error and exits 1. */
+export function makeRenderFailingBin(dir: string): string {
+  return writeFakeBin(dir, "args.includes('libx264')", `
+  writeFileSync(args[args.length - 1], 'half a file')
+  console.error('fake render failed: disk went away')
+  process.exit(1)`)
+}
+
+/**
+ * A bin whose final join (the `concat` call) writes half a file to its output, notes its pid in `<dir>/fake-bin/hanging.pid`,
+ * and then hangs for 20 s, like a long render (with `secondsToStop`, it takes that long to exit after SIGTERM). Returns the bin folder; watch for the pid file to appear to see that the render has started.
+ */
+export function makeHangingJoinBin(dir: string, options: { readonly secondsToStop?: number } = {}): string {
+  // a slow stopper: SIGTERM is heard, but the process needs a while to let go of its file, as ffmpeg does when it finishes the write
+  const slowStop = options.secondsToStop === undefined ? '' : `
+  process.on('SIGTERM', () => setTimeout(() => process.exit(255), ${options.secondsToStop * 1000}))`
+  return writeFakeBin(dir, "args.includes('concat')", `
+  writeFileSync(args[args.length - 1], 'half a file')
+  // written whole, then renamed into place, so a watcher never sees a half-written pid
+  writeFileSync(__dirname + '/hanging.pid.tmp', String(process.pid))
+  require('node:fs').renameSync(__dirname + '/hanging.pid.tmp', __dirname + '/hanging.pid')${slowStop}
+  setTimeout(() => process.exit(1), 20000)
+  return`)
+}
+
+/** A bin whose first video-encoding call (`libx264`) is killed by SIGKILL, as the out-of-memory killer would. */
+export function makeKilledRenderBin(dir: string): string {
+  return writeFakeBin(dir, "args.includes('libx264')", "  process.kill(process.pid, 'SIGKILL')")
 }

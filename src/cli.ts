@@ -48,9 +48,29 @@ if (noiseText?.trim() === '' || !Number.isFinite(noiseDb)) fail(FLAGS['--noise']
 const outDir = flags.get('--out') ?? 'out'
 if (outDir === '') fail(FLAGS['--out'])
 
+const stop = new AbortController()
+let stoppedBy: 'SIGINT' | 'SIGTERM' | undefined
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { stoppedBy = signal; stop.abort() })
+
+/** Tells the owner which part is being rendered: the first, the last, and at most one line a second in between. */
+let lastProgress = 0
+function reportProgress(part: number, parts: number): void {
+  const now = Date.now()
+  if (part !== 1 && part !== parts && now - lastProgress < 1000) return
+  lastProgress = now
+  console.error(`rendering part ${part} of ${parts}`)
+}
+
 try {
-  console.log(runCut({ clip, output: realOutputFolder(outDir), ffmpeg: realFfmpeg, settings: { ...CUT_STYLES[style], noiseDb } }))
+  console.log(await runCut({
+    clip, output: realOutputFolder(outDir), ffmpeg: realFfmpeg, settings: { ...CUT_STYLES[style], noiseDb },
+    signal: stop.signal, onProgress: reportProgress,
+  }))
 } catch (error) {
+  if (stoppedBy !== undefined) {
+    console.error(`Stopped by ${stoppedBy}. Nothing was left half-made in ${outDir}.`)
+    process.exit(stoppedBy === 'SIGINT' ? 130 : 143)
+  }
   if (!(error instanceof CutError)) throw error
   console.error(error.message)
   process.exit(error.exitCode)
