@@ -1,4 +1,4 @@
-import { closeSync, existsSync, mkdirSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { CutList } from './cut-list.ts'
 import { CutError } from './cut-error.ts'
@@ -71,6 +71,9 @@ function claimName(dir: string, base: string): OutputClaim {
 export function realOutputFolder(dir: string): OutputFolder {
   return {
     assertWritable() {
+      if (existsSync(dir) && !statSync(dir).isDirectory()) {
+        throw new CutError(`--out must be a folder, but ${dir} is a file. Use another --out folder.`, 1)
+      }
       const real = realPathEvenIfMissing(dir)
       if (isInInbox(resolve(dir)) || isInInbox(real)) {
         throw new CutError(`Refusing to write into inbox/ (${real}): raw footage there is read-only. Use another --out folder.`, 1)
