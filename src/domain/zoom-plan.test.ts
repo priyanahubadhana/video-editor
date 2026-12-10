@@ -36,4 +36,10 @@ describe('planZoom', () => {
       { start: 21, end: 27.5, from: 1.12, to: 1.12 * 1.03 },
     ])
   })
+
+  it('plans no zoom at all for strength 1: no punch-in and no push, even on a long part', () => {
+    const plan = planZoom(partsOf(7, 8, 2), { strength: 1, focus: settings.focus })
+
+    expect(plan.segments).toEqual([{ start: 0, end: 17, from: 1, to: 1 }])
+  })
 })
