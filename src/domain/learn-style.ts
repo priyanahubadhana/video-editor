@@ -1,0 +1,159 @@
+import { MAX_ZOOM_STRENGTH } from './zoom-plan.ts'
+import { DEFAULT_STYLE, STYLES, STYLE_PRESET_VERSION, type CutNumbers, type Style } from './style.ts'
+
+/** What was measured in one reference video. A number that could not be seen (no audio, no cuts) is absent. Times in seconds. */
+export interface VideoMeasures {
+  /** The file name, for the report. */
+  readonly name: string
+  readonly seconds: number
+  /** The length of each pause kept at a cut (a shot change inside a silence). */
+  readonly cutPauses: readonly number[]
+  /** How many shot changes the picture has. */
+  readonly shotChanges: number
+  /** How much closer each punch-in at a shot change was (1.12 = 12% closer). */
+  readonly punches: readonly number[]
+  /** Spoken words heard (fillers left out); absent when there is no audio. */
+  readonly words?: number
+  /** Integrated loudness, LUFS; absent when there is no audio. */
+  readonly lufs?: number
+}
+
+/** A reference video that was left out, and why, in plain words. */
+export interface SkippedVideo { readonly name: string; readonly reason: string }
+
+/** A style preset as `parseStyle` reads it: only the fields that were learned; the rest come from `extends`. */
+export interface LearnedPreset {
+  readonly id: string
+  readonly version: number
+  readonly extends: string
+  readonly cut?: { readonly minSilence: number; readonly padding: number }
+  readonly zoom?: { readonly strength: number }
+}
+
+/** A learned style: the preset to save as JSON, and the plain-words report card. */
+export interface LearnedStyle { readonly preset: LearnedPreset; readonly report: string }
+
+/** One number learned across the videos: each video's own value (videos that did not show it left out) and their median. */
+interface Learned { readonly perVideo: readonly number[]; readonly value: number }
+
+/** Videos that disagree by more than this share of the median (highest minus lowest) make a number unsure. */
+export const UNSURE_SPREAD = 0.25
+
+const isUnsure = ({ perVideo, value }: Learned): boolean => (Math.max(...perVideo) - Math.min(...perVideo)) / Math.abs(value) > UNSURE_SPREAD
+
+/** Each video's value (its median when it gives many), then the median across videos; undefined when no video showed it. */
+function learn(videos: readonly VideoMeasures[], read: (video: VideoMeasures) => number | undefined): Learned | undefined {
+  const perVideo = videos.map(read).filter(isNumber)
+  const value = median(perVideo)
+  return value === undefined ? undefined : { perVideo, value }
+}
+
+/** Turns the measures of the reference videos into a preset and a report. Pure. */
+export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped: readonly SkippedVideo[] = []): LearnedStyle {
+  const pause = learn(videos, (video) => median(video.cutPauses))
+  // how much closer (0.12 for 1.12), so videos are compared on the zoom itself, not on the strength number around 1
+  const punch = learn(videos, (video) => { const strength = median(video.punches); return strength === undefined ? undefined : strength - 1 })
+  const cutEvery = learn(videos, (video) => (video.shotChanges > 0 ? video.seconds / video.shotChanges : undefined))
+  const pace = learn(videos, (video) => (video.words === undefined ? undefined : video.words / (video.seconds / 60)))
+  const lufs = learn(videos, (video) => video.lufs)
+
+  const cut = pause === undefined ? undefined : { minSilence: round(minSilenceFor(pause.value / 2)), padding: round(pause.value / 2) }
+  const strength = punch === undefined ? undefined : round(Math.min(MAX_ZOOM_STRENGTH, Math.max(1, 1 + punch.value)))
+  const base = cut === undefined ? DEFAULT_STYLE : closestInPace(cut.padding)
+  const preset: LearnedPreset = {
+    id, version: STYLE_PRESET_VERSION, extends: base.id,
+    ...(cut === undefined ? {} : { cut }),
+    ...(strength === undefined ? {} : { zoom: { strength } }),
+  }
+
+  const names = videos.map((video) => video.name)
+  const lines = [
+    `# Learned style: ${id}`,
+    '',
+    `Learned from ${videos.length} ${videos.length === 1 ? 'video' : 'videos'}: ${names.join(', ')}.`,
+    ...(videos.length === 1 ? ['Learned from one video only: treat these numbers as a first guess.'] : []),
+    ...(skipped.length === 0 ? [] : [`Skipped: ${skipped.map(({ name, reason }) => `${name} (${reason})`).join(', ')}.`]),
+    '',
+    cut === undefined || pause === undefined
+      ? `- Pauses kept at cuts: not seen (no pause at a cut), so the cut comes from ${base.id}.`
+      : `- Pauses kept at cuts: about ${seconds(pause.value)}, so padding ${seconds(cut.padding)}; pauses from ${seconds(cut.minSilence)} are cut. That one is estimated from the kept pause, not measured: a finished video no longer has the pauses that were cut.`,
+    cutEvery === undefined ? '- Cuts: none seen.' : `- A cut every ${cutEvery.value.toFixed(1)} s (${Math.round(60 / cutEvery.value)} a minute).`,
+    strength === undefined
+      ? `- Punch-in zoom at cuts: not seen, so the zoom comes from ${base.id}.`
+      : `- Punch-in zoom at cuts: ${strength} (${Math.round((strength - 1) * 100)}% closer).`,
+    pace === undefined ? '- Speech: not heard.' : `- Speech: about ${Math.round(pace.value)} words a minute.`,
+    lufs === undefined ? '- Loudness: not measured (no sound).' : `- Loudness: about ${Math.round(lufs.value)} LUFS (in this report only: the editor has no voice setting yet).`,
+    `- Built on: ${base.id}, the closest built-in style in pace.`,
+    '',
+    ...unsureLines(base.id, [
+      ['pauses kept at cuts', pause, seconds],
+      ['time between cuts', cutEvery, seconds],
+      ['punch-in zoom', punch, (value) => String(round(1 + value))],
+      ['words a minute', pace, (value) => String(Math.round(value))],
+      ['loudness', lufs, (value) => `${Math.round(value)} LUFS`],
+    ], [['pauses kept at cuts', pause], ['punch-in zoom', punch]]),
+    '',
+  ]
+  return { preset, report: lines.join('\n') }
+}
+
+/**
+ * The report's last lines: each number the videos disagree on, with their lowest and highest values; and each preset number no video showed,
+ * which the preset takes from the built-in style `base` (never shown as learned).
+ */
+function unsureLines(
+  base: string,
+  numbers: readonly (readonly [string, Learned | undefined, (value: number) => string])[],
+  presetNumbers: readonly (readonly [string, Learned | undefined])[],
+): string[] {
+  const unsure = numbers.flatMap(([label, learned, show]) => (learned !== undefined && isUnsure(learned)
+    ? [`${label} (${show(Math.min(...learned.perVideo))} to ${show(Math.max(...learned.perVideo))})`]
+    : []))
+  const unseen = presetNumbers.flatMap(([label, learned]) => (learned === undefined ? [label] : []))
+  return [
+    ...(unsure.length === 0 ? [] : [`Unsure (the videos disagree by more than ${UNSURE_SPREAD * 100}%): ${unsure.join(', ')}.`]),
+    ...(unseen.length === 0 ? [] : [`Unsure, not learned (no video showed them, so these are ${base}'s own numbers, not yours): ${unseen.join(', ')}.`]),
+    ...(unsure.length === 0 && unseen.length === 0 ? ['Unsure: none.'] : []),
+  ]
+}
+
+/** Seconds as a person reads them: 0.12 s, 0.4 s. */
+const seconds = (value: number): string => `${round(value)} s`
+
+/** The built-ins' cut numbers, by padding. */
+const BUILT_IN_CUTS: readonly CutNumbers[] = [...STYLES.values()].map((style) => style.cut).sort((a, b) => a.padding - b.padding)
+
+/**
+ * The shortest pause to cut, for a padding. A finished video never shows the pauses that were cut, so this follows the built-in styles:
+ * on the straight line between the two built-ins whose paddings lie either side, and past the end ones at the end one's ratio.
+ */
+function minSilenceFor(padding: number): number {
+  const first = BUILT_IN_CUTS[0]
+  const last = BUILT_IN_CUTS[BUILT_IN_CUTS.length - 1]
+  if (first === undefined || last === undefined) throw new Error('There are no built-in styles')
+  if (padding <= first.padding) return padding * (first.minSilence / first.padding)
+  if (padding >= last.padding) return padding * (last.minSilence / last.padding)
+  const above = BUILT_IN_CUTS.findIndex((cut) => cut.padding >= padding)
+  const low = BUILT_IN_CUTS[above - 1] ?? first
+  const high = BUILT_IN_CUTS[above] ?? last
+  return low.minSilence + ((padding - low.padding) / (high.padding - low.padding)) * (high.minSilence - low.minSilence)
+}
+
+/** The built-in style whose padding is nearest, by ratio (0.08 is nearer 0.06 than 0.12). */
+function closestInPace(padding: number): Style {
+  const distance = (style: Style): number => Math.abs(Math.log(padding / style.cut.padding))
+  return [...STYLES.values()].reduce((best, style) => (distance(style) < distance(best) ? style : best))
+}
+
+const isNumber = (value: number | undefined): value is number => value !== undefined
+
+/** The middle value (the mean of the two middle ones for an even count); undefined for none. */
+function median(values: readonly number[]): number | undefined {
+  if (values.length === 0) return undefined
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1 ? sorted[middle] : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2
+}
+
+/** Two decimals: what a preset needs, and what a person reads. */
+const round = (value: number): number => Math.round(value * 100) / 100

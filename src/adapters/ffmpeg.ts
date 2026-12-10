@@ -2,11 +2,12 @@ import { isRecord } from '../domain/is-record.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { WORK_TEMP_PREFIX } from './stale-temp.ts'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 import { evenSize, type VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
+import type { GreyFrame } from '../domain/punch-in.ts'
 import type { Silence } from '../domain/speech-part.ts'
 import { frameAt } from '../render/join-frames.ts'
 import { parseSilences } from './parse-silences.ts'
@@ -23,6 +24,12 @@ export interface Ffmpeg {
   videoSize(clip: string): VideoSize
   /** The silences in the clip's first audio track (an open one at the end runs to the clip's end, from `info`, the caller's own probe of the clip). */
   detectSilence(clip: string, options: SilenceOptions, info: ClipInfo): Silence[]
+  /** The times (seconds) where the picture changes by more than `threshold` (scdet's score, 0 to 100) from one frame to the next: the first frame of each new shot. */
+  shotChanges(clip: string, threshold: number): number[]
+  /** Integrated loudness (EBU R128) of the first audio track, LUFS. */
+  loudness(clip: string): number
+  /** The frame showing at `seconds`, scaled to `size`, in shades of grey. */
+  greyFrame(clip: string, seconds: number, size: VideoSize): GreyFrame
   /** Writes the first audio track of `clip` as a 16 kHz mono WAV at `wav` (a path that does not exist yet; never overwrites). */
   extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
   /**
@@ -173,6 +180,32 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
         '-af', `silencedetect=noise=${noiseDb}dB:d=${minSilence}`, '-f', 'null', '-',
       ])
       return parseSilences(stderr, info.seconds)
+    },
+    shotChanges(clip, threshold) {
+      // a small picture is enough to see a cut, and much quicker to read than a full-size one
+      const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', clip, '-an', '-map', '0:v:0', '-vf', `scale=320:-2,scdet=threshold=${threshold}`, '-f', 'null', '-'])
+      return [...stderr.matchAll(/lavfi\.scd\.time: ([0-9.]+)/g)].map((match) => Number(match[1]))
+    },
+    loudness(clip) {
+      const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', clip, '-vn', '-map', '0:a:0', '-af', 'ebur128', '-f', 'null', '-'])
+      // the summary at the end, not the running "I:" on every line before it
+      const summary = stderr.slice(stderr.lastIndexOf('Integrated loudness:'))
+      const lufs = Number(/I:\s+(-?[0-9.]+) LUFS/.exec(summary)?.[1])
+      if (!Number.isFinite(lufs)) throw new Error(`Cannot read the loudness of ${clip}: ffmpeg gave no summary`)
+      return lufs
+    },
+    greyFrame(clip, seconds, { width, height }) {
+      // raw bytes cannot come back through the tool's text output, so they go through a private work file
+      const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
+      try {
+        const raw = join(work, 'frame.gray')
+        run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(seconds), '-i', clip, '-map', '0:v:0', '-frames:v', '1', '-vf', `scale=${width}:${height}:flags=area,format=gray`, '-f', 'rawvideo', raw])
+        const pixels = new Uint8Array(readFileSync(raw))
+        if (pixels.length !== width * height) throw new Error(`Cannot read the frame at ${seconds} s of ${clip}: got ${pixels.length} bytes, not ${width * height}`)
+        return { width, height, pixels }
+      } finally {
+        rmSync(work, { recursive: true, force: true })
+      }
     },
     async extractAudio(clip, wav, signal) {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)

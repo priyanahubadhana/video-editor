@@ -169,3 +169,42 @@ describe('burnSubtitles', () => {
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })
+
+describe('shotChanges', () => {
+  it('asks scdet for changes over the threshold and gives the time of each new shot', () => {
+    const calls: string[][] = []
+    const ffmpeg = createFfmpeg((_tool, args) => {
+      calls.push([...args])
+      return { stdout: '', stderr: '[Parsed_scdet_1 @ 0x1] lavfi.scd.score: 5.831, lavfi.scd.time: 2.24\n[Parsed_scdet_1 @ 0x1] lavfi.scd.score: 2.5, lavfi.scd.time: 4.68\n' }
+    }, async () => {})
+
+    expect(ffmpeg.shotChanges('talk.mp4', 2)).toEqual([2.24, 4.68])
+    expect(calls[0]?.join(' ')).toContain('scdet=threshold=2')
+  })
+})
+
+describe('loudness', () => {
+  it('reads the integrated loudness from the ebur128 summary', () => {
+    const ffmpeg = createFfmpeg(() => ({ stdout: '', stderr: '[Parsed_ebur128_0 @ 0x1] t: 1.0 TARGET:-23 LUFS M: -20.1 S:-120.7 I: -19.1 LUFS\n[Parsed_ebur128_0 @ 0x1] Summary:\n\n  Integrated loudness:\n    I:         -15.8 LUFS\n    Threshold: -26.0 LUFS\n' }), async () => {})
+
+    expect(ffmpeg.loudness('talk.mp4')).toBe(-15.8)
+  })
+})
+
+describe('greyFrame', () => {
+  it('gives the frame at a time as grey bytes of the asked size, leaving no work file behind', () => {
+    let written = ''
+    const ffmpeg = createFfmpeg((_tool, args) => {
+      written = args[args.length - 1] ?? ''
+      expect(args.join(' ')).toContain('-ss 2.5')
+      expect(args.join(' ')).toContain('scale=4:2')
+      writeFileSync(written, Buffer.from([0, 50, 100, 150, 200, 250, 255, 1]))
+      return { stdout: '', stderr: '' }
+    }, async () => {})
+
+    const frame = ffmpeg.greyFrame('talk.mp4', 2.5, { width: 4, height: 2 })
+
+    expect(frame).toEqual({ width: 4, height: 2, pixels: new Uint8Array([0, 50, 100, 150, 200, 250, 255, 1]) })
+    expect(existsSync(written)).toBe(false)
+  })
+})

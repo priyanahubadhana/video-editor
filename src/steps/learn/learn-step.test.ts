@@ -1,0 +1,214 @@
+import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { realOutputFolder } from '../../adapters/output-folder.ts'
+import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
+import { parseStyle } from '../../domain/style.ts'
+import { UserError } from '../../domain/user-error.ts'
+import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
+import { sceneFrame } from '../../testing/punch-frames.ts'
+import { useTempDirs } from '../../testing/run-cli.ts'
+import { spoken } from '../../testing/words.ts'
+import type { StepEnv } from '../step.ts'
+import { parseStepArgs } from '../step.ts'
+import { learnStep } from './learn-step.ts'
+
+const FPS = 25
+
+/**
+ * A fake ffmpeg for a 30 s reference video edited at calm: cuts at 5.2, 10.1 and 20.04 s, each in a kept pause (0.4, 0.4, 0.12 s)
+ * and each a 6% punch-in (the frame just before a cut is the scene, the one at it is 6% closer); -14 LUFS.
+ */
+function calmReference(overrides: Partial<Ffmpeg> = {}): Ffmpeg {
+  const cuts = [5.2, 10.1, 20.04]
+  return fakeFfmpeg({
+    probe: () => ({ seconds: 30, fps: FPS }),
+    shotChanges: () => cuts,
+    detectSilence: () => [{ start: 0, end: 0.2 }, { start: 5, end: 5.4 }, { start: 10, end: 10.4 }, { start: 15, end: 16 }, { start: 20, end: 20.12 }, { start: 29.8, end: 30 }],
+    greyFrame: (_clip, seconds) => (cuts.some((cut) => seconds > cut - 1 / FPS && seconds <= cut) ? sceneFrame(1.06) : sceneFrame()),
+    loudness: () => -14,
+    ...overrides,
+  })
+}
+
+describe('learnStep.run', () => {
+  const tempDir = useTempDirs('learn-step-')
+
+  /** A folder holding one reference video (its bytes are never read: the fake ffmpeg answers), and the env that measures it. */
+  function setup(ffmpeg = calmReference()): { readonly folder: string; readonly env: StepEnv } {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    return { folder, env: { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber(spoken(Array.from({ length: 30 }, () => 'word'))) } }
+  }
+
+  it('writes a preset the editor reads and a report beside it, learned from the videos', async () => {
+    const { folder, env } = setup()
+
+    const result = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(result.presetPath).toBe(join(folder, 'mine.style.json'))
+    expect(result.reportPath).toBe(join(folder, 'mine.style.md'))
+    const style = parseStyle(readFileSync(result.presetPath, 'utf8'), result.presetPath)
+    expect({ id: style.id, cut: style.cut, zoom: style.zoom }).toEqual({ id: 'mine', cut: { noiseDb: -35, minSilence: 0.75, padding: 0.2 }, zoom: { strength: 1.06 } })
+    expect(readFileSync(result.reportPath, 'utf8')).toContain('- Pauses kept at cuts: about 0.4 s, so padding 0.2 s; pauses from 0.75 s are cut.')
+  })
+})
+
+/**
+ * A fake ffmpeg for a 30 s reference edited with a small punch-in: the same cuts and pauses as calmReference, each a `strength` punch-in,
+ * which scdet scores `score` (0 to 100) from one frame to the next: a cut is only found when asked for changes at or under that score.
+ */
+function smallZoomReference(strength: number, score: number, overrides: Partial<Ffmpeg> = {}): Ffmpeg {
+  const cuts = [5.2, 10.1, 20.04]
+  return calmReference({
+    shotChanges: (_clip, threshold) => (threshold <= score ? cuts : []),
+    greyFrame: (_clip, seconds) => (cuts.some((cut) => seconds > cut - 1 / FPS && seconds <= cut) ? sceneFrame(strength) : sceneFrame()),
+    ...overrides,
+  })
+}
+
+describe('learnStep.run finds cuts that only a small punch-in shows', () => {
+  const tempDir = useTempDirs('learn-small-')
+
+  it('learns a 3% punch-in that scdet scores well under a hard cut', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    const env: StepEnv = { ffmpeg: smallZoomReference(1.03, 1), outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    const { preset } = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect({ cut: preset.cut, zoom: preset.zoom }).toEqual({ cut: { minSilence: 0.75, padding: 0.2 }, zoom: { strength: 1.03 } })
+  })
+})
+
+describe('learnStep.run with videos it cannot use', () => {
+  const tempDir = useTempDirs('learn-skip-')
+
+  it('skips a broken link in the folder and names it in the report', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    symlinkSync(join(folder, 'moved-away.mp4'), join(folder, 'gone.mp4'))
+    const env: StepEnv = { ffmpeg: calmReference(), outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    const result = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(readFileSync(result.reportPath, 'utf8')).toContain('Skipped: gone.mp4 (a link to a file that is not there).')
+  })
+
+  it('skips a video ffprobe cannot read, names it plainly, and still learns from the rest', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a-broken.mp4'), 'x')
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    const real = calmReference()
+    const ffmpeg = calmReference({
+      probe: (clip) => {
+        if (clip.endsWith('a-broken.mp4')) throw new UserError('ffprobe failed (exit 1):\na-broken.mp4: Invalid data found when processing input', 2)
+        return real.probe(clip)
+      },
+    })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    const result = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect({ videoCount: result.videoCount, zoom: result.preset.zoom }).toEqual({ videoCount: 1, zoom: { strength: 1.06 } })
+    const report = readFileSync(result.reportPath, 'utf8')
+    expect(report).toContain('Skipped: a-broken.mp4 (not a video I can read: it may be broken or still downloading).')
+    expect(report).not.toContain('ffprobe')
+  })
+
+  it('says plainly (exit 1) when no video can be read, and writes nothing', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    writeFileSync(join(folder, 'b.mp4'), 'x')
+    const ffmpeg = calmReference({ probe: () => { throw new UserError('ffprobe failed (exit 1):\nInvalid data found when processing input', 2) } })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    const failure = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env).then(() => undefined, (error: unknown) => error)
+
+    expect(failure instanceof UserError ? [failure.exitCode, failure.message] : failure).toEqual([1, `None of the 2 videos in ${folder} could be read (a.mp4, b.mp4): they may be broken or still downloading, so nothing was learned.`])
+    expect(readdirSync(folder).sort()).toEqual(['a.mp4', 'b.mp4'])
+  })
+})
+
+describe('learnStep.run never writes where it must not', () => {
+  const tempDir = useTempDirs('learn-attack-')
+
+  /** A reference folder (named inbox: reading it is fine) with one video, a measuring env, and a protected inbox elsewhere with a link to it. */
+  function setup(): { readonly root: string; readonly folder: string; readonly env: StepEnv } {
+    const root = tempDir()
+    const folder = join(root, 'refs', 'inbox')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    mkdirSync(join(root, 'inbox'))
+    symlinkSync(join(root, 'inbox'), join(root, 'to-inbox'))
+    return { root, folder, env: { ffmpeg: calmReference(), outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) } }
+  }
+
+  it.each([
+    ['the reference folder itself, when it is an inbox', (): string[] => []],
+    ['a link to an inbox', (root: string): string[] => ['--out', join(root, 'to-inbox')]],
+    ['an inbox in other letter case', (root: string): string[] => ['--out', join(root, 'INBOX')]],
+    ['an inbox reached through ..', (root: string): string[] => ['--out', join(root, 'refs', '..', 'inbox', 'styles')]],
+  ])('refuses to write into %s, and writes nothing anywhere', async (_what, out) => {
+    const { root, folder, env } = setup()
+    const before = listTree(root)
+
+    await expect(learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine', ...out(root)]), env)).rejects.toThrow('Refusing to write into inbox/')
+    expect(listTree(root)).toEqual(before)
+  })
+
+  it('gives two runs at once two names, and overwrites neither', async () => {
+    const { root, folder, env } = setup()
+    const out = join(root, 'styles')
+
+    const results = await Promise.all([1, 2].map(() => learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine', '--out', out]), env)))
+
+    expect(results.map((result) => result.presetPath).sort()).toEqual([join(out, 'mine.style-2.json'), join(out, 'mine.style.json')])
+    expect(readdirSync(out).sort()).toEqual(['mine.style-2.json', 'mine.style-2.md', 'mine.style.json', 'mine.style.md'])
+  })
+})
+
+/** Every path under `dir`, so a test can see that nothing was added. */
+const listTree = (dir: string): string[] => readdirSync(dir, { recursive: true }).map(String).sort()
+
+describe('learnStep.parse', () => {
+  const tempDir = useTempDirs('learn-parse-')
+
+  it('names the style after the folder and writes beside the videos unless told', () => {
+    const folder = join(tempDir(), 'Ali Like')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'one.mp4'), 'x')
+
+    expect(parseStepArgs(learnStep, [folder])).toEqual({ folder, videos: [join(folder, 'one.mp4')], name: 'ali-like', outDir: folder })
+    expect(parseStepArgs(learnStep, [folder, '--name', 'warm', '--out', 'styles']).name).toBe('warm')
+    expect(parseStepArgs(learnStep, [folder, '--name', 'warm', '--out', 'styles']).outDir).toBe('styles')
+  })
+
+  it.each([
+    ['a built-in name', ['--name', 'punchy'], '"punchy" cannot name a style'],
+    ['a name with spaces', ['--name', 'Ali Like'], '"Ali Like" cannot name a style'],
+    ['an empty --out', ['--name', 'mine', '--out', ''], '--out needs a folder'],
+  ])('refuses %s (exit 1) before anything runs', (_what, flags, message) => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'one.mp4'), 'x')
+
+    expect(() => parseStepArgs(learnStep, [folder, ...flags])).toThrow(message)
+  })
+
+
+  it('asks for --name when the folder name cannot be one', () => {
+    const folder = join(tempDir(), 'calm')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'one.mp4'), 'x')
+
+    expect(() => parseStepArgs(learnStep, [folder])).toThrow('"calm" cannot name a style: use --name')
+  })
+})
+
+describe('learnStep.format', () => {
+  it('names both files and says how to use the preset', () => {
+    const line = learnStep.format({ presetPath: 'styles/mine.style.json', reportPath: 'styles/mine.style.md', preset: { id: 'mine', version: 1, extends: 'calm' }, videoCount: 3 })
+
+    expect(line).toBe('Learned "mine" from 3 videos: styles/mine.style.json (report: styles/mine.style.md). Use it with: edit <clip> --style styles/mine.style.json')
+  })
+})

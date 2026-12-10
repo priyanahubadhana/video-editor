@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest'
+import { learnStyle, type VideoMeasures } from './learn-style.ts'
+import { parseStyle } from './style.ts'
+
+/** One reference video's measures: 60 s, no cuts seen, unless overridden. */
+const video = (overrides: Partial<VideoMeasures> = {}): VideoMeasures => ({ name: 'a.mp4', seconds: 60, cutPauses: [], shotChanges: 0, punches: [], ...overrides })
+
+describe('learnStyle pace', () => {
+  it('keeps half the typical pause at a cut as padding, in a preset the editor reads', () => {
+    const { preset } = learnStyle('my-channel', [video({ cutPauses: [0.38, 0.4, 0.4, 0.42, 0.9] })])
+
+    const style = parseStyle(JSON.stringify(preset), 'style.json')
+    expect(style.id).toBe('my-channel')
+    expect(style.cut.padding).toBeCloseTo(0.2, 3)
+  })
+
+  it('sets the shortest pause it cuts where the built-in styles put it for that padding (a cut pause is gone from the finished video)', () => {
+    const minSilenceFor = (pause: number): number | undefined => learnStyle('mine', [video({ cutPauses: [pause] })]).preset.cut?.minSilence
+
+    // the built-ins' own pauses (2 x padding) give back their own minSilence; between them, the line between their numbers
+    expect([0.12, 0.24, 0.4, 0.16].map(minSilenceFor)).toEqual([0.3, 0.5, 0.75, 0.37])
+  })
+})
+
+describe('learnStyle extends', () => {
+  it('builds on the built-in style closest in pace (the pause kept at a cut), normal when no cut was seen', () => {
+    const extendsFor = (cutPauses: number[]): string => learnStyle('mine', [video({ cutPauses })]).preset.extends
+
+    expect([[0.11], [0.4], [0.25], [0.16], [0.34], []].map(extendsFor)).toEqual(['punchy', 'calm', 'normal', 'punchy', 'calm', 'normal'])
+  })
+})
+
+describe('learnStyle zoom', () => {
+  it('punches in as far as the typical punch-in at a cut', () => {
+    const { preset } = learnStyle('mine', [video({ shotChanges: 4, punches: [1.17, 1.18, 1.18, 1.19] })])
+
+    expect(parseStyle(JSON.stringify(preset), 'style.json').zoom.strength).toBeCloseTo(1.18, 3)
+  })
+})
+
+describe('learnStyle report', () => {
+  it('says in plain words what it found and what it set', () => {
+    const { report } = learnStyle('mine', [video({ name: 'fast.mp4', seconds: 60, cutPauses: [0.12], shotChanges: 28, punches: [1.18], words: 150, lufs: -14.2 })])
+
+    expect(report).toContain('Learned from 1 video: fast.mp4')
+    expect(report).toContain('Pauses kept at cuts: about 0.12 s, so padding 0.06 s; pauses from 0.3 s are cut')
+    expect(report).toContain('A cut every 2.1 s (28 a minute)')
+    expect(report).toContain('Punch-in zoom at cuts: 1.18 (18% closer)')
+    expect(report).toContain('Speech: about 150 words a minute')
+    expect(report).toContain('Loudness: about -14 LUFS (in this report only: the editor has no voice setting yet)')
+    expect(report).toContain('Built on: punchy, the closest built-in style in pace')
+    expect(report).toContain('Unsure: none')
+  })
+})
+
+describe('learnStyle shortest cut pause', () => {
+  it('says the shortest pause it cuts is estimated, not measured', () => {
+    const { report } = learnStyle('mine', [video({ cutPauses: [0.4] })])
+
+    expect(report).toContain('pauses from 0.75 s are cut. That one is estimated from the kept pause, not measured: a finished video no longer has the pauses that were cut.')
+  })
+})
+
+describe('learnStyle from one video', () => {
+  it('says the numbers are a first guess', () => {
+    const { report } = learnStyle('mine', [video({ name: 'only.mp4', cutPauses: [0.4] })])
+
+    expect(report).toContain('Learned from one video only: treat these numbers as a first guess.')
+  })
+})
+
+describe('learnStyle across videos', () => {
+  it('takes the median of the videos and names each number they disagree on by more than 25%', () => {
+    const { preset, report } = learnStyle('mine', [
+      video({ name: 'a.mp4', cutPauses: [0.38], shotChanges: 30, punches: [1.12], lufs: -14 }),
+      video({ name: 'b.mp4', cutPauses: [0.4], shotChanges: 29, punches: [1.12], lufs: -16 }),
+      video({ name: 'c.mp4', cutPauses: [0.6], shotChanges: 31, punches: [1.12], lufs: -15 }),
+    ])
+
+    expect(preset.cut?.padding).toBe(0.2)
+    expect(report).toContain('Unsure (the videos disagree by more than 25%): pauses kept at cuts (0.38 s to 0.6 s).')
+  })
+
+  it('judges punch-ins by how much closer they go, not by the strength number (10% and 14% closer disagree by a third)', () => {
+    const { report } = learnStyle('mine', [
+      video({ name: 'a.mp4', cutPauses: [0.4], shotChanges: 30, punches: [1.1] }),
+      video({ name: 'b.mp4', cutPauses: [0.4], shotChanges: 30, punches: [1.12] }),
+      video({ name: 'c.mp4', cutPauses: [0.4], shotChanges: 30, punches: [1.14] }),
+    ])
+
+    expect(report).toContain('Unsure (the videos disagree by more than 25%): punch-in zoom (1.1 to 1.14).')
+  })
+})
+
+describe('learnStyle with little to go on', () => {
+  it('leaves out what no video showed, so the preset takes it from normal, and says so', () => {
+    const { preset, report } = learnStyle('quiet', [video({ name: 'still.mp4' })])
+
+    expect(preset).toEqual({ id: 'quiet', version: 1, extends: 'normal' })
+    expect(report).toContain('Pauses kept at cuts: not seen (no pause at a cut), so the cut comes from normal.')
+    expect(report).toContain('Punch-in zoom at cuts: not seen, so the zoom comes from normal.')
+    expect(report).toContain('Loudness: not measured (no sound).')
+  })
+
+  it('marks a number no video showed as unsure, never as learned', () => {
+    const { report } = learnStyle('quiet', [video({ name: 'still.mp4' })])
+
+    expect(report).toContain("Unsure, not learned (no video showed them, so these are normal's own numbers, not yours): pauses kept at cuts, punch-in zoom.")
+    expect(report).not.toContain('Unsure: none')
+  })
+
+  it('past the built-ins, keeps the nearest one\'s ratio of shortest cut pause to padding', () => {
+    const minSilenceFor = (pause: number): number | undefined => learnStyle('mine', [video({ cutPauses: [pause] })]).preset.cut?.minSilence
+
+    // punchy cuts from 5 x its padding, calm from 3.75 x
+    expect([0.06, 0.8].map(minSilenceFor)).toEqual([0.15, 1.5])
+  })
+
+  it('names each video it skipped and why, in plain words', () => {
+    const { report } = learnStyle('mine', [video({ name: 'a.mp4' })], [{ name: 'gone.mp4', reason: 'a link to a file that is not there' }, { name: 'broken.mp4', reason: 'not a video I can read' }])
+
+    expect(report).toContain('Skipped: gone.mp4 (a link to a file that is not there), broken.mp4 (not a video I can read).')
+  })
+})
