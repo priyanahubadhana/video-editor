@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
@@ -316,3 +316,23 @@ describe('learnStep.run when the machine, not a video, is the problem', () => {
   })
 })
 
+
+describe('learnStep.run on many long videos', () => {
+  const tempDir = useTempDirs('learn-long-')
+
+  it('deletes each video\'s sound file once it is heard, so the work folder never holds them all', async () => {
+    const folder = tempDir()
+    for (const name of ['a.mp4', 'b.mp4', 'c.mp4']) writeFileSync(join(folder, name), 'x')
+    const heard: string[] = []
+    const stillThere: string[][] = []
+    const ffmpeg = calmReference({ extractAudio: async (_clip, wav) => { writeFileSync(wav, 'sound') } })
+    const transcriber: Transcriber = {
+      transcribe: async (wav) => { stillThere.push(heard.filter((earlier) => existsSync(earlier))); heard.push(wav); return [] },
+    }
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber }
+
+    await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(stillThere).toEqual([[], [], []])
+  })
+})
