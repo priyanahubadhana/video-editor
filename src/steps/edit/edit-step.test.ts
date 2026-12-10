@@ -111,4 +111,23 @@ describe('edit', () => {
     await expect(failure).rejects.toThrow(/Refusing to write into inbox/)
     expect(readdirSync(join(dir, 'inbox'))).toEqual([])
   })
+
+  it('Ctrl+C during the zoom pass removes only the zoom step\'s partial files; the cut files stay and no later step starts', async () => {
+    const dir = tempDir()
+    const stop = new AbortController()
+    let burned = false
+    const ffmpeg = fakeFfmpeg({
+      ...writingFfmpeg(),
+      zoom: async (_clip, _plan, output) => { writeFileSync(output, 'half a zoom'); stop.abort(); throw stop.signal.reason },
+      burnSubtitles: async () => { burned = true },
+    })
+
+    const failure = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out')]).run({
+      ffmpeg, outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello'])), signal: stop.signal,
+    })
+
+    await expect(failure).rejects.toThrow()
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4'])
+    expect(burned).toBe(false)
+  })
 })
