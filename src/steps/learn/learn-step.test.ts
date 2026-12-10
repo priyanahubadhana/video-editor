@@ -6,7 +6,7 @@ import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import type { Transcriber } from '../../adapters/whisper.ts'
 import { parseStyle } from '../../domain/style.ts'
 import { SetupError, UserError } from '../../domain/user-error.ts'
-import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
+import { fakeFfmpeg, fakeTranscriber, memoryMeasureCache } from '../../testing/fakes.ts'
 import { sceneFrame } from '../../testing/punch-frames.ts'
 import { captionFrame } from '../../testing/caption-frames.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
@@ -335,5 +335,23 @@ describe('learnStep.run on many long videos', () => {
     await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
 
     expect(stillThere).toEqual([[], []])
+  })
+})
+
+describe('learnStep.run again on the same videos', () => {
+  const tempDir = useTempDirs('learn-again-')
+
+  it('takes each video measured before from the cache, so a stopped run picks up where it was', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    const measured: string[] = []
+    const ffmpeg = calmReference({ shotChanges: (clip) => { measured.push(basename(clip)); return [5.2, 10.1, 20.04] } })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]), measureCache: memoryMeasureCache() }
+
+    const first = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine', '--out', join(folder, 'one')]), env)
+    const second = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine', '--out', join(folder, 'two')]), env)
+
+    expect(measured).toEqual(['a.mp4'])
+    expect(second.preset).toEqual(first.preset)
   })
 })

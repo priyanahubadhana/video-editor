@@ -1,5 +1,7 @@
 import type { Ffmpeg } from '../adapters/ffmpeg.ts'
 import type { Transcriber } from '../adapters/whisper.ts'
+import type { MeasureCache } from '../adapters/measure-cache.ts'
+import type { VideoMeasures } from '../domain/learn-style.ts'
 import type { StepEnv } from '../steps/step.ts'
 import type { Word } from '../domain/words.ts'
 import { inTempWorkFolder, produceFrom, type OutputFolder } from '../adapters/output-folder.ts'
@@ -76,4 +78,10 @@ export function subtitlesIn(filters: readonly string[]): { readonly ass: string;
   }
   const value = (name: string): string => (options.find((option) => option.startsWith(`${name}=`)) ?? '').slice(name.length + 1)
   return { ass: value('filename'), fontsDir: value('fontsdir') }
+}
+
+/** A MeasureCache kept in memory, by video path (a test that changes a video must make a new one). */
+export function memoryMeasureCache(): MeasureCache {
+  const kept = new Map<string, VideoMeasures>()
+  return { read: (video) => kept.get(video), write: (video, measures) => { kept.set(video, measures) } }
 }
