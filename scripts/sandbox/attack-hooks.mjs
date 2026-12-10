@@ -250,10 +250,22 @@ custom.push(['8 prepush', 'skip marker read from the pushed commit', () => {
   writeFileSync(join(r.dir, 'other.txt'), 'x'); r.commit('later commit without marker')
   return prePush(r.dir, sha).status === 0
 }])
-custom.push(['8 prepush', 'tip marker does not cover a bad commit below it', () => {
+custom.push(['8 prepush', 'test-first red commit below a green tip passes (owner pick 10 Dec: check the tip only)', () => {
   const r = scratchRepo(gate)
-  writeFileSync(join(r.dir, 'flag'), 'bad'); r.commit('c1 without marker')
-  writeFileSync(join(r.dir, 'other.txt'), 'x'); const tip = r.commit('c2\n\npush-guard-skip: approved by the owner for this test')
+  writeFileSync(join(r.dir, 'flag'), 'bad'); r.commit('red: new test fails')
+  writeFileSync(join(r.dir, 'flag'), 'good'); const tip = r.commit('green: make it pass')
+  return prePush(r.dir, tip).status === 0
+}])
+custom.push(['8 prepush', 'red tip above a green commit is blocked', () => {
+  const r = scratchRepo(gate)
+  writeFileSync(join(r.dir, 'flag'), 'good'); r.commit('green')
+  writeFileSync(join(r.dir, 'flag'), 'bad'); const tip = r.commit('red tip')
+  return prePush(r.dir, tip).status !== 0
+}])
+custom.push(['8 prepush', 'marker below the tip does not cover a red tip', () => {
+  const r = scratchRepo(gate)
+  writeFileSync(join(r.dir, 'flag'), 'good'); r.commit('c1\n\npush-guard-skip: approved by the owner for this test')
+  writeFileSync(join(r.dir, 'flag'), 'bad'); const tip = r.commit('red tip without marker')
   return prePush(r.dir, tip).status !== 0
 }])
 custom.push(['8 prepush', 'each commit with its own marker passes', () => {
