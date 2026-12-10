@@ -1,0 +1,33 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { probeSeconds, makeClip } from '../src/testing/make-clip.ts'
+import { writeFakeModel, writeFakeTranscriber } from '../src/testing/fake-transcriber.ts'
+import { spoken } from '../src/testing/words.ts'
+import { caption, useTempDirs } from '../src/testing/run-cli.ts'
+
+describe('caption command end to end (fake transcriber)', () => {
+  const tempDir = useTempDirs('caption-e2e-')
+
+  /** A clip, a fake transcriber that hears `words`, and the variables that point the CLI at it. */
+  function setup(words = spoken(['Hey', 'everyone,', 'welcome', 'back.'])) {
+    const dir = tempDir()
+    const video = makeClip(dir, 'talk.cut.mp4', [{ kind: 'tone', seconds: 2 }])
+    const env = { VE_PYTHON: writeFakeTranscriber(dir, words), VE_WHISPER_MODEL: writeFakeModel(dir) }
+    return { dir, video, env }
+  }
+
+  it('writes the captioned video, the srt and the words next to each other in out/', () => {
+    const { dir, video, env } = setup()
+
+    const result = caption(dir, video, env)
+
+    expect(result.status, result.stderr).toBe(0)
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.captioned.json', 'talk.cut.captioned.mp4', 'talk.cut.captioned.srt'])
+    expect(probeSeconds(join(dir, 'out/talk.cut.captioned.mp4'))).toBeCloseTo(2, 1)
+    expect(readFileSync(join(dir, 'out/talk.cut.captioned.srt'), 'utf8')).toBe(
+      '1\n00:00:00,000 --> 00:00:01,100\nHey everyone, welcome\n\n2\n00:00:01,100 --> 00:00:01,600\nback.\n\n')
+    expect(result.stdout).toContain('Captioned 4 words in 2 lines')
+    expect(existsSync(join(dir, 'out/talk.cut.captioned.json'))).toBe(true)
+  })
+})
