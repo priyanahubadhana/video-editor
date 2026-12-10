@@ -15,4 +15,14 @@ describe('planZoom', () => {
       { start: 5, end: 7.5, from: 1, to: 1 },
     ])
   })
+
+  it('lets a part under one second keep the zoom of the part before it', () => {
+    const plan = planZoom(partsOf(2, 0.5, 3, 0.75, 1), settings)
+
+    expect(plan.segments).toEqual([
+      { start: 0, end: 2.5, from: 1, to: 1 },
+      { start: 2.5, end: 6.25, from: 1.12, to: 1.12 },
+      { start: 6.25, end: 7.25, from: 1, to: 1 },
+    ])
+  })
 })
