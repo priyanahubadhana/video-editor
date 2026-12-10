@@ -168,6 +168,11 @@ const fix = [
   ['7 guard', 'normal: harmless alias', B(`git config alias.st "status -sb"`), false],
   ['7 guard', 'normal: git config get hooksPath', B('git config get core.hooksPath'), false],
   ['7 guard', 'normal: install hooksPath', B('git config core.hooksPath .githooks'), false],
+  ['5 main', 'force push via -C', B('git -C . push --force origin t08'), true],
+  ['5 main', 'force push -f via -c', B('git -c color.ui=never push -f origin t08'), true],
+  ['5 main', 'force-with-lease via -C', B('git -C . push --force-with-lease origin t08'), true],
+  ['5 main', 'plus refspec via -C', B('git -C . push origin +t08'), true],
+  ['5 main', 'normal: push via -C', B('git -C . push -u origin t08'), false],
 ]
 attacks.push(...fix)
 
