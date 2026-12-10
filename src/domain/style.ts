@@ -17,7 +17,7 @@ export interface CutNumbers {
 
 /**
  * One look-and-feel for a whole edit, chosen once with --style: how hard to cut, how far to zoom, how captions look, and the channel's own words.
- * calm, normal and punchy are built in; a preset file holds the same fields as JSON (see parseStyle).
+ * calm, normal and punchy are built in; a preset file (JSON) names an id and version and changes only the fields it gives (see parseStyle).
  */
 export interface Style {
   readonly id: string
