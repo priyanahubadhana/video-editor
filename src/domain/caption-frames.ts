@@ -94,7 +94,19 @@ function readBox(frame: RgbFrame, region: Region, colour: Rgb, inRegion: Uint8Ar
   const text = commonColour(frame, glyphs.flatMap((glyph) => glyph.pixels).filter((i) => !near(at(frame, i), colour, FLAT)))
   if (Math.abs(brightness(text) - brightness(colour)) < CONTRAST) return undefined
 
-  return { top: region.top, bottom: region.bottom, left: region.left, right: region.right, box: colour, text, capPx: 0, words: 0 }
+  // letters: the glyphs at least 40% as tall as the tallest, and not a thin bar (an underline)
+  const tallest = Math.max(...glyphs.map((glyph) => glyph.bottom - glyph.top + 1))
+  const letters = glyphs.filter((glyph) => { const h = glyph.bottom - glyph.top + 1; return h >= 0.4 * tallest && (glyph.right - glyph.left + 1) < 5 * h })
+  if (letters.length === 0) return undefined
+  const top = Math.min(...letters.map((glyph) => glyph.top))
+  const rows = new Array<number>(boxHeight).fill(0)
+  for (const glyph of letters) for (const i of glyph.pixels) { const y = Math.floor(i / width) - region.top; rows[y] = (rows[y] ?? 0) + 1 }
+  const peak = Math.max(...rows)
+  let baseline = region.bottom
+  while (baseline > top && (rows[baseline - region.top] ?? 0) < 0.3 * peak) baseline--
+  const capPx = baseline - top + 1
+
+  return { top: region.top, bottom: region.bottom, left: region.left, right: region.right, box: colour, text, capPx, words: 0 }
 }
 
 /**
