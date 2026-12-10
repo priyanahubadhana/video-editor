@@ -101,7 +101,8 @@ export function parseStyle(text: string, fileName: string): Style {
   }
 
   const root = object(data, 'the preset', ['id', 'version', 'extends', 'cut', 'zoom', 'caption', 'terms'])
-  if (Object.hasOwn(root, 'version') && root.version !== STYLE_PRESET_VERSION) return fail('version', `${JSON.stringify(root.version)} is not one this editor reads (it reads version ${STYLE_PRESET_VERSION}); a newer editor may have written this preset`)
+  if (!Object.hasOwn(root, 'version')) return fail('version', `is missing; add "version": ${STYLE_PRESET_VERSION}`)
+  if (root.version !== STYLE_PRESET_VERSION) return fail('version', `${JSON.stringify(root.version)} is not one this editor reads (it reads version ${STYLE_PRESET_VERSION}); a newer editor may have written this preset`)
   const builtIns = [...STYLES.keys()].join(', ').replace(/, ([^,]*)$/, ' or $1')
   if (!Object.hasOwn(root, 'id')) return fail('id', 'is missing')
   if (typeof root.id === 'string' && STYLES.has(root.id.toLowerCase())) return fail('id', `must not be ${builtIns} (those are the built-in styles; name yours, like warm-studio)`)

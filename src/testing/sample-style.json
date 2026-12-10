@@ -1,5 +1,6 @@
 {
   "id": "warm",
+  "version": 1,
   "cut": { "noiseDb": -38, "minSilence": 0.6, "padding": 0.15 },
   "zoom": { "strength": 1.1 },
   "caption": {

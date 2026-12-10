@@ -30,7 +30,7 @@ describe('parseStyle of a partial preset', () => {
 
 describe('parseStyle and the built-in styles', () => {
   it('reads each built-in style back unchanged from its own JSON under a new id, so a preset can start as a copy of one', () => {
-    for (const style of STYLES.values()) expect(parseStyle(JSON.stringify({ ...style, id: `my-${style.id}` }), `my-${style.id}.json`)).toEqual({ ...style, id: `my-${style.id}` })
+    for (const style of STYLES.values()) expect(parseStyle(JSON.stringify({ ...style, id: `my-${style.id}`, version: 1 }), `my-${style.id}.json`)).toEqual({ ...style, id: `my-${style.id}` })
   })
 })
 
