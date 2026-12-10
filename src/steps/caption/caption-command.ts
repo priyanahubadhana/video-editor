@@ -43,6 +43,7 @@ export async function runCaption({ video, output, ffmpeg, transcriber, signal }:
     const wav = join(work, 'audio.wav')
     await ffmpeg.extractAudio(video, wav, signal)
     const words = await transcriber.transcribe(wav, signal)
+    if (words.length === 0) throw new UserError(`${video} has no speech I could hear, so there is nothing to caption.`, 1)
     const lines = groupLines(words)
     const ass = join(work, 'captions.ass')
     writeFileSync(ass, buildAss(lines, size))
