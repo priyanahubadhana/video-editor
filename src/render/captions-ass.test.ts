@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import type { CaptionLine } from '../domain/caption-lines.ts'
-import { CAPTION_COLOURS, LINE_BOX_EM, textWidthPx } from '../domain/caption-style.ts'
+import { CAPTION_COLOURS, LINE_BOX_EM, PILL, textWidthPx } from '../domain/caption-style.ts'
 import { buildAss } from './captions-ass.ts'
 
 const line = (text: string, start: number, end: number): CaptionLine => ({ text, start, end, words: [] })
 const HD = { width: 1920, height: 1080 }
+const SHORTS = { width: 1080, height: 1920 }
+
+/** The cream pill rows (not the underline bars). */
+const pillRows = (ass: string): string[] => ass.split('\n').filter((r) => r.startsWith('Dialogue: 0,') && r.includes('\\1c&HE1F0F7&'))
+
+/** A two-word Shorts line that needs about `share` of the 96 px size to fit x 110-830 (found by search, so no hand-measured magic). */
+function shortsLineNeeding(share: number): CaptionLine {
+  let best: { text: string; error: number } = { text: '', error: Infinity }
+  for (let wide = 1; wide <= 8; wide++) for (let narrow = 0; narrow <= 30; narrow++) {
+    const text = `${'m'.repeat(wide)} ${'i'.repeat(narrow + 1)}`
+    const needed = 720 / (textWidthPx(text, 1) + 2 * PILL.padX) / 96
+    if (Math.abs(needed - share) < best.error) best = { text, error: Math.abs(needed - share) }
+  }
+  expect(best.error).toBeLessThan(0.006)
+  const [first = '', second = ''] = best.text.split(' ')
+  return { text: best.text, start: 0, end: 1, words: [{ text: first, start: 0, end: 0.5 }, { text: second, start: 0.5, end: 1 }] }
+}
 
 /** Where a line's pill and text land on screen, read back from the ASS (the text's em comes from the style its row names). */
 function placed(ass: string): { pillLeft: number; pillRight: number; textLeft: number; textRight: number } {
@@ -295,5 +312,11 @@ describe('buildAss', () => {
     const spot = placed(ass)
     expect(spot.pillLeft).toBeGreaterThanOrEqual(96)
     expect(spot.pillRight).toBeLessThanOrEqual(1824)
+  })
+
+  it('shrinks, and does not wrap, a Shorts line that fits at about 81% of the size', () => {
+    const ass = buildAss([shortsLineNeeding(0.81)], SHORTS)
+
+    expect(pillRows(ass)).toHaveLength(1)
   })
 })
