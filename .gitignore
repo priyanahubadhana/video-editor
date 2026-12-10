@@ -1,8 +1,8 @@
-!.env.example
+node_modules
+.scratch-out/
+out/
+inbox/
 *.log
 .env
 .env.*
-.scratch-out/
-inbox/
-node_modules
-out/
+!.env.example
