@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { UserError } from './user-error.ts'
 import { SAMPLE_STYLE, sampleStyleText } from '../testing/sample-style.ts'
-import { parseStyle, STYLES } from './style.ts'
+import { NORMAL_STYLE, parseStyle, STYLES } from './style.ts'
 
 describe('parseStyle', () => {
   it('reads a preset file into a Style: cut numbers, zoom strength, caption look and the channel words', () => {
     expect(parseStyle(sampleStyleText(), 'warm.json')).toEqual(SAMPLE_STYLE)
+  })
+})
+
+describe('parseStyle of a partial preset', () => {
+  it('fills every field a preset leaves out from the normal style, so a one-number preset works', () => {
+    expect(parseStyle('{ "id": "mine", "version": 1, "zoom": { "strength": 1.2 } }', 'mine.json')).toEqual({ ...NORMAL_STYLE, id: 'mine', zoom: { strength: 1.2 } })
   })
 })
 
@@ -30,7 +36,7 @@ describe('parseStyle refusals', () => {
   it.each([
     ['text that is not JSON', '{ "id": ', 'warm.json: the file is not valid JSON'],
     ['a list instead of an object', '[]', 'warm.json: the preset must be an object'],
-    ['a missing section', sampleWith('zoom', undefined), 'warm.json: zoom is missing'],
+    ['a missing id (sections may be left out; the id may not)', sampleWith('id', undefined), 'warm.json: id is missing'],
     ['a misspelt field (never silently defaulted)', sampleWith('cut.paddding', 0.15), 'warm.json: cut.paddding is not a style field'],
     ['an id with spaces or capitals', sampleWith('id', 'My Style'), 'warm.json: id must be a short name'],
     ['an id that is a built-in style\'s name (the cut list could not tell them apart)', sampleWith('id', 'punchy'), 'warm.json: id must not be calm, normal or punchy'],

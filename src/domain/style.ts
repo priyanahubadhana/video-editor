@@ -47,38 +47,43 @@ const HEX_COLOUR = /^#[0-9A-Fa-f]{6}$/
 const INVISIBLE = /\p{Cf}/u
 
 /**
- * Reads a style preset file (JSON with every field of a Style, and nothing else) at the boundary.
- * Throws a UserError (exit 1) naming the file and the field that is wrong, so a typo never silently falls back to a default.
+ * Reads a style preset file (JSON) at the boundary. A preset names its id and gives only the fields it changes; every field it leaves out comes from the normal style, section by section (a preset that sets zoom.strength keeps normal's cut, caption and terms), so a new Style field never breaks an old preset.
+ * Every field it gives is checked; a field that is not a style field is refused, so a typo never silently falls back to a default.
+ * Throws a UserError (exit 1) naming the file and the field that is wrong.
  */
 export function parseStyle(text: string, fileName: string): Style {
-  const fail = (field: string, why: string): never => { throw new UserError(`${fileName}: ${field} ${why}. A style preset is JSON with id, cut, zoom, caption and terms.`, 1) }
+  const fail = (field: string, why: string): never => { throw new UserError(`${fileName}: ${field} ${why}. A style preset is JSON with an id and any of cut, zoom, caption and terms.`, 1) }
   let data: unknown
   try { data = JSON.parse(text.replace(/^\uFEFF/, '')) } catch { return fail('the file', 'is not valid JSON') }
 
-  /** The object at `field`, holding exactly `keys`. */
+  /** The object at `field`, holding only some of `keys`. */
   const object = (value: unknown, field: string, keys: readonly string[]): Record<string, unknown> => {
     if (!isRecord(value) || Array.isArray(value)) return fail(field, 'must be an object')
     const unknown = Object.keys(value).find((key) => !keys.includes(key))
     if (unknown !== undefined) return fail(`${field === 'the preset' ? '' : `${field}.`}${unknown}`, `is not a style field (expected: ${keys.join(', ')})`)
-    const missing = keys.find((key) => !Object.hasOwn(value, key))
-    if (missing !== undefined) return fail(`${field === 'the preset' ? '' : `${field}.`}${missing}`, 'is missing')
     return value
   }
-  const number = (value: unknown, field: string, min: number, max: number, { integer = false, above = false } = {}): number => {
+  /** `read(raw[key])` when the preset gives `key`, else `base`. */
+  const given = <T>(raw: Record<string, unknown>, key: string, base: T, read: (value: unknown) => T): T => (Object.hasOwn(raw, key) ? read(raw[key]) : base)
+  const number = (field: string, min: number, max: number, { integer = false, above = false } = {}) => (value: unknown): number => {
     const ok = typeof value === 'number' && Number.isFinite(value) && (above ? value > min : value >= min) && value <= max && (!integer || Number.isInteger(value))
     const kind = integer ? 'a whole number' : 'a number'
     return ok ? value : fail(field, above ? `must be ${kind} above ${min}, up to ${max}` : `must be ${kind} from ${min} to ${max}`)
   }
-  const colour = (value: unknown, field: string): string => (typeof value === 'string' && HEX_COLOUR.test(value) ? value : fail(field, 'must be a colour like #1B1F2E'))
-  const layout = (value: unknown, field: string): CaptionLayout => {
+  const colour = (field: string) => (value: unknown): string => (typeof value === 'string' && HEX_COLOUR.test(value) ? value : fail(field, 'must be a colour like #1B1F2E'))
+  const layout = (field: string, base: CaptionLayout) => (value: unknown): CaptionLayout => {
     const raw = object(value, field, ['sizePx', 'centerY', 'limits', 'wraps'])
-    const limits = object(raw.limits, `${field}.limits`, ['maxWords', 'maxCharacters'])
-    if (typeof raw.wraps !== 'boolean') return fail(`${field}.wraps`, 'must be true or false')
     return {
-      sizePx: number(raw.sizePx, `${field}.sizePx`, 8, 400, { integer: true }),
-      centerY: number(raw.centerY, `${field}.centerY`, 0, 1, { above: true }),
-      limits: { maxWords: number(limits.maxWords, `${field}.limits.maxWords`, 1, 10, { integer: true }), maxCharacters: number(limits.maxCharacters, `${field}.limits.maxCharacters`, 1, 80, { integer: true }) },
-      wraps: raw.wraps,
+      sizePx: given(raw, 'sizePx', base.sizePx, number(`${field}.sizePx`, 8, 400, { integer: true })),
+      centerY: given(raw, 'centerY', base.centerY, number(`${field}.centerY`, 0, 1, { above: true })),
+      limits: given(raw, 'limits', base.limits, (value) => {
+        const limits = object(value, `${field}.limits`, ['maxWords', 'maxCharacters'])
+        return {
+          maxWords: given(limits, 'maxWords', base.limits.maxWords, number(`${field}.limits.maxWords`, 1, 10, { integer: true })),
+          maxCharacters: given(limits, 'maxCharacters', base.limits.maxCharacters, number(`${field}.limits.maxCharacters`, 1, 80, { integer: true })),
+        }
+      }),
+      wraps: given(raw, 'wraps', base.wraps, (value) => (typeof value === 'boolean' ? value : fail(`${field}.wraps`, 'must be true or false'))),
     }
   }
   const terms = (value: unknown): string[] => {
@@ -92,22 +97,41 @@ export function parseStyle(text: string, fileName: string): Style {
     return list
   }
 
-  const root = object(data, 'the preset', ['id', 'cut', 'zoom', 'caption', 'terms'])
+  const root = object(data, 'the preset', ['id', 'version', 'cut', 'zoom', 'caption', 'terms'])
+  if (!Object.hasOwn(root, 'id')) return fail('id', 'is missing')
   if (typeof root.id === 'string' && STYLES.has(root.id.toLowerCase())) return fail('id', `must not be ${[...STYLES.keys()].join(', ').replace(/, ([^,]*)$/, ' or $1')} (those are the built-in styles; name yours, like warm-studio)`)
   if (typeof root.id !== 'string' || !STYLE_ID.test(root.id)) return fail('id', 'must be a short name of lower-case letters, digits and dashes, like warm-studio')
-  const cut = object(root.cut, 'cut', ['noiseDb', 'minSilence', 'padding'])
-  const zoom = object(root.zoom, 'zoom', ['strength'])
-  const caption = object(root.caption, 'caption', ['colours', 'landscape', 'shorts'])
-  const colours = object(caption.colours, 'caption.colours', ['pill', 'ink', 'active', 'underline'])
+  const base = NORMAL_STYLE
   return {
     id: root.id,
-    cut: { noiseDb: number(cut.noiseDb, 'cut.noiseDb', -90, 0), minSilence: number(cut.minSilence, 'cut.minSilence', 0, 10, { above: true }), padding: number(cut.padding, 'cut.padding', 0, 2) },
-    zoom: { strength: number(zoom.strength, 'zoom.strength', 1, MAX_ZOOM_STRENGTH) },
-    caption: {
-      colours: { pill: colour(colours.pill, 'caption.colours.pill'), ink: colour(colours.ink, 'caption.colours.ink'), active: colour(colours.active, 'caption.colours.active'), underline: colour(colours.underline, 'caption.colours.underline') },
-      landscape: layout(caption.landscape, 'caption.landscape'),
-      shorts: layout(caption.shorts, 'caption.shorts'),
-    },
-    terms: terms(root.terms),
+    cut: given(root, 'cut', base.cut, (value) => {
+      const cut = object(value, 'cut', ['noiseDb', 'minSilence', 'padding'])
+      return {
+        noiseDb: given(cut, 'noiseDb', base.cut.noiseDb, number('cut.noiseDb', -90, 0)),
+        minSilence: given(cut, 'minSilence', base.cut.minSilence, number('cut.minSilence', 0, 10, { above: true })),
+        padding: given(cut, 'padding', base.cut.padding, number('cut.padding', 0, 2)),
+      }
+    }),
+    zoom: given(root, 'zoom', base.zoom, (value) => {
+      const zoom = object(value, 'zoom', ['strength'])
+      return { strength: given(zoom, 'strength', base.zoom.strength, number('zoom.strength', 1, MAX_ZOOM_STRENGTH)) }
+    }),
+    caption: given(root, 'caption', base.caption, (value) => {
+      const caption = object(value, 'caption', ['colours', 'landscape', 'shorts'])
+      return {
+        colours: given(caption, 'colours', base.caption.colours, (value) => {
+          const colours = object(value, 'caption.colours', ['pill', 'ink', 'active', 'underline'])
+          return {
+            pill: given(colours, 'pill', base.caption.colours.pill, colour('caption.colours.pill')),
+            ink: given(colours, 'ink', base.caption.colours.ink, colour('caption.colours.ink')),
+            active: given(colours, 'active', base.caption.colours.active, colour('caption.colours.active')),
+            underline: given(colours, 'underline', base.caption.colours.underline, colour('caption.colours.underline')),
+          }
+        }),
+        landscape: given(caption, 'landscape', base.caption.landscape, layout('caption.landscape', base.caption.landscape)),
+        shorts: given(caption, 'shorts', base.caption.shorts, layout('caption.shorts', base.caption.shorts)),
+      }
+    }),
+    terms: given(root, 'terms', base.terms, terms),
   }
 }
