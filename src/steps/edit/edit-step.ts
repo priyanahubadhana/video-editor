@@ -4,7 +4,6 @@ import type { Step } from '../step.ts'
 import { captionStep, type CaptionArgs } from '../caption/caption-step.ts'
 import type { CaptionResult } from '../caption/caption-command.ts'
 import { cutStep, type CutArgs } from '../cut/cut-step.ts'
-import { formatCutSummary } from '../cut/cut-summary.ts'
 import type { CutResult } from '../cut/cut-command.ts'
 import { zoomStep, type ZoomArgs } from '../zoom/zoom-step.ts'
 import type { ZoomResult } from '../zoom/zoom-command.ts'
@@ -54,7 +53,7 @@ export const editStep: Step<EditArgs, EditResult> = {
     const say = env.log ?? (() => {})
     say('Step 1 of 3: cut')
     const cutResult = await cutStep.run(cut, env)
-    say(`Cut: ${formatCutSummary(cutResult)}`)
+    say(`Cut: ${cutStep.format(cutResult)}`)
     env.signal?.throwIfAborted()
     say('Step 2 of 3: zoom')
     const zoomResult = await zoomStep.run({ ...zoom, video: cutResult.videoPath, cutList: cutResult.listPath }, env)
