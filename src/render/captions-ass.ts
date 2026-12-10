@@ -28,6 +28,25 @@ function roundedRectangle(width: number, height: number, radius: number): string
   ].join(' ')
 }
 
+/** An inline colour override for the text that follows (\1c takes BBGGRR with no alpha). */
+const colourTag = (rgbHex: string): string => `{\\1c${assColour(rgbHex).replace('&H00', '&H')}&}`
+
+/** One stretch of a line during which the same word (or none) is highlighted. Times in seconds. */
+interface Stretch { readonly start: number; readonly end: number; readonly active: number | undefined }
+
+/** Cuts a line's time at each word's start and end, so exactly one word is active inside its own times. */
+function stretches(line: CaptionLine): Stretch[] {
+  const edges = [line.start, line.end, ...line.words.flatMap((word) => [word.start, word.end])]
+    .filter((at) => at >= line.start && at <= line.end)
+    .sort((a, b) => a - b)
+  const cuts = edges.filter((at, i) => i === 0 || at > (edges[i - 1] ?? at))
+  return cuts.slice(0, -1).map((start, i) => {
+    const end = cuts[i + 1] ?? line.end
+    const index = line.words.findIndex((word) => word.start <= start && end <= word.end)
+    return { start, end, active: index < 0 ? undefined : index }
+  })
+}
+
 /** The captions as an ASS subtitle file for ffmpeg's `ass` filter. Pure. */
 export function buildAss(lines: readonly CaptionLine[], size: VideoSize): string {
   const layout = LANDSCAPE_LAYOUT
@@ -52,8 +71,11 @@ export function buildAss(lines: readonly CaptionLine[], size: VideoSize): string
       const pillWidth = Math.round(textWidthPx(line.text, layout.sizePx) + 2 * PILL.padX * layout.sizePx)
       const pillHeight = Math.round(PILL.height * layout.sizePx)
       const pill = `Dialogue: 0,${when},Caption,,0,0,0,,{\\an7\\pos(${centreX - Math.round(pillWidth / 2)},${centreY - Math.round(pillHeight / 2)})\\bord0\\shad0\\1c${assColour(CAPTION_COLOURS.pill).replace('&H00', '&H')}&\\p1}${roundedRectangle(pillWidth, pillHeight, Math.round(PILL.radius * layout.sizePx))}{\\p0}`
-      const text = `Dialogue: 1,${when},Caption,,0,0,0,,{\\an5\\pos(${centreX},${centreY})}${line.text}`
-      return [pill, text]
+      const texts = stretches(line).map(({ start, end, active }) => {
+        const body = active === undefined ? line.text : line.words.map((word, i) => (i === active ? `${colourTag(CAPTION_COLOURS.active)}${word.text}${colourTag(CAPTION_COLOURS.ink)}` : word.text)).join(' ')
+        return `Dialogue: 1,${assTime(start)},${assTime(end)},Caption,,0,0,0,,{\\an5\\pos(${centreX},${centreY})}${body}`
+      })
+      return [pill, ...texts]
     }),
     '',
   ].join('\n')

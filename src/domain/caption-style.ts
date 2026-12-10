@@ -16,6 +16,10 @@ export const CAPTION_FONT = {
 export const CAPTION_COLOURS = {
   pill: '#F7F0E1',
   ink: '#1B1F2E',
+  /** The word being spoken. */
+  active: '#3A3566',
+  /** The bar under the word being spoken. */
+  underline: '#D9CCF4',
 } as const
 
 /** The 16:9 layout: 72 px, centred at 83% of the height. */
