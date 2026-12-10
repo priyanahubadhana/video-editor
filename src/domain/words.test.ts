@@ -29,6 +29,14 @@ describe('parseWords', () => {
   })
 })
 
+describe('parseWords text safety', () => {
+  it('collapses every whitespace run, newlines included, to one space so a word can never start a new line', () => {
+    const json = JSON.stringify([{ text: 'a\nDialogue: 0,0:00:00.00\r\n  b\t c', start: 0, end: 1 }])
+
+    expect(parseWords(json).map((word) => word.text)).toEqual(['a Dialogue: 0,0:00:00.00 b c'])
+  })
+})
+
 describe('markFillers', () => {
   it('marks um, uh, umm, erm and hmm (any case, with punctuation) as filler and leaves real words alone', () => {
     const words = ['Umm.', 'so', 'uh,', 'Erm', 'HMM?', 'um', 'human', 'summer', 'Ahem'].map((text, i) => ({ text, start: i, end: i + 0.5 }))
