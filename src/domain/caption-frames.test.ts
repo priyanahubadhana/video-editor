@@ -24,6 +24,12 @@ describe('readCaption', () => {
     expect(readCaption(frame)?.words).toBe(3)
   })
 
+  it('leaves the spoken word (the one with a bar under it) out of the text colour, even when it is the bigger word', () => {
+    const caption = readCaption(captionFrame({ words: 2, letters: 2, spoken: { word: 1, letters: 6, colour: { r: 58, g: 53, b: 102 } } }))
+
+    expect(caption?.text).toEqual(INK)
+  })
+
   it.each([
     ['a plain frame', captionFrame({ words: 0 })],
     ['a box in a corner (a timestamp)', captionFrame({ centreX: 0.1, centreY: 0.05 })],
