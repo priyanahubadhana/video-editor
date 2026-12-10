@@ -21,6 +21,11 @@ export const JOIN_FADE_SECONDS = 0.01
 export function planRender(parts: readonly SpeechPart[], options: { readonly fps: number }): RenderPlan {
   return {
     fps: options.fps,
-    segments: parts.map((part) => ({ start: part.start, end: part.end, fadeInSeconds: 0, fadeOutSeconds: 0 })),
+    segments: parts.map((part, i) => ({
+      start: part.start,
+      end: part.end,
+      fadeInSeconds: i > 0 ? JOIN_FADE_SECONDS : 0,
+      fadeOutSeconds: i < parts.length - 1 ? JOIN_FADE_SECONDS : 0,
+    })),
   }
 }
