@@ -53,6 +53,21 @@ describe('learnStep.run', () => {
   })
 })
 
+describe('learnStep.run with videos it cannot use', () => {
+  const tempDir = useTempDirs('learn-skip-')
+
+  it('skips a broken link in the folder and names it in the report', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    symlinkSync(join(folder, 'moved-away.mp4'), join(folder, 'gone.mp4'))
+    const env: StepEnv = { ffmpeg: calmReference(), outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    const result = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(readFileSync(result.reportPath, 'utf8')).toContain('Skipped: gone.mp4 (a link to a file that is not there).')
+  })
+})
+
 describe('learnStep.run never writes where it must not', () => {
   const tempDir = useTempDirs('learn-attack-')
 
