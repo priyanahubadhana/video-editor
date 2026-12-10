@@ -83,4 +83,19 @@ describe('caption command end to end (fake transcriber)', () => {
     expect(readFileSync(join(dir, 'out/talk.cut.captioned.srt'), 'utf8')).toBe(first)
     expect(readFileSync(join(dir, 'out/talk.cut.captioned-2.srt'), 'utf8')).toContain('Other')
   })
+
+  it('two runs at once each get their own names and both finish', async () => {
+    const { dir, video, env } = setup()
+    const run = (): Promise<number | null> => new Promise((done) => {
+      spawn(process.execPath, [cliPath, 'caption', video], { cwd: dir, env: { ...process.env, ...env }, stdio: 'ignore' }).on('close', done)
+    })
+
+    const statuses = await Promise.all([run(), run()])
+
+    expect(statuses).toEqual([0, 0])
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual([
+      'talk.cut.captioned-2.json', 'talk.cut.captioned-2.mp4', 'talk.cut.captioned-2.srt',
+      'talk.cut.captioned.json', 'talk.cut.captioned.mp4', 'talk.cut.captioned.srt',
+    ])
+  })
 })
