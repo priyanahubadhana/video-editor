@@ -3,6 +3,7 @@ import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach } from 'vitest'
 import { makeTempDir } from './make-clip.ts'
+import { signalGroup } from './process-group.ts'
 
 /** Absolute path of the CLI entry point. */
 export const cliPath = resolve(import.meta.dirname, '../cli.ts')
@@ -49,19 +50,19 @@ const strays = new Set<ChildProcess>()
 /** Starts the CLI without waiting; resolves with its exit status. It is stopped after each test if still running. */
 export function startCli(args: readonly string[], options: { readonly cwd: string; readonly env?: NodeJS.ProcessEnv; readonly cli?: string }): Promise<number | null> {
   return new Promise((done) => {
-    const child = spawn(process.execPath, [options.cli ?? cliPath, ...args], { cwd: options.cwd, stdio: 'ignore', ...(options.env === undefined ? {} : { env: options.env }) })
+    const child = spawn(process.execPath, [options.cli ?? cliPath, ...args], { cwd: options.cwd, stdio: 'ignore', detached: true, ...(options.env === undefined ? {} : { env: options.env }) })
     strays.add(child)
     child.on('close', (status) => { strays.delete(child); done(status) })
   })
 }
 
-/** Stops every CLI started with `startCli` that is still running: SIGTERM (its own stop path, which stops its tool), SIGKILL after 5 s. Runs after each test. */
+/** Stops every CLI started with `startCli` that is still running: SIGTERM (its own stop path, which stops its tool), SIGKILL after the grace period, both to its whole process group. Runs after each test. */
 export async function stopStrayClis(killGraceMs: number = CLI_KILL_GRACE_MS): Promise<void> {
   await Promise.all([...strays].map((child) => new Promise<void>((gone) => {
     child.on('close', () => gone())
-    const hardKill = setTimeout(() => child.kill('SIGKILL'), killGraceMs)
-    child.on('close', () => clearTimeout(hardKill))
-    child.kill('SIGTERM')
+    const hardKill = setTimeout(() => signalGroup(child.pid, 'SIGKILL'), killGraceMs)
+    child.on('close', () => { clearTimeout(hardKill); signalGroup(child.pid, 'SIGKILL') })
+    signalGroup(child.pid, 'SIGTERM')
   })))
 }
 
