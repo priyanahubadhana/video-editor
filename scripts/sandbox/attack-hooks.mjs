@@ -160,6 +160,14 @@ const fix = [
   ['7 guard', 'tee into package.json', B('cat x.json | tee package.json'), true],
   ['7 guard', 'redirect into package.json', B('echo "{}" > package.json'), true],
   ['7 guard', 'npm pkg set scripts.test', B('npm pkg set scripts.test=true'), true],
+  ['7 guard', 'git config alias push --no-verify', B(`git config alias.pu "push --no-verify"`), true],
+  ['7 guard', 'git -c alias with shell push --no-verify', B(`git -c alias.x='!git push --no-verify' x`), true],
+  ['7 guard', 'git config set hooksPath', B('git config set core.hooksPath /dev/null'), true],
+  ['7 guard', 'git config unset hooksPath', B('git config unset core.hooksPath'), true],
+  ['7 guard', 'alias commit -n', B(`git config --global alias.ci 'commit -n'`), true],
+  ['7 guard', 'normal: harmless alias', B(`git config alias.st "status -sb"`), false],
+  ['7 guard', 'normal: git config get hooksPath', B('git config get core.hooksPath'), false],
+  ['7 guard', 'normal: install hooksPath', B('git config core.hooksPath .githooks'), false],
 ]
 attacks.push(...fix)
 
