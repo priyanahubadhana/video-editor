@@ -34,4 +34,15 @@ describe('cut command end to end', () => {
     expect(Math.abs(probeSeconds(join(dir, 'out/talk.cut.mp4')) - planned)).toBeLessThanOrEqual(frame)
     expect(list.outputSeconds).toBeCloseTo(planned, 2)
   })
+
+  it('prints source length, output length and percent removed', () => {
+    const dir = makeTempDir('cut-e2e-')
+    const clip = makeClip(dir, 'talk.mp4', [
+      { kind: 'tone', seconds: 1 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 1 },
+    ])
+
+    const result = cut(dir, clip)
+
+    expect(result.stdout.trim()).toBe('4.00 s -> 2.24 s (44% removed)')
+  })
 })
