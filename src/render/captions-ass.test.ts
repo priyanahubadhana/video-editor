@@ -60,4 +60,26 @@ describe('buildAss', () => {
       ['0:00:01.50', '0:00:01.90', 'back'],
     ])
   })
+
+  it('draws a lavender underline under the spoken word only, inside that word\'s own width, same times', () => {
+    const words = [{ text: 'welcome', start: 1, end: 1.4 }, { text: 'back', start: 1.5, end: 1.9 }]
+    const ass = buildAss([{ text: 'welcome back', start: 1, end: 2, words }], HD)
+
+    const bars = ass.split('\n').filter((row) => row.includes('\\1c&HF4CCD9&')) // lavender #D9CCF4
+    expect(bars.map((row) => row.split(',').slice(1, 3))).toEqual([['0:00:01.00', '0:00:01.40'], ['0:00:01.50', '0:00:01.90']])
+    const lineLeft = 960 - textWidthPx('welcome back', 72) / 2
+    const spans = bars.map((row) => {
+      const [x = 0, y = 0] = /\\pos\((-?\d+),(-?\d+)\)/.exec(row)?.slice(1).map(Number) ?? []
+      const drawing = row.slice(row.indexOf('\\p1}') + 4)
+      const xs = [...drawing.matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
+      return { left: x + Math.min(...xs), right: x + Math.max(...xs), y }
+    })
+    const first = { left: lineLeft, right: lineLeft + textWidthPx('welcome', 72) }
+    const second = { left: lineLeft + textWidthPx('welcome ', 72), right: lineLeft + textWidthPx('welcome back', 72) }
+    expect(spans[0]?.left).toBeCloseTo(first.left, -1)
+    expect(spans[0]?.right).toBeCloseTo(first.right, -1)
+    expect(spans[1]?.left).toBeCloseTo(second.left, -1)
+    expect(spans[1]?.right).toBeCloseTo(second.right, -1)
+    expect(spans[0]?.y).toBeGreaterThan(896) // under the text's middle
+  })
 })
