@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { CutList } from '../../domain/cut-list.ts'
 import type { ZoomPlan } from '../../domain/zoom-plan.ts'
+import { UserError } from '../../domain/user-error.ts'
 import { fakeFfmpeg, fakeOutputFolder } from '../../testing/fakes.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { runZoom, type ZoomFile } from './zoom-command.ts'
@@ -37,5 +38,18 @@ describe('runZoom with fakes', () => {
     expect(rendered).toEqual([{ path: '/fake/talk.cut.zoom.mp4', plan }])
     expect(output.events).toEqual(['assertWritable', 'claim talk.cut', 'commit'])
     expect(output.saved).toEqual([{ source: join(dir, 'talk.cut.mp4'), cutList: join(dir, 'talk.cut.json'), ...plan }])
+  })
+
+  it('refuses a video whose length does not match the cut list, before claiming anything', async () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'talk.cut.json'), JSON.stringify(CUT_LIST))
+    const output = fakeOutputFolder<ZoomFile>()
+    const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 9.5, fps: 25 }) })
+
+    const failure = runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output, ffmpeg })
+
+    await expect(failure).rejects.toThrow(UserError)
+    await expect(failure).rejects.toThrow(/9\.5 s.*7 s/)
+    expect(output.events).toEqual(['assertWritable'])
   })
 })
