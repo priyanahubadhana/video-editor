@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
-import { listVideos } from '../../adapters/video-folder.ts'
-import { learnStyle, type LearnedPreset, type VideoMeasures } from '../../domain/learn-style.ts'
+import { readVideoFolder } from '../../adapters/video-folder.ts'
+import { learnStyle, type LearnedPreset, type SkippedVideo, type VideoMeasures } from '../../domain/learn-style.ts'
 import { STYLES, STYLE_PRESET_VERSION, parseStyle } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { Step } from '../step.ts'
@@ -11,6 +11,8 @@ import { measureVideo } from './measure-video.ts'
 export interface LearnArgs {
   readonly folder: string
   readonly videos: readonly string[]
+  /** Video-named entries that cannot be read (a broken link); present only when there are some. */
+  readonly skipped?: readonly SkippedVideo[]
   readonly name: string
   readonly outDir: string
 }
@@ -43,9 +45,10 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
   parse([folder], flags) {
     if (folder === undefined) throw new UserError(`Usage: node src/cli.ts ${this.usage()}`, 1)
     const name = flags.get('--name') ?? nameFrom(folder)
-    return { folder, videos: listVideos(folder), name: checkedName(name), outDir: flags.has('--out') ? outDirFrom(flags) : folder }
+    const { videos, skipped } = readVideoFolder(folder)
+    return { folder, videos, ...(skipped.length === 0 ? {} : { skipped }), name: checkedName(name), outDir: flags.has('--out') ? outDirFrom(flags) : folder }
   },
-  async run({ videos, name, outDir }, env) {
+  async run({ videos, skipped = [], name, outDir }, env) {
     const say = env.log ?? (() => {})
     const output = env.outputFolder(outDir)
     // refused before any measuring, so a wrong --out costs nothing
@@ -59,7 +62,7 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
       }
       return measured
     })
-    const { preset, report } = learnStyle(name, measures)
+    const { preset, report } = learnStyle(name, measures, skipped)
     const made = await output.produce({ base: name, step: 'style', artifacts: ['md'] }, async (partials) => {
       partials.writeText('md', report)
       return preset
