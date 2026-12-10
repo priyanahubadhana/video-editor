@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -146,6 +147,20 @@ describe('cut command safety (end to end)', () => {
     expect(result.status).toBe(2)
     expect(result.stderr).toContain('ffprobe')
     expect(result.stderr).toContain('not installed')
+    expect(result.stderr).not.toContain('    at ')
+    expect(existsSync(join(dir, 'out'))).toBe(false)
+  })
+
+  it("an ffmpeg failure exits 2 and shows the tool's last lines", () => {
+    const dir = tempDir()
+    const broken = join(dir, 'broken.mp4')
+    writeFileSync(broken, 'this is not a video')
+
+    const result = cut(dir, broken)
+
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('ffprobe failed')
+    expect(result.stderr).toContain('broken.mp4')
     expect(result.stderr).not.toContain('    at ')
     expect(existsSync(join(dir, 'out'))).toBe(false)
   })
