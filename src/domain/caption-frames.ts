@@ -186,6 +186,8 @@ export function captionsSeen(frames: readonly (FrameCaption | undefined)[], size
   const band = median(any.map(middle))
   const found = any.filter((caption) => Math.abs(middle(caption) - band) <= STEADY)
   if (found.length < Math.max(2, SHOWING * frames.length)) return undefined
+  // captions change as the words go by, so the box changes width; a sign or logo stays the same
+  if (new Set(found.map((caption) => Math.round((caption.right - caption.left) / (0.01 * size.width)))).size < 2) return undefined
   const channel = (colours: readonly Rgb[]): Rgb => ({ r: median(colours.map((c) => c.r)), g: median(colours.map((c) => c.g)), b: median(colours.map((c) => c.b)) })
   // the text colour most frames agree on: a frame showing mostly the spoken word's colour is outvoted
   const agreeing = (colour: Rgb): Rgb[] => found.map((caption) => caption.text).filter((text) => near(text, colour, FLAT))
