@@ -33,7 +33,7 @@ export async function runCut({ clip, output, ffmpeg, settings, signal, onProgres
   output.assertWritable()
   const info = ffmpeg.probe(clip)
   if (!ffmpeg.hasAudio(clip)) throw new UserError(`${clip} has no audio track, so there are no pauses to cut.`, 1)
-  const silences = ffmpeg.detectSilence(clip, settings)
+  const silences = ffmpeg.detectSilence(clip, settings, info)
   const parts = snapToFrames(planCuts(info.seconds, silences, settings), { fps: info.fps, clipSeconds: info.seconds })
   if (parts.length === 0) throw new UserError(`${clip} has only silence, so there is nothing to keep.`, 1)
   const outputSeconds = parts.reduce((sum, part) => sum + part.end - part.start, 0)

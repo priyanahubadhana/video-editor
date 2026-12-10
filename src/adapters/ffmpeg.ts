@@ -14,8 +14,8 @@ export interface Ffmpeg {
   /** Throws a UserError (exit 1) when the file is missing or has no video. */
   probe(clip: string): ClipInfo
   hasAudio(clip: string): boolean
-  /** The silences in the clip's first audio track (an open one at the end runs to the clip's end). */
-  detectSilence(clip: string, options: SilenceOptions): Silence[]
+  /** The silences in the clip's first audio track (an open one at the end runs to the clip's end, from `info`, the caller's own probe of the clip). */
+  detectSilence(clip: string, options: SilenceOptions, info: ClipInfo): Silence[]
   /**
    * Makes the output from the plan. Aborting `signal` kills the running ffmpeg and rejects; `onProgress` hears "part N of M" as each part starts.
    * Leaves no work files behind; the half-made `output` itself is the caller's to remove.
@@ -122,12 +122,12 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
       return stdout.trim() !== ''
     },
-    detectSilence(clip, { noiseDb, minSilence }) {
+    detectSilence(clip, { noiseDb, minSilence }, info) {
       const { stderr } = run('ffmpeg', [
         '-hide_banner', '-nostats', '-i', clip, '-vn', '-map', '0:a:0',
         '-af', `silencedetect=noise=${noiseDb}dB:d=${minSilence}`, '-f', 'null', '-',
       ])
-      return parseSilences(stderr, probe(clip).seconds)
+      return parseSilences(stderr, info.seconds)
     },
     async render(clip, plan, output, options = {}) {
       if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {
