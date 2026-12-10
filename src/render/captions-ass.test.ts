@@ -238,4 +238,28 @@ describe('buildAss', () => {
     expect(spot.textLeft).toBeGreaterThanOrEqual(110)
     expect(spot.textRight).toBeLessThanOrEqual(830)
   })
+
+  it('scales the landscape layout by height on 720p: 48 px at 83% of the height, margins 5% of the width', () => {
+    const ass = buildAss([line('Hi there', 0, 1), line('W'.repeat(30), 2, 3)], { width: 1280, height: 720 })
+
+    const style = ass.split('\n').find((row) => row.startsWith('Style: Caption,')) ?? ''
+    expect(style.split(',')[2]).toBe('60') // 48 px em x 1.24, rounded
+    const texts = ass.split('\n').filter((row) => row.startsWith('Dialogue: 1,'))
+    expect(texts[0]).toContain('\\pos(640,598)') // 83% of 720
+    const long = placed(ass.replace(/^Dialogue: [01],0:00:00.*$/gm, '')) // the second line only
+    expect(long.pillLeft).toBeGreaterThanOrEqual(64) // 5% of 1280
+    expect(long.pillRight).toBeLessThanOrEqual(1216)
+  })
+
+  it.each([
+    ['4K landscape', { width: 3840, height: 2160 }, '179', '1793', 192],
+    ['720p Shorts', { width: 720, height: 1280 }, '79', '704', 73],
+  ])('scales by height on %s', (_name, size, fontSize, y, left) => {
+    const ass = buildAss([line('Hi there', 0, 1)], size)
+
+    const style = ass.split('\n').find((row) => row.startsWith('Style: Caption,')) ?? ''
+    expect(style.split(',')[2]).toBe(fontSize)
+    expect(ass).toContain(`,${y})}Hi there`)
+    expect(placed(ass).pillLeft).toBeGreaterThanOrEqual(left)
+  })
 })
