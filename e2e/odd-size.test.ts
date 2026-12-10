@@ -1,0 +1,31 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { makeClip } from '../src/testing/make-clip.ts'
+import { cut, useTempDirs } from '../src/testing/run-cli.ts'
+import { execFileSync } from 'node:child_process'
+
+const pause = [{ kind: 'tone', seconds: 2 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 2 }] as const
+const ODD_SOURCE = 'testsrc=size=81x45:rate=25'
+
+/** Width and height of the first video stream, read with ffprobe. */
+function sizeOf(path: string): string {
+  return execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', path]).toString().trim()
+}
+
+describe('odd-size input (end to end)', () => {
+  const tempDir = useTempDirs('odd-size-e2e-')
+
+  it('cut renders a clip with an odd size at the nearest even size and says so once', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause, { videoSource: ODD_SOURCE, pixFmt: 'yuv444p' })
+
+    const result = cut(dir, clip)
+
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
+    expect(sizeOf(join(dir, 'out/talk.cut.mp4'))).toBe('80,44')
+    expect(result.stdout.split('trimmed 1 px to an even size')).toHaveLength(2)
+    expect(readFileSync(join(dir, 'out/talk.cut.json'), 'utf8')).toContain('"parts"')
+  })
+})
