@@ -52,11 +52,9 @@ describe('applyFixes with phrases', () => {
       { text: 'Fine', start: 1, end: 1.5 },
     ]
 
-    const fixed = applyFixes(words, parseFixes('a prompt => the prompts', 'f.txt'))
-    expect(fixed.map((word) => word.text)).toEqual(['Is', 'the', 'prompts.', 'Fine'])
-    expect(fixed[1]?.start).toBe(0.2)
-    expect(fixed[2]?.end).toBe(1)
-    expect(fixed[1]?.end).toBe(fixed[2]?.start)
+    const fixed = applyFixes(words, parseFixes('a prompt => the best prompts', 'f.txt'))
+    expect(fixed.map((word) => word.text)).toEqual(['Is', 'the', 'best', 'prompts.', 'Fine'])
+    expect(fixed.slice(1, 4).map((word) => [word.start, word.end])).toEqual([[0.2, 0.371429], [0.371429, 0.6], [0.6, 1]])
 
     expect(applyFixes(words, parseFixes('is a prompt => thing', 'f.txt'))).toEqual([
       { text: 'thing.', start: 0, end: 1 }, { text: 'Fine', start: 1, end: 1.5 },

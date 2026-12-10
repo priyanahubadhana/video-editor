@@ -20,6 +20,8 @@ export function parseFixes(text: string, fileName: string): Fix[] {
   })
 }
 
+const round = (seconds: number): number => Math.round(seconds * 1e6) / 1e6
+
 const EDGES = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su
 
 /** A word split into the punctuation before it, the word itself and the punctuation after it. */
@@ -40,10 +42,16 @@ export function applyFixes(words: readonly Word[], fixes: readonly Fix[]): Word[
     const matched = words.slice(at, at + fix.wrong.length)
     const first = edges(matched[0]?.text ?? '')
     const last = edges(matched[matched.length - 1]?.text ?? '')
+    const spanStart = matched[0]?.start ?? 0
+    const spanEnd = matched[matched.length - 1]?.end ?? 0
+    const letters = fix.right.reduce((sum, token) => sum + token.length, 0)
+    let from = spanStart
     fix.right.forEach((token, k) => {
-      const original = matched[k] as Word
+      const same = fix.right.length === matched.length
+      const to = k === fix.right.length - 1 ? spanEnd : from + (spanEnd - spanStart) * token.length / letters
       const text = `${k === 0 ? first.before : ''}${token}${k === fix.right.length - 1 ? last.after : ''}`
-      result.push({ ...original, text })
+      result.push(same ? { ...(matched[k] as Word), text } : { text, start: round(from), end: round(to) })
+      from = to
     })
     at += fix.wrong.length
   }
