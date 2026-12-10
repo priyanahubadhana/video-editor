@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 
@@ -38,6 +38,9 @@ function realPathEvenIfMissing(path: string): string {
 
 const isInInbox = (path: string): boolean => path.split(sep).some((segment) => segment.toLowerCase() === 'inbox')
 
+/** True when anything is at `path`, a symlink (even a dangling one) included: lstat does not follow it, existsSync does. */
+const taken = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false }) !== undefined
+
 /**
  * Claims `<base>.<step>`, or `<base>.<step>-2`, `-3`, ... by creating its .json with 'wx': only one process can win a name.
  * A name where any declared artifact (final or partial) already exists is skipped, so abandoning never removes a file that was not made by this run.
@@ -52,7 +55,7 @@ function claimName(dir: string, base: string, step: string, extensions: readonly
       if (error instanceof Error && 'code' in error && error.code === 'EEXIST') continue
       throw error
     }
-    if (artifacts.some(({ partial, final }) => existsSync(final) || existsSync(partial))) {
+    if (artifacts.some(({ partial, final }) => taken(final) || taken(partial))) {
       closeSync(json)
       unlinkSync(jsonPath)
       continue
@@ -69,9 +72,9 @@ function claimName(dir: string, base: string, step: string, extensions: readonly
         writeFileSync(this.partialPath(ext), text, { flag: 'wx' })
       },
       commit(data) {
-        const made = artifacts.filter(({ partial }) => existsSync(partial))
+        const made = artifacts.filter(({ partial }) => taken(partial))
         for (const { final } of made) {
-          if (existsSync(final)) throw new Error(`${final} appeared while rendering; refusing to overwrite it`)
+          if (taken(final)) throw new Error(`${final} appeared while rendering; refusing to overwrite it`)
         }
         for (const { partial, final } of made) renameSync(partial, final)
         writeFileSync(json, JSON.stringify(data, null, 2))
