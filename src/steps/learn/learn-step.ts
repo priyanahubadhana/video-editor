@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import { listVideos } from '../../adapters/video-folder.ts'
 import { learnStyle, type LearnedPreset, type VideoMeasures } from '../../domain/learn-style.ts'
+import { STYLES, STYLE_PRESET_VERSION, parseStyle } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { Step } from '../step.ts'
 import { FLAG_HELP } from '../flags.ts'
@@ -22,6 +23,18 @@ export interface LearnResult {
   readonly videoCount: number
 }
 
+/** A style name from a folder name: lower case, each run of other characters one dash ("Ali Like" is ali-like). */
+const nameFrom = (folder: string): string => basename(folder).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
+
+/** The name when a preset may carry it as its id (the preset's own rule decides); otherwise a UserError (exit 1) asking for --name. */
+function checkedName(name: string): string {
+  try { parseStyle(JSON.stringify({ id: name, version: STYLE_PRESET_VERSION }), '--name') } catch (error) {
+    if (!(error instanceof UserError)) throw error
+    throw new UserError(`"${name}" cannot name a style: use --name with lower-case letters, digits and dashes, not ${[...STYLES.keys()].join(', ')} (those are built in), for example --name ali-like`, 1)
+  }
+  return name
+}
+
 /** The learn step: measures every video in a folder and writes a style preset and a plain-words report. */
 export const learnStep: Step<LearnArgs, LearnResult> = {
   positionals: 1,
@@ -29,7 +42,8 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
   flags: () => ({ '--name': '--name needs a style name, for example --name ali-like', '--out': FLAG_HELP.out }),
   parse([folder], flags) {
     if (folder === undefined) throw new UserError(`Usage: node src/cli.ts ${this.usage()}`, 1)
-    return { folder, videos: listVideos(folder), name: flags.get('--name') ?? basename(folder), outDir: flags.get('--out') ?? folder }
+    const name = flags.get('--name') ?? nameFrom(folder)
+    return { folder, videos: listVideos(folder), name: checkedName(name), outDir: flags.get('--out') ?? folder }
   },
   async run({ videos, name, outDir }, env) {
     const say = env.log ?? (() => {})
