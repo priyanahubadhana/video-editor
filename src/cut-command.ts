@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { basename, extname, join, resolve, sep } from 'node:path'
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { CutError } from './cut-error.ts'
 import type { Ffmpeg } from './ffmpeg.ts'
 import { planCuts } from './planner/plan-cuts.ts'
@@ -26,10 +26,21 @@ function freeName(outDir: string, base: string): string {
   }
 }
 
+/** The real path `path` would have: symlinks resolved on the part that exists, the rest appended as written. */
+function realPathEvenIfMissing(path: string): string {
+  const full = resolve(path)
+  const parent = dirname(full)
+  if (existsSync(full)) return realpathSync(full)
+  return parent === full ? full : join(realPathEvenIfMissing(parent), basename(full))
+}
+
+const isInInbox = (path: string): boolean => path.split(sep).some((segment) => segment.toLowerCase() === 'inbox')
+
 /** Cuts the silences out of `clip`, writes out/<name>.cut.mp4 and .cut.json under `outDir`, returns the summary line. */
 export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: CutSettings): string {
-  if (resolve(outDir).split(sep).includes('inbox')) {
-    throw new CutError(`Refusing to write into inbox/ (${resolve(outDir)}): raw footage there is read-only. Use another --out folder.`, 1)
+  const realOut = realPathEvenIfMissing(outDir)
+  if (isInInbox(resolve(outDir)) || isInInbox(realOut)) {
+    throw new CutError(`Refusing to write into inbox/ (${realOut}): raw footage there is read-only. Use another --out folder.`, 1)
   }
   if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
   const info = ffmpeg.probe(clip)
