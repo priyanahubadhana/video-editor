@@ -75,3 +75,10 @@ Format: step · what happened · problem → fix → did it work · severity (hi
 - Guards: two rounds took the attack test 56 → 101 → 144, closing Windows backslash paths, inbox variants, git aliases, `--no-veri` abbreviations, GIT_CONFIG env, deny-list removal and more. Reviewer found 11 bypasses in round 1 by inventing its own attacks: **an attack list written by the same builder that fixes it is not enough; a second agent attacking it is.**
 - **Open (owner decision):** round 2 made pre-push test every pushed commit; test-first red commits then block every push. My fix (test only the branch tip) was refused by the auto-mode safety check as "loosening a guard" without the owner. Card is with the owner; guards branch t08-guards waits unmerged.
 - Builders edited guard files with Python through Bash because Edit/Write on them is now blocked: the guard's own rule pushes agents to the riskier path (medium). Hooks were not live in this session anyway.
+
+### /create-verification-skill (project verify skill)
+- Built `.claude/skills/verify/` (doctor, make-talk, journey cut-styles, measure, cleanup) and proved it once: 18.52 s talk → calm 14.24 / normal 12.76 / punchy 12.04 s, A/V drift 0.000 s, 100% loud speech kept, raw checksum unchanged, temp folder gone after cleanup. Passed first try.
+- Friction (low): the skill's own name clashes (frontmatter line says `verify-app`, body says `verify` twice). Used `verify`, the owner's pick.
+- Friction (low): its links to poteto-mode platform pages are dead.
+- Finding (medium): ffmpeg's flite voice pads every sentence with silence, so all three styles found the same 6 parts; styles differ only in padding and minimum silence. Synthetic speech under-tests style differences; a real recorded clip is needed.
+- Not proven by the Linux stand-in: read-only inbox chmod on Windows, flite in the owner's ffmpeg build (use `make-talk --from <clip>`), interrupt and memory checks (Linux only), Windows paths and Node install.
