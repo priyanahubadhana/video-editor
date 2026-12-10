@@ -84,24 +84,36 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
     lufs === undefined ? '- Loudness: not measured (no sound).' : `- Loudness: about ${Math.round(lufs.value)} LUFS (in this report only: the editor has no voice setting yet).`,
     `- Built on: ${base.id}, the closest built-in style in pace.`,
     '',
-    unsureLine([
+    ...unsureLines(base.id, [
       ['pauses kept at cuts', pause, seconds],
       ['time between cuts', cutEvery, seconds],
       ['punch-in zoom', punch, (value) => String(round(1 + value))],
       ['words a minute', pace, (value) => String(Math.round(value))],
       ['loudness', lufs, (value) => `${Math.round(value)} LUFS`],
-    ]),
+    ], [['pauses kept at cuts', pause], ['punch-in zoom', punch]]),
     '',
   ]
   return { preset, report: lines.join('\n') }
 }
 
-/** The report's last line: each number the videos disagree on, with their lowest and highest values. */
-function unsureLine(numbers: readonly (readonly [string, Learned | undefined, (value: number) => string])[]): string {
+/**
+ * The report's last lines: each number the videos disagree on, with their lowest and highest values; and each preset number no video showed,
+ * which the preset takes from the built-in style `base` (never shown as learned).
+ */
+function unsureLines(
+  base: string,
+  numbers: readonly (readonly [string, Learned | undefined, (value: number) => string])[],
+  presetNumbers: readonly (readonly [string, Learned | undefined])[],
+): string[] {
   const unsure = numbers.flatMap(([label, learned, show]) => (learned !== undefined && isUnsure(learned)
     ? [`${label} (${show(Math.min(...learned.perVideo))} to ${show(Math.max(...learned.perVideo))})`]
     : []))
-  return unsure.length === 0 ? 'Unsure: none.' : `Unsure (the videos disagree by more than ${UNSURE_SPREAD * 100}%): ${unsure.join(', ')}.`
+  const unseen = presetNumbers.flatMap(([label, learned]) => (learned === undefined ? [label] : []))
+  return [
+    ...(unsure.length === 0 ? [] : [`Unsure (the videos disagree by more than ${UNSURE_SPREAD * 100}%): ${unsure.join(', ')}.`]),
+    ...(unseen.length === 0 ? [] : [`Unsure, not learned (no video showed them, so these are ${base}'s own numbers, not yours): ${unseen.join(', ')}.`]),
+    ...(unsure.length === 0 && unseen.length === 0 ? ['Unsure: none.'] : []),
+  ]
 }
 
 /** Seconds as a person reads them: 0.12 s, 0.4 s. */
