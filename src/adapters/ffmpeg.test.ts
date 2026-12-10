@@ -169,3 +169,16 @@ describe('burnSubtitles', () => {
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })
+
+describe('shotChanges', () => {
+  it('asks scdet for changes over the threshold and gives the time of each new shot', () => {
+    const calls: string[][] = []
+    const ffmpeg = createFfmpeg((_tool, args) => {
+      calls.push([...args])
+      return { stdout: '', stderr: '[Parsed_scdet_1 @ 0x1] lavfi.scd.score: 5.831, lavfi.scd.time: 2.24\n[Parsed_scdet_1 @ 0x1] lavfi.scd.score: 2.5, lavfi.scd.time: 4.68\n' }
+    }, async () => {})
+
+    expect(ffmpeg.shotChanges('talk.mp4', 2)).toEqual([2.24, 4.68])
+    expect(calls[0]?.join(' ')).toContain('scdet=threshold=2')
+  })
+})

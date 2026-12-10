@@ -7,6 +7,7 @@ import { basename, dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 import { evenSize, type VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
+import type { GreyFrame } from '../domain/punch-in.ts'
 import type { Silence } from '../domain/speech-part.ts'
 import { frameAt } from '../render/join-frames.ts'
 import { parseSilences } from './parse-silences.ts'
@@ -23,6 +24,12 @@ export interface Ffmpeg {
   videoSize(clip: string): VideoSize
   /** The silences in the clip's first audio track (an open one at the end runs to the clip's end, from `info`, the caller's own probe of the clip). */
   detectSilence(clip: string, options: SilenceOptions, info: ClipInfo): Silence[]
+  /** The times (seconds) where the picture changes by more than `threshold` (scdet's score, 0 to 100) from one frame to the next: the first frame of each new shot. */
+  shotChanges(clip: string, threshold: number): number[]
+  /** Integrated loudness (EBU R128) of the first audio track, LUFS. */
+  loudness(clip: string): number
+  /** The frame showing at `seconds`, scaled to `size`, in shades of grey. */
+  greyFrame(clip: string, seconds: number, size: VideoSize): GreyFrame
   /** Writes the first audio track of `clip` as a 16 kHz mono WAV at `wav` (a path that does not exist yet; never overwrites). */
   extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
   /**
@@ -174,6 +181,9 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       ])
       return parseSilences(stderr, info.seconds)
     },
+    shotChanges() { return [] },
+    loudness() { return 0 },
+    greyFrame(_clip, _seconds, size) { return { ...size, pixels: new Uint8Array(size.width * size.height) } },
     async extractAudio(clip, wav, signal) {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
     },
