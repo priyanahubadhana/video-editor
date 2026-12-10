@@ -1,16 +1,25 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
+import { UserError } from '../../domain/user-error.ts'
 import { describe, expect, it } from 'vitest'
 import { calmReference } from '../../testing/calm-reference.ts'
 import { fakeOutputFolder, fakeTranscriber } from '../../testing/fakes.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { spoken } from '../../testing/words.ts'
-import { parseStepArgs } from '../step.ts'
+import { parseStepArgs, type StepEnv } from '../step.ts'
 import { compareStep } from './compare-step.ts'
 
 describe('compareStep.run', () => {
   const tempDir = useTempDirs('compare-step-')
+
+  /** A folder holding mine.mp4 (its bytes are never read: the fake ffmpeg answers), and the env that measures it with real output folders. */
+  function setup(): { readonly dir: string; readonly video: string; readonly env: StepEnv } {
+    const dir = tempDir()
+    const video = join(dir, 'mine.mp4')
+    writeFileSync(video, 'x')
+    return { dir, video, env: { ffmpeg: calmReference(), outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['word'])) } }
+  }
 
   it('measures the video, compares it with the style, and writes nothing without --out', async () => {
     const video = join(tempDir(), 'mine.mp4')
@@ -35,5 +44,26 @@ describe('compareStep.run', () => {
     expect(readFileSync(join(out, 'mine.compare.md'), 'utf8')).toContain('mine.mp4 against punchy')
     expect(readdirSync(out).sort()).toEqual(['mine.compare.json', 'mine.compare.md'])
     expect(readdirSync(dir).sort()).toEqual(['mine.mp4', 'reports'])
+  })
+
+  it('refuses a --out inside inbox/, and one that is a link into it, before writing anything', async () => {
+    const { dir, video, env } = setup()
+    mkdirSync(join(dir, 'inbox'))
+    symlinkSync(join(dir, 'inbox'), join(dir, 'looks-harmless'))
+
+    for (const out of [join(dir, 'inbox'), join(dir, 'looks-harmless'), join(dir, 'reports', '..', 'inbox')]) {
+      await expect(compareStep.run(parseStepArgs(compareStep, [video, '--style', 'calm', '--out', out]), env)).rejects.toBeInstanceOf(UserError)
+    }
+    expect(readdirSync(join(dir, 'inbox'))).toEqual([])
+  })
+
+  it('never overwrites: a second compare into the same folder gets the next free name', async () => {
+    const { dir, video, env } = setup()
+    const args = parseStepArgs(compareStep, [video, '--style', 'calm', '--out', join(dir, 'reports')])
+
+    const first = await compareStep.run(args, env)
+    const second = await compareStep.run(args, env)
+
+    expect([first.reportPath, second.reportPath]).toEqual([join(dir, 'reports', 'mine.compare.md'), join(dir, 'reports', 'mine.compare-2.md')])
   })
 })
