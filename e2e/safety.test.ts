@@ -67,4 +67,16 @@ describe('cut command safety (end to end)', () => {
     expect(result.stderr).not.toContain('    at ')
     expect(existsSync(join(dir, 'out'))).toBe(false)
   })
+
+  it('a clip with no pauses writes an output of the same length and says "nothing to cut"', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'steady.mp4', [{ kind: 'tone', seconds: 3 }])
+
+    const result = cut(dir, clip)
+
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout).toContain('nothing to cut')
+    expect(Math.abs(probeSeconds(join(dir, 'out/steady.cut.mp4')) - probeSeconds(clip))).toBeLessThanOrEqual(1 / 25)
+    expect(JSON.parse(readFileSync(join(dir, 'out/steady.cut.json'), 'utf8')).parts).toHaveLength(1)
+  })
 })
