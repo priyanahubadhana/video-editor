@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { SetupError } from '../domain/user-error.ts'
+import { useTempDirs } from '../testing/run-cli.ts'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createFfmpeg, parseProbe, realFfmpeg } from './ffmpeg.ts'
@@ -259,3 +261,24 @@ describe('clip names that look like ffmpeg options or protocols', () => {
     expect(inputs).toEqual(Array.from({ length: 5 }, () => resolve(name)))
   })
 })
+
+describe('a machine without ffmpeg', () => {
+  const path = process.env.PATH
+  const tempDir = useTempDirs('no-tools-')
+  afterEach(() => { process.env.PATH = path })
+
+  it('gives a SetupError (the machine, not the clip), so learn stops instead of skipping every video', async () => {
+    process.env.PATH = tempDir()
+
+    const failures = [() => realFfmpeg.hasAudio('talk.mp4'), () => realFfmpeg.extractAudio('talk.mp4', '/tmp/never-written.wav')].map(async (call) => {
+      try { await call() } catch (error) { return error instanceof SetupError ? error.message : `not a SetupError: ${String(error)}` }
+      return 'no error'
+    })
+
+    expect(await Promise.all(failures)).toEqual([
+      'ffprobe is not installed or not on PATH. Install ffmpeg and try again.',
+      'ffmpeg is not installed or not on PATH. Install ffmpeg and try again.',
+    ])
+  })
+})
+
