@@ -36,7 +36,7 @@ const listNextTo = (video: string): string => join(dirname(video), `${basename(v
 
 /** Reads and checks a saved cut list; a file that is not one is the owner's mistake (exit 1), not a crash. */
 function readCutList(path: string): CutList {
-  const text = readUserFile(path, '--cut-list')
+  const text = readUserFile(path, '--cut-list', 'cut list')
   try { return parseCutList(text) } catch (error) {
     throw new UserError(`${path} is not a cut list: ${error instanceof Error ? error.message : String(error)}. Use --cut-list to name the .cut.json the cut step saved.`, 1)
   }

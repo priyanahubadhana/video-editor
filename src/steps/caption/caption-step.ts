@@ -32,8 +32,8 @@ export const captionStep: Step<CaptionArgs, CaptionResult> = {
     const fixesFile = flags.get('--fix')
     return {
       video, outDir,
-      ...(wordsFile === undefined ? {} : { extraWords: parseVocabulary(readUserFile(wordsFile, '--words'), wordsFile) }),
-      ...(fixesFile === undefined ? {} : { fixes: parseFixes(readUserFile(fixesFile, '--fix'), fixesFile) }),
+      ...(wordsFile === undefined ? {} : { extraWords: parseVocabulary(readUserFile(wordsFile, '--words', 'list of words'), wordsFile) }),
+      ...(fixesFile === undefined ? {} : { fixes: parseFixes(readUserFile(fixesFile, '--fix', 'list of fixes'), fixesFile) }),
     }
   },
   run({ video, outDir, extraWords, fixes }, env) {
