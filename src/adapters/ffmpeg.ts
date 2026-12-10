@@ -1,5 +1,6 @@
 import { isRecord } from '../domain/is-record.ts'
 import { spawn, spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
@@ -7,6 +8,7 @@ import type { VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
 import type { ZoomPlan } from '../domain/zoom-plan.ts'
 import type { Silence } from '../domain/speech-part.ts'
+import { zoomFilter } from '../render/zoom-filter.ts'
 import { parseSilences } from './parse-silences.ts'
 
 export interface ClipInfo { readonly seconds: number; readonly fps: number }
@@ -126,6 +128,13 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     ])
     return parseProbe(stdout, clip)
   }
+  /** Re-encodes the picture (x264, CRF 18) with the given input and filter arguments and copies the audio, into `output` (never overwrites). */
+  const reencode = (inputAndFilter: readonly string[], output: string, signal: AbortSignal | undefined): Promise<void> => runAsync('ffmpeg', [
+    '-n', '-loglevel', 'error', ...inputAndFilter,
+    '-map', '0:v:0', '-map', '0:a?',
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
+    output,
+  ], signal)
   return {
     probe,
     videoSize(clip) {
@@ -149,16 +158,18 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
     },
     async burnSubtitles(clip, ass, fontsDir, output, signal) {
-      await runAsync('ffmpeg', [
-        '-n', '-loglevel', 'error', '-i', clip,
-        '-vf', `ass=filename=${escapeFilterValue(ass)}:fontsdir=${escapeFilterValue(fontsDir)}`,
-        '-map', '0:v:0', '-map', '0:a?',
-        '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
-        output,
-      ], signal)
+      await reencode(['-i', clip, '-vf', `ass=filename=${escapeFilterValue(ass)}:fontsdir=${escapeFilterValue(fontsDir)}`], output, signal)
     },
-    async zoom(clip, _plan, output, signal) {
-      await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-map', '0:v:0', '-map', '0:a?', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'copy', output], signal)
+    async zoom(clip, plan, output, signal) {
+      // the filter text can run to many kilobytes on a long video, so it goes in a script file, not on the command line
+      const work = mkdtempSync(join(tmpdir(), 'zoom-'))
+      try {
+        const script = join(work, 'zoom.filter')
+        writeFileSync(script, zoomFilter(plan, { size: this.videoSize(clip), fps: probe(clip).fps }))
+        await reencode(['-i', clip, '-filter_script:v', script], output, signal)
+      } finally {
+        rmSync(work, { recursive: true, force: true })
+      }
     },
     async render(clip, plan, output, options = {}) {
       if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {
