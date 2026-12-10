@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { UserError } from './user-error.ts'
-import { parseFixes } from './fixes.ts'
+import { applyFixes, parseFixes } from './fixes.ts'
 
 describe('parseFixes', () => {
   it('reads lines of `wrong => right`, skipping # comments and blank lines, lower-casing what to find', () => {
@@ -30,5 +30,17 @@ describe('parseFixes with a bad line', () => {
       expect((error as UserError).message).toContain(`my-fixes.txt ${where}`)
       expect((error as UserError).message).toContain('wrong => right')
     }
+  })
+})
+
+describe('applyFixes', () => {
+  it('replaces a heard word with the right one, whole words only, any case, keeping the punctuation around it and its time', () => {
+    const words = [
+      { text: 'Claud,', start: 0, end: 0.4 }, { text: 'claudette', start: 0.5, end: 1 }, { text: 'CLAUD', start: 1, end: 1.4 },
+    ]
+
+    expect(applyFixes(words, parseFixes('claud => Claude', 'f.txt'))).toEqual([
+      { text: 'Claude,', start: 0, end: 0.4 }, { text: 'claudette', start: 0.5, end: 1 }, { text: 'Claude', start: 1, end: 1.4 },
+    ])
   })
 })
