@@ -47,7 +47,7 @@ const taken = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false
  * Claims `<base>.<step>`, or `<base>.<step>-2`, `-3`, ... by creating its .json with 'wx': only one process can win a name.
  * A name where any declared artifact (final or partial) already exists is skipped, so abandoning never removes a file that was not made by this run.
  */
-function claimName(dir: string, base: string, step: string, extensions: readonly string[], dataExtension: string): OutputClaim {
+function claimName(dir: string, base: string, step: string, extensions: readonly string[], dataExtension: string, link: Linker): OutputClaim {
   for (let n = 1; ; n++) {
     const name = n === 1 ? `${base}.${step}` : `${base}.${step}-${n}`
     const jsonPath = join(dir, `${name}.${dataExtension}`)
@@ -76,7 +76,7 @@ function claimName(dir: string, base: string, step: string, extensions: readonly
       linkOrCopy(ext, source) {
         const partial = this.partialPath(ext)
         // a hard link costs no disk and no time; another disk or a file system without links falls back to a copy that refuses to overwrite
-        try { linkSync(source, partial) } catch (error) {
+        try { link(source, partial) } catch (error) {
           if (error instanceof Error && 'code' in error && error.code === 'EEXIST') throw error
           copyFileSync(source, partial, constants.COPYFILE_EXCL)
         }
@@ -106,7 +106,10 @@ function claimName(dir: string, base: string, step: string, extensions: readonly
   }
 }
 
-export function realOutputFolder(dir: string): OutputFolder {
+/** Makes `path` a hard link to `existing`; fs.linkSync in the real program, a stand-in in tests. */
+export type Linker = (existing: string, path: string) => void
+
+export function realOutputFolder(dir: string, link: Linker = linkSync): OutputFolder {
   return {
     assertWritable() {
       if (existsSync(dir) && !statSync(dir).isDirectory()) {
@@ -119,7 +122,7 @@ export function realOutputFolder(dir: string): OutputFolder {
     },
     claim(base, step, extensions = [], dataExtension = 'json') {
       mkdirSync(dir, { recursive: true })
-      return claimName(dir, base, step, extensions, dataExtension)
+      return claimName(dir, base, step, extensions, dataExtension, link)
     },
   }
 }
