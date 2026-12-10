@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readCaption } from './caption-frames.ts'
+import { captionsSeen, readCaption, type FrameCaption } from './caption-frames.ts'
 import { captionFrame, CREAM, INK } from '../testing/caption-frames.ts'
 
 describe('readCaption', () => {
@@ -29,5 +29,18 @@ describe('readCaption', () => {
 
     expect(caption === undefined ? undefined : { middle: (caption.top + caption.bottom) / 2 / 540, words: caption.words, capPx: caption.capPx })
       .toEqual({ middle: expect.closeTo(0.55, 2) as number, words: 4, capPx: 18 })
+  })
+})
+
+/** What readCaption gives for a caption of `words` words, drawn as captionFrame draws it. */
+const seen = (drawing: Parameters<typeof captionFrame>[0] = {}): FrameCaption | undefined => readCaption(captionFrame(drawing))
+
+describe('captionsSeen', () => {
+  it('reads a steady caption whose words change: where it sits, its size, colours and words at a time', () => {
+    const frames = [seen({ words: 3 }), seen({ words: 2 }), undefined, seen({ words: 3 }), seen({ words: 1 })]
+
+    expect(captionsSeen(frames, { width: 960, height: 540 })).toEqual({
+      layout: 'landscape', centerY: expect.closeTo(0.83, 2) as number, size: expect.closeTo(25 / 0.7 / 540, 3) as number, box: CREAM, text: INK, wordsPerLine: 3,
+    })
   })
 })

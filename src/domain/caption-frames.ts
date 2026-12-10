@@ -157,3 +157,22 @@ export function readCaption(frame: RgbFrame): FrameCaption | undefined {
     words: biggest.words + partner.words,
   }
 }
+
+/** The caption look of one video, as shares of its frame so any size compares. */
+export interface CaptionsSeen {
+  /** Which caption layout it is: portrait frames are Shorts. */
+  readonly layout: 'landscape' | 'shorts'
+  /** Where the middle of the caption sits, as a share of the height from the top. */
+  readonly centerY: number
+  /** The text size (the font's em), as a share of the height. */
+  readonly size: number
+  readonly box: Rgb
+  readonly text: Rgb
+  /** The most words shown at once (often enough to be the rule, not a slip). */
+  readonly wordsPerLine: number
+}
+
+/** The captions of one video from what each sampled frame showed (undefined: no caption), or undefined when it shows none. Pure. */
+export function captionsSeen(_frames: readonly (FrameCaption | undefined)[], _size: { readonly width: number; readonly height: number }): CaptionsSeen | undefined {
+  return undefined
+}
