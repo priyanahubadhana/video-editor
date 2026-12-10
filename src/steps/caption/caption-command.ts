@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { trimNote } from '../../domain/video-size.ts'
 import { basename, extname, join, resolve } from 'node:path'
 import type { Ffmpeg, SilenceOptions } from '../../adapters/ffmpeg.ts'
 import type { OutputFolder } from '../../adapters/output-folder.ts'
@@ -35,6 +36,8 @@ export interface CaptionResult {
   readonly wordsPath: string
   readonly wordCount: number
   readonly lineCount: number
+  /** True when the picture had an odd width or height and was trimmed by one pixel to render. */
+  readonly trimmed?: boolean
 }
 
 /** What counts as a silence when fitting words to the speech. */
@@ -74,7 +77,7 @@ export async function runCaption({ video, output, ffmpeg, transcriber, signal, f
     const videoPath = files.artifacts['mp4']
     const srtPath = files.artifacts['srt']
     if (videoPath === undefined || srtPath === undefined) throw new Error('The render finished but left no video or subtitles to commit')
-    return { videoPath, srtPath, wordsPath: files.jsonPath, wordCount: spoken.length, lineCount: lines.length }
+    return { videoPath, srtPath, wordsPath: files.jsonPath, wordCount: spoken.length, lineCount: lines.length, trimmed: trimNote(size) !== '' }
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
