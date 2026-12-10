@@ -5,7 +5,7 @@ import type { Ffmpeg, SilenceOptions } from '../../adapters/ffmpeg.ts'
 import type { OutputFolder } from '../../adapters/output-folder.ts'
 import type { Transcriber } from '../../adapters/whisper.ts'
 import { groupLines, type CaptionLine } from '../../domain/caption-lines.ts'
-import type { Fix } from '../../domain/fixes.ts'
+import { applyFixes, type Fix } from '../../domain/fixes.ts'
 import { fitWordsToSpeech } from '../../domain/fit-words.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { buildAss } from '../../render/captions-ass.ts'
@@ -39,7 +39,7 @@ const SILENCE: SilenceOptions = { noiseDb: -35, minSilence: 0.2 }
 const FONTS_DIR = resolve(import.meta.dirname, '../../../assets/fonts')
 
 /** Listens to `video`, burns word captions into a copy, and writes <name>.captioned.mp4, .srt and .words.json into the output folder. */
-export async function runCaption({ video, output, ffmpeg, transcriber, signal }: CaptionRequest): Promise<CaptionResult> {
+export async function runCaption({ video, output, ffmpeg, transcriber, signal, fixes = [] }: CaptionRequest): Promise<CaptionResult> {
   output.assertWritable()
   const info = ffmpeg.probe(video)
   if (!ffmpeg.hasAudio(video)) throw new UserError(`${video} has no audio track, so there is nothing to caption.`, 1)
@@ -51,7 +51,7 @@ export async function runCaption({ video, output, ffmpeg, transcriber, signal }:
     await ffmpeg.extractAudio(video, wav, signal)
     const heard = await transcriber.transcribe(wav, signal)
     // Whisper's times run on over silences; the real speech edges come from silence detection on the same audio
-    const words = markFillers(fitWordsToSpeech(heard, ffmpeg.detectSilence(video, SILENCE, info), info.seconds))
+    const words = markFillers(applyFixes(fitWordsToSpeech(heard, ffmpeg.detectSilence(video, SILENCE, info), info.seconds), fixes))
     const spoken = words.filter((word) => word.filler !== true)
     if (spoken.length === 0) throw new UserError(`${video} has no speech I could hear, so there is nothing to caption.`, 1)
     const lines = groupLines(spoken)
