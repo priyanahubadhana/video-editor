@@ -53,11 +53,15 @@ function stretches(line: CaptionLine): Stretch[] {
 /** The horizontal band (pixels from the left edge) that pill and text must stay inside. */
 export interface SafeArea { readonly left: number; readonly right: number }
 
-/** The text size for a line: `sizePx`, or the largest whole size at which text plus pill padding fits the safe area. */
+/** The sizes, as shares of the layout's size, a line may drop to when it does not fit: a few fixed steps, so sizes do not drift line by line. */
+const SIZE_STEPS = [1, 0.9, 0.8] as const
+
+/** The text size for a line: the first of the layout's size steps at which text plus pill padding fits the safe area, else the largest whole size that fits. */
 function fittedSizePx(text: string, sizePx: number, safeArea: SafeArea): number {
   const available = safeArea.right - safeArea.left
   const perPx = textWidthPx(text, 1) + 2 * PILL.padX
-  return perPx * sizePx <= available ? sizePx : Math.max(1, Math.floor(available / perPx))
+  const step = SIZE_STEPS.map((share) => Math.round(sizePx * share)).find((candidate) => perPx * candidate <= available)
+  return step ?? Math.max(1, Math.floor(available / perPx))
 }
 
 /** A line is wrapped rather than shrunk when shrinking would take it below this share of the layout's size. */
