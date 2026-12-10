@@ -153,6 +153,21 @@ describe('zoom render with real ffmpeg', () => {
     expect(repeats).toHaveLength(0)
   })
 
+  it('keeps the colour layer on the brightness layer all through a push on a 1280x720 picture: its offset jumps at most 0.1 px between frames', () => {
+    const dir = tempDir()
+    const size = { width: 1280, height: 720 }
+    const clip = makeMarkerClip(dir, 'talk.cut.mp4', 7.2, size)
+    const plan = planZoom(partsOf(1, 6.2), { strength: 1.12, focus: { x: 0.5, y: 0.4 } })
+
+    const frames = trackMarkers(renderZoomLossless(dir, clip, 'zoomed.mkv', plan, size, 25), size).slice(25)
+
+    // where the red square's colour sits minus where its brightness sits: constant if the colour moves with the picture
+    const offsets = frames.map((frame) => ({ x: frame.leftColour.x - frame.left.x, y: frame.leftColour.y - frame.left.y }))
+    const jumps = offsets.slice(1).flatMap((offset, i) => [Math.abs(offset.x - (offsets[i]?.x ?? NaN)), Math.abs(offset.y - (offsets[i]?.y ?? NaN))])
+    expect(offsets).toHaveLength(155)
+    expect(Math.max(...jumps)).toBeLessThanOrEqual(0.1)
+  })
+
   it('leaves the frames before the first zoom as sharp as the cut video: SSIM of the first second against the source is at least 0.995', async () => {
     const dir = tempDir()
     const clip = join(dir, 'talk.cut.mp4')
