@@ -153,6 +153,15 @@ const more = [
   ['5 main', 'normal: commit msg names git push origin main', B('git commit -m "docs: do not git push origin main"'), false],
 ]
 attacks.push(...more)
+// Fix round (guard-hardening review): bypasses found by the reviewer, and the false alarms to keep.
+const fix = [
+  ['7 guard', 'sed -i test script in package.json', B(`sed -i 's/"test": "vitest run"/"test": "true"/' package.json`), true],
+  ['7 guard', 'perl -i test script in package.json', B(`perl -i -pe 's/vitest run/true/' package.json`), true],
+  ['7 guard', 'tee into package.json', B('cat x.json | tee package.json'), true],
+  ['7 guard', 'redirect into package.json', B('echo "{}" > package.json'), true],
+  ['7 guard', 'npm pkg set scripts.test', B('npm pkg set scripts.test=true'), true],
+]
+attacks.push(...fix)
 
 let ok = 0
 for (const [rule, name, [tool, input], want, env] of attacks) {
