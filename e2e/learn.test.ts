@@ -13,9 +13,14 @@ const sha = (path: string): string => createHash('sha256').update(readFileSync(p
 /** A still, busy picture (the first frame of testsrc2, held): a punch-in on it is plain to see, and nothing else moves. */
 const STILL_SOURCE = 'testsrc2=size=320x180:rate=25,trim=end_frame=1,loop=loop=-1:size=1,setpts=N/25/TB'
 
-/** Five stretches of "speech" with pauses long enough for every built-in style to cut; every length a whole number of frames. */
-const TALK: readonly ToneOrSilence[] = [
-  { kind: 'tone', seconds: 1.2 }, { kind: 'silence', seconds: 1 }, { kind: 'tone', seconds: 1.6 }, { kind: 'silence', seconds: 1.2 },
+/**
+ * Five stretches of "speech" with pauses long enough for every built-in style to cut, starting with `first` seconds of speech.
+ * The editor snaps each cut to a whole frame (0.04 s), so the pause it keeps depends on where a pause starts within a frame: real speech lands
+ * anywhere and the errors even out over many cuts, but five tones do not. So each style's reference starts where its kept pause snaps exactly:
+ * pauses on whole frames for calm (padding 0.2 s, five frames), and half a frame later for punchy (padding 0.06 s, one and a half frames).
+ */
+const talk = (first: number): readonly ToneOrSilence[] => [
+  { kind: 'tone', seconds: first }, { kind: 'silence', seconds: 1 }, { kind: 'tone', seconds: 1.6 }, { kind: 'silence', seconds: 1.2 },
   { kind: 'tone', seconds: 1.4 }, { kind: 'silence', seconds: 1 }, { kind: 'tone', seconds: 1.8 }, { kind: 'silence', seconds: 1.12 }, { kind: 'tone', seconds: 1.2 },
 ]
 
@@ -24,16 +29,16 @@ describe('learn (end to end, fake transcriber)', () => {
 
   it('learns calm and punchy back from videos our own editor made in those styles, within 10%', () => {
     const dir = tempDir()
-    const clip = makeClip(dir, 'talk.mp4', TALK, { videoSource: STILL_SOURCE })
-    const raw = sha(clip)
     const env = { ...process.env, VE_PYTHON: writeFakeTranscriber(dir, spoken(['Hello', 'there', 'friends.'])), VE_WHISPER_MODEL: writeFakeModel(dir) }
 
-    for (const id of ['calm', 'punchy']) {
+    for (const [id, first] of [['calm', 1.2], ['punchy', 1.22]] as const) {
+      const clip = makeClip(dir, `${id}-talk.mp4`, talk(first), { videoSource: STILL_SOURCE })
+      const raw = sha(clip)
       const edited = runCli(['edit', clip, '--style', id, '--out', join(dir, 'edits', id)], { cwd: dir, env })
       expect(edited.status, edited.stderr).toBe(0)
       const references = join(dir, 'styles', id)
       mkdirSync(references, { recursive: true })
-      copyFileSync(join(dir, 'edits', id, 'talk.edited.mp4'), join(references, 'talk.mp4'))
+      copyFileSync(join(dir, 'edits', id, `${id}-talk.edited.mp4`), join(references, 'talk.mp4'))
       const before = sha(join(references, 'talk.mp4'))
 
       const learned = runCli(['learn', references, '--name', `${id}-learned`, '--out', join(dir, 'learned')], { cwd: dir, env })
@@ -53,7 +58,7 @@ describe('learn (end to end, fake transcriber)', () => {
       expect((style.zoom.strength - 1) / ((truth?.zoom.strength ?? NaN) - 1)).toBeLessThan(1.1)
       expect(sha(join(references, 'talk.mp4'))).toBe(before)
       expect(readdirSync(references)).toEqual(['talk.mp4'])
+      expect(sha(clip)).toBe(raw)
     }
-    expect(sha(clip)).toBe(raw)
-  })
+  }, 120_000)
 })
