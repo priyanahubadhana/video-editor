@@ -1,4 +1,4 @@
-import { edges, endsSentence as wordEndsSentence, type Word } from './words.ts'
+import { breaksBetween, edges, type Word } from './words.ts'
 
 /** One caption on screen: its words and when it is shown (seconds). */
 export interface CaptionLine { readonly text: string; readonly start: number; readonly end: number; readonly words: readonly Word[] }
@@ -9,8 +9,6 @@ const MAX_CHARACTERS = 22
 const MIN_SHOWN = 0.5
 /** ...but never past this long after its last word is spoken (seconds). */
 const MAX_LINGER = 0.3
-/** A silence this long between two words starts a new line (seconds; the small slack absorbs float rounding). */
-const PAUSE = 0.3 - 1e-9
 
 const toLine = (words: readonly Word[]): CaptionLine => ({
   text: words.map((word) => word.text).join(' '),
@@ -21,10 +19,7 @@ const toLine = (words: readonly Word[]): CaptionLine => ({
 
 const textLength = (words: readonly Word[]): number => words.map((word) => word.text).join(' ').length
 
-const endsSentence = (words: readonly Word[]): boolean => {
-  const last = words[words.length - 1]
-  return last !== undefined && wordEndsSentence(last)
-}
+const unbroken = (words: readonly Word[]): boolean => words.every((word, k) => { const next = words[k + 1]; return next === undefined || !breaksBetween(word, next) })
 
 const fits = (words: readonly Word[]): boolean => words.length <= MAX_WORDS && textLength(words) <= MAX_CHARACTERS
 
@@ -35,7 +30,7 @@ function units(words: readonly Word[], phrases: readonly string[]): Word[][] {
   for (let at = 0; at < words.length;) {
     const length = wanted.find((tokens) => tokens.every((token, k) => edges(words[at + k]?.text ?? '').core.toLowerCase() === token))?.length ?? 1
     const unit = words.slice(at, at + length)
-    result.push(fits(unit) ? unit : words.slice(at, at + 1))
+    result.push(fits(unit) && unbroken(unit) ? unit : words.slice(at, at + 1))
     at += result[result.length - 1]?.length ?? 1
   }
   return result
@@ -47,7 +42,7 @@ export function groupLines(words: readonly Word[], phrases: readonly string[] = 
   for (const unit of units(words, phrases)) {
     const current = groups[groups.length - 1]
     const first = unit[0]
-    if (current !== undefined && first !== undefined && !endsSentence(current) && first.start - (current[current.length - 1]?.end ?? 0) < PAUSE && fits([...current, ...unit])) current.push(...unit)
+    if (current !== undefined && first !== undefined && !breaksBetween(current[current.length - 1] as Word, first) && fits([...current, ...unit])) current.push(...unit)
     else groups.push([...unit])
   }
   const lines = groups.map(toLine)
