@@ -52,3 +52,11 @@ describe('zoomStep.parse refusals', () => {
     expect(error.message).toContain(message)
   })
 })
+
+describe('zoomStep.format', () => {
+  it('counts a push that starts from no zoom as a zoomed stretch, next to a punch-in', () => {
+    const plan = { strength: 1.12, focus: { x: 0.5, y: 0.4 }, segments: [{ start: 0, end: 8, from: 1, to: 1.03 }, { start: 8, end: 10, from: 1.12, to: 1.12 }] }
+
+    expect(zoomStep.format({ plan, videoPath: 'out/talk.cut.zoom.mp4', planPath: 'out/talk.cut.zoom.json' })).toBe('Zoomed in on 2 stretches: out/talk.cut.zoom.mp4 (plan: out/talk.cut.zoom.json)')
+  })
+})
