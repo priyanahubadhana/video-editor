@@ -1,0 +1,54 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { realOutputFolder } from '../../adapters/output-folder.ts'
+import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
+import { parseStyle } from '../../domain/style.ts'
+import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
+import { sceneFrame } from '../../testing/punch-frames.ts'
+import { useTempDirs } from '../../testing/run-cli.ts'
+import { spoken } from '../../testing/words.ts'
+import type { StepEnv } from '../step.ts'
+import { parseStepArgs } from '../step.ts'
+import { learnStep } from './learn-step.ts'
+
+const FPS = 25
+
+/**
+ * A fake ffmpeg for a 30 s reference video edited at calm: cuts at 5.2, 10.1 and 20.04 s, each in a kept pause (0.4, 0.4, 0.12 s)
+ * and each a 6% punch-in (the frame just before a cut is the scene, the one at it is 6% closer); -14 LUFS.
+ */
+function calmReference(overrides: Partial<Ffmpeg> = {}): Ffmpeg {
+  const cuts = [5.2, 10.1, 20.04]
+  return fakeFfmpeg({
+    probe: () => ({ seconds: 30, fps: FPS }),
+    shotChanges: () => cuts,
+    detectSilence: () => [{ start: 0, end: 0.2 }, { start: 5, end: 5.4 }, { start: 10, end: 10.4 }, { start: 15, end: 16 }, { start: 20, end: 20.12 }, { start: 29.8, end: 30 }],
+    greyFrame: (_clip, seconds) => (cuts.some((cut) => seconds > cut - 1 / FPS && seconds <= cut) ? sceneFrame(1.06) : sceneFrame()),
+    loudness: () => -14,
+    ...overrides,
+  })
+}
+
+describe('learnStep.run', () => {
+  const tempDir = useTempDirs('learn-step-')
+
+  /** A folder holding one reference video (its bytes are never read: the fake ffmpeg answers), and the env that measures it. */
+  function setup(ffmpeg = calmReference()): { readonly folder: string; readonly env: StepEnv } {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    return { folder, env: { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber(spoken(Array.from({ length: 30 }, () => 'word'))) } }
+  }
+
+  it('writes a preset the editor reads and a report beside it, learned from the videos', async () => {
+    const { folder, env } = setup()
+
+    const result = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(result.presetPath).toBe(join(folder, 'mine.style.json'))
+    expect(result.reportPath).toBe(join(folder, 'mine.style.md'))
+    const style = parseStyle(readFileSync(result.presetPath, 'utf8'), result.presetPath)
+    expect({ id: style.id, cut: style.cut, zoom: style.zoom }).toEqual({ id: 'mine', cut: { noiseDb: -35, minSilence: 0.75, padding: 0.2 }, zoom: { strength: 1.06 } })
+    expect(readFileSync(result.reportPath, 'utf8')).toContain('- Pauses kept at cuts: about 0.4 s, so padding 0.2 s; pauses from 0.75 s are cut.')
+  })
+})
