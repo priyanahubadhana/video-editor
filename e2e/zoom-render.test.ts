@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { realFfmpeg } from '../src/adapters/ffmpeg.ts'
 import { planZoom } from '../src/domain/zoom-plan.ts'
 import { BOX_SIZE, boxPlaces, makeBoxClip } from '../src/testing/box-clip.ts'
+import { decodeAudio } from '../src/testing/decode-audio.ts'
+import { probeStreamSeconds } from '../src/testing/make-clip.ts'
 import { useTempDirs } from '../src/testing/run-cli.ts'
 
 /** Parts of the given lengths in seconds (the source times do not matter to the zoom). */
@@ -36,5 +38,18 @@ describe('zoom render with real ffmpeg', () => {
     const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
     expect(places[24]).toMatchObject({ left: 40, top: 20 })
     expect(places[25]).toMatchObject({ left: 4, top: 26 })
+  })
+
+  it('copies the sound untouched and keeps picture and sound the same length', async () => {
+    const dir = tempDir()
+    const clip = makeBoxClip(dir, 'talk.cut.mp4', 3)
+    const plan = planZoom(partsOf(1.5, 1.5), { strength: STRENGTH, focus: { x: 0.5, y: 0.4 } })
+
+    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+
+    const samples = (path: string): Buffer => Buffer.from(decodeAudio(path).buffer)
+    expect(samples(join(dir, 'talk.cut.zoom.mp4')).equals(samples(clip))).toBe(true)
+    expect(probeStreamSeconds(join(dir, 'talk.cut.zoom.mp4'), 'v')).toBeCloseTo(probeStreamSeconds(clip, 'v'), 6)
+    expect(probeStreamSeconds(join(dir, 'talk.cut.zoom.mp4'), 'a')).toBeCloseTo(probeStreamSeconds(clip, 'a'), 6)
   })
 })
