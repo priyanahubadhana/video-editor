@@ -21,3 +21,11 @@ describe('learnStyle pace', () => {
     expect([0.12, 0.24, 0.4, 0.16].map(minSilenceFor)).toEqual([0.3, 0.5, 0.75, 0.37])
   })
 })
+
+describe('learnStyle zoom', () => {
+  it('punches in as far as the typical punch-in at a cut', () => {
+    const { preset } = learnStyle('mine', [video({ shotChanges: 4, punches: [1.17, 1.18, 1.18, 1.19] })])
+
+    expect(parseStyle(JSON.stringify(preset), 'style.json').zoom.strength).toBeCloseTo(1.18, 3)
+  })
+})
