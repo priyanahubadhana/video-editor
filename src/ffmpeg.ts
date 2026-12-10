@@ -123,6 +123,9 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       ]).stderr
     },
     async render(clip, plan, output, options = {}) {
+      if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {
+        throw new CutError('This ffmpeg has no libx264 encoder, so it cannot make H.264 video. Install a full ffmpeg build and try again.', 2)
+      }
       // Memory stays flat because each segment is its own ffmpeg run, and no command line grows with the number of parts:
       // the segments are joined through a list file.
       const work = mkdtempSync(join(dirname(output), `.${basename(output)}.parts-`))

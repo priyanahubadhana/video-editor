@@ -38,7 +38,7 @@ describe('render command lines', () => {
       const parts = Array.from({ length: 600 }, (_, i) => ({ start: i * 2, end: i * 2 + 1.5 }))
       const commands: string[] = []
       let listedParts = 0
-      const ffmpeg = createFfmpeg(() => ({ stdout: '48000\n', stderr: '' }), async (tool, args) => {
+      const ffmpeg = createFfmpeg((_tool, args) => ({ stdout: args.includes('-encoders') ? ' V....D libx264  H.264\n' : '48000\n', stderr: '' }), async (tool, args) => {
         commands.push([tool, ...args].join(' '))
         const list = args[args.indexOf('-i') + 1]
         if (args.includes('concat') && list !== undefined) listedParts = readFileSync(list, 'utf8').trim().split('\n').length
