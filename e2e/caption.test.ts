@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { probeSeconds, makeClip } from '../src/testing/make-clip.ts'
@@ -31,6 +31,34 @@ describe('caption command end to end (fake transcriber)', () => {
       '1\n00:00:00,000 --> 00:00:01,000\nHey everyone, welcome\n\n2\n00:00:01,050 --> 00:00:01,550\nback.\n\n')
     expect(result.stdout).toContain('Captioned 4 words in 2 lines')
     expect(existsSync(join(dir, 'out/talk.cut.captioned.words.json'))).toBe(true)
+  })
+
+  it('applies --fix, tells Whisper the --words, leaves fillers out of the srt and keeps them marked in words.json', () => {
+    const { dir, video, env } = setup([
+      { text: 'Use', start: 0, end: 0.3 }, { text: 'Umm.', start: 0.3, end: 0.5 }, { text: 'a', start: 0.5, end: 0.7 }, { text: 'prompt', start: 0.7, end: 1 },
+    ])
+    writeFileSync(join(dir, 'fixes.txt'), '# mine\nA prompt => the prompt\n')
+    writeFileSync(join(dir, 'words.txt'), 'Matt Pocock\n')
+
+    const result = caption(dir, video, env, '--fix', join(dir, 'fixes.txt'), '--words', join(dir, 'words.txt'))
+
+    expect(result.status, result.stderr).toBe(0)
+    expect(readFileSync(join(dir, 'out/talk.cut.captioned.srt'), 'utf8')).toBe('1\n00:00:00,000 --> 00:00:01,000\nUse the prompt\n\n')
+    const saved = JSON.parse(readFileSync(join(dir, 'out/talk.cut.captioned.words.json'), 'utf8')) as { words: { text: string; filler?: boolean }[] }
+    expect(saved.words.map((word) => [word.text, word.filler === true])).toEqual([['Use', false], ['Umm.', true], ['the', false], ['prompt', false]])
+    const args = JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8')) as string[]
+    expect(args[3]).toBe('Prompt to Product. AI, Claude, prompts. Matt Pocock.')
+  })
+
+  it('stops with exit 1 and the line number for a bad fixes file, writing nothing', () => {
+    const { dir, video, env } = setup()
+    writeFileSync(join(dir, 'fixes.txt'), 'fine => ok\nbroken\n')
+
+    const result = caption(dir, video, env, '--fix', join(dir, 'fixes.txt'))
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('fixes.txt line 2')
+    expect(existsSync(join(dir, 'out'))).toBe(false)
   })
 
   it('leaves the input video exactly as it was (checksum and timestamp), also when it sits in inbox/, and writes only to --out', () => {
