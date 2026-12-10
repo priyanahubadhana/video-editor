@@ -1,3 +1,4 @@
+import { deltaE } from './delta-e.ts'
 import { learnStyle, type LearnedCaption, type VideoMeasures } from './learn-style.ts'
 import type { Style } from './style.ts'
 
@@ -28,7 +29,20 @@ function row(what: string, style: number, video: number | undefined, scale: numb
   if (video === undefined) return { what, style: show(style), video: 'not seen', verdict: 'not seen' }
   const off = (video - style) / scale / tolerance
   const verdict = Math.abs(off) <= 1 ? 'close' : (off > 0 ? words.more : words.less)[Math.abs(off) > MUCH ? 1 : 0]
-  return { what, style: show(style), video: show(video), verdict, closeness: Math.max(0, Math.min(1, 1 - (Math.abs(off) - 1) / MUCH)) }
+  return { what, style: show(style), video: show(video), verdict, closeness: closeness(off) }
+}
+
+/** 1 inside the tolerance (an `off` of 1 or less, in tolerances), falling to 0 at four tolerances. */
+const closeness = (off: number): number => Math.max(0, Math.min(1, 1 - (Math.abs(off) - 1) / MUCH))
+
+/** A ΔE (CIE76) under this is the same colour for our purpose. */
+const SAME_COLOUR = 10
+
+/** A colour against the style's: close when the two look no more than ΔE 10 apart. */
+function colourRow(what: string, style: string, video: string | undefined): CompareRow {
+  if (video === undefined) return { what, style, video: 'not seen', verdict: 'not seen' }
+  const off = deltaE(style, video) / SAME_COLOUR
+  return { what, style, video, verdict: off <= 1 ? 'close' : `${what} differs`, closeness: closeness(off) }
 }
 
 const secondsText = (value: number): string => `${Math.round(value * 100) / 100} s`
@@ -46,6 +60,7 @@ function captionRows(seen: LearnedCaption | undefined, style: Style): CompareRow
     // 3% of the frame, whatever its size
     row('caption height', wanted.centerY, video?.centerY, 1, 0.03, percentDown, { more: ['captions lower', 'captions much lower'], less: ['captions higher', 'captions much higher'] }),
     row('caption size', wanted.sizePx, video?.sizePx, wanted.sizePx, 0.2, (value) => `${Math.round(value)} px`, { more: ['captions a bit big', 'captions much bigger'], less: ['captions a bit small', 'captions much smaller'] }),
+    colourRow('caption box colour', style.caption.colours.pill, seen?.colours.pill),
   ]
 }
 
