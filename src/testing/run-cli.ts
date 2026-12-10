@@ -47,19 +47,19 @@ function parseReport(text: string): { status: number | null; signal: string | nu
 const strays = new Set<ChildProcess>()
 
 /** Starts the CLI without waiting; resolves with its exit status. It is stopped after each test if still running. */
-export function startCli(args: readonly string[], options: { readonly cwd: string; readonly env?: NodeJS.ProcessEnv }): Promise<number | null> {
+export function startCli(args: readonly string[], options: { readonly cwd: string; readonly env?: NodeJS.ProcessEnv; readonly cli?: string }): Promise<number | null> {
   return new Promise((done) => {
-    const child = spawn(process.execPath, [cliPath, ...args], { cwd: options.cwd, stdio: 'ignore', ...(options.env === undefined ? {} : { env: options.env }) })
+    const child = spawn(process.execPath, [options.cli ?? cliPath, ...args], { cwd: options.cwd, stdio: 'ignore', ...(options.env === undefined ? {} : { env: options.env }) })
     strays.add(child)
     child.on('close', (status) => { strays.delete(child); done(status) })
   })
 }
 
 /** Stops every CLI started with `startCli` that is still running: SIGTERM (its own stop path, which stops its tool), SIGKILL after 5 s. Runs after each test. */
-export async function stopStrayClis(): Promise<void> {
+export async function stopStrayClis(killGraceMs: number = CLI_KILL_GRACE_MS): Promise<void> {
   await Promise.all([...strays].map((child) => new Promise<void>((gone) => {
     child.on('close', () => gone())
-    const hardKill = setTimeout(() => child.kill('SIGKILL'), 5000)
+    const hardKill = setTimeout(() => child.kill('SIGKILL'), killGraceMs)
     child.on('close', () => clearTimeout(hardKill))
     child.kill('SIGTERM')
   })))

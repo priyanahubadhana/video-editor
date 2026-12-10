@@ -56,6 +56,30 @@ describe('runCli (the e2e helper)', () => {
   }, 60_000)
 })
 
+describe('stopStrayClis (the e2e helper)', () => {
+  const tempDir = useTempDirs('stray-cli-')
+  const pidFiles: string[] = []
+
+  afterEach(() => {
+    for (const pidFile of pidFiles.splice(0)) if (existsSync(pidFile)) try { process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL') } catch { /* already gone: the good case */ }
+  })
+
+  it('kills a started CLI that ignores SIGTERM and spins, and the helper it started', async () => {
+    const dir = tempDir()
+    pidFiles.push(join(dir, 'spinner.pid'), join(dir, 'helper.pid'))
+    void startCli([], { cwd: dir, cli: writeSpinningCli(dir) })
+    await until(() => existsSync(join(dir, 'spinner.pid')))
+
+    await stopStrayClis(500)
+
+    for (const name of ['spinner.pid', 'helper.pid']) {
+      const pid = Number(readFileSync(join(dir, name), 'utf8'))
+      await until(() => !isRunning(pid))
+      expect(isRunning(pid), name).toBe(false)
+    }
+  }, 60_000)
+})
+
 /** Waits (at most 20 s) until the condition holds. */
 async function until(condition: () => boolean): Promise<void> {
   for (let i = 0; i < 400 && !condition(); i++) await new Promise((wait) => setTimeout(wait, 50))
