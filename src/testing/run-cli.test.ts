@@ -5,6 +5,7 @@ import { writeFakeModel, writeHangingPython } from './fake-transcriber.ts'
 import { writeSpinningCli } from './spinning-cli.ts'
 import { makeClip } from './make-clip.ts'
 import { runCli, startCli, stopStrayClis, useTempDirs } from './run-cli.ts'
+import { waitForFile } from './wait-for-file.ts'
 
 describe('runCli (the e2e helper)', () => {
   const tempDir = useTempDirs('run-cli-')
@@ -36,7 +37,6 @@ describe('runCli (the e2e helper)', () => {
     expect((result.error as NodeJS.ErrnoException | undefined)?.code).toBe('ETIMEDOUT')
     for (const name of ['spinner.pid', 'helper.pid']) {
       const pid = Number(readFileSync(join(dir, name), 'utf8'))
-      await until(() => !isRunning(pid)) // the init process may take a moment to clear a killed orphan
       expect(isRunning(pid), name).toBe(false)
     }
   }, 60_000)
@@ -47,7 +47,7 @@ describe('runCli (the e2e helper)', () => {
     pidFiles.push(join(dir, 'hanging.pid'))
     const env = { ...process.env, VE_PYTHON: writeHangingPython(dir), VE_WHISPER_MODEL: writeFakeModel(dir) }
     void startCli(['caption', video], { cwd: dir, env })
-    await until(() => existsSync(join(dir, 'hanging.pid')))
+    await waitForFile(join(dir, 'hanging.pid'))
     const pid = Number(readFileSync(join(dir, 'hanging.pid'), 'utf8'))
 
     await stopStrayClis()
@@ -68,23 +68,18 @@ describe('stopStrayClis (the e2e helper)', () => {
     const dir = tempDir()
     pidFiles.push(join(dir, 'spinner.pid'), join(dir, 'helper.pid'))
     void startCli([], { cwd: dir, cli: writeSpinningCli(dir) })
-    await until(() => existsSync(join(dir, 'spinner.pid')))
+    await waitForFile(join(dir, 'spinner.pid'))
 
     await stopStrayClis(500)
 
     for (const name of ['spinner.pid', 'helper.pid']) {
       const pid = Number(readFileSync(join(dir, name), 'utf8'))
-      await until(() => !isRunning(pid))
       expect(isRunning(pid), name).toBe(false)
     }
   }, 60_000)
 })
 
-/** Waits (at most 20 s) until the condition holds. */
-async function until(condition: () => boolean): Promise<void> {
-  for (let i = 0; i < 400 && !condition(); i++) await new Promise((wait) => setTimeout(wait, 50))
-}
-
+/** Alive and not a zombie: a killed orphan stays listed as a zombie until the init process clears it, which is as good as gone. */
 function isRunning(pid: number): boolean {
-  try { process.kill(pid, 0); return true } catch { return false }
+  try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, 'utf8')) } catch { return false }
 }
