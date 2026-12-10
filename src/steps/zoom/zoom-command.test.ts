@@ -54,6 +54,20 @@ describe('runZoom with fakes', () => {
     expect(output.events).toEqual(['assertWritable'])
   })
 
+  it('refuses a cut list with its last part dropped, even when its stored total still matches the video', async () => {
+    const dir = tempDir()
+    // the stored outputSeconds says 7, the video is 7 s, but the parts only add up to 4 s
+    writeFileSync(join(dir, 'talk.cut.json'), JSON.stringify({ ...CUT_LIST, parts: [{ start: 1, end: 5 }] }))
+    const output = fakeOutputFolder<ZoomFile>()
+    const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }) })
+
+    const failure = runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output, ffmpeg })
+
+    await expect(failure).rejects.toThrow(UserError)
+    await expect(failure).rejects.toThrow("This cut list doesn't match the video")
+    expect(output.events).toEqual(['assertWritable'])
+  })
+
   it('refuses a cut list file that is not a cut list, in plain words, naming the file', async () => {
     const dir = tempDir()
     writeFileSync(join(dir, 'talk.cut.json'), '{"words": []}')
