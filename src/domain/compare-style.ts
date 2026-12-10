@@ -30,14 +30,19 @@ function row(what: string, style: number, video: number | undefined, size: numbe
 
 const secondsText = (value: number): string => `${Math.round(value * 100) / 100} s`
 
+const percentCloser = (value: number): string => `${Math.round(value * 100)}% closer`
+
 /** Compares one video's measures with a style, field by field. Pure. */
 export function compare(measures: VideoMeasures, style: Style): Comparison {
   // what the video's own numbers would be as a preset: the same reading `learn` makes of one video
   const seen = learnStyle('this-video', [measures]).preset
   const stylePause = style.cut.padding * 2
   const videoPause = seen.cut === undefined ? undefined : seen.cut.padding * 2
+  // how much closer, so zooms compare on the zoom itself, not on the strength number around 1
+  const zoom = seen.zoom === undefined ? undefined : seen.zoom.strength - 1
   const rows = [
     row('pause kept at a cut', stylePause, videoPause, (videoPause ?? 0) / stylePause - 1, 0.15, secondsText, { more: ['pauses a bit long', 'pauses much longer'], less: ['pauses a bit short', 'pauses much shorter'] }),
+    row('punch-in zoom', style.zoom.strength - 1, zoom, (zoom ?? 0) / (style.zoom.strength - 1) - 1, 0.2, percentCloser, { more: ['zoom a bit big', 'zoom much bigger'], less: ['zoom a bit small', 'zoom much smaller'] }),
   ]
   return { rows }
 }
