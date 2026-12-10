@@ -4,7 +4,16 @@ import { cutStep } from './cut-step.ts'
 import { parseStepArgs } from '../step.ts'
 import { CALM_SETTINGS, NORMAL_SETTINGS } from './settings.ts'
 import { NORMAL_STYLE, STYLES, type Style } from '../../domain/style.ts'
-import { SAMPLE_STYLE_PATH } from '../../testing/sample-style.ts'
+import { SAMPLE_STYLE, SAMPLE_STYLE_PATH } from '../../testing/sample-style.ts'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { realOutputFolder } from '../../adapters/output-folder.ts'
+import { parseCutList } from '../../domain/cut-list.ts'
+import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
+import { useTempDirs } from '../../testing/run-cli.ts'
+import { command } from '../step.ts'
+import { zoomStep } from '../zoom/zoom-step.ts'
+import type { ZoomFile } from '../zoom/zoom-command.ts'
 
 const rejected = (argv: string[]): UserError => {
   try { parseStepArgs(cutStep, argv) } catch (error) { if (error instanceof UserError) return error; throw error }
@@ -61,5 +70,26 @@ describe('cutStep.parse with a style preset file', () => {
     expect(parseStepArgs(cutStep, ['talk.mp4', '--style', SAMPLE_STYLE_PATH])).toEqual({
       clip: 'talk.mp4', settings: { style: 'warm', noiseDb: -38, minSilence: 0.6, padding: 0.15 }, outDir: 'out',
     })
+  })
+})
+
+describe('cut with a style preset, then zoom on its own', () => {
+  const tempDir = useTempDirs('cut-then-zoom-')
+
+  it('zooms by the preset\'s strength: the cut list remembers it, so zoom needs no --strength', async () => {
+    const dir = tempDir()
+    const ffmpeg = fakeFfmpeg({
+      // the cut video is as long as the parts the cut list kept
+      probe: (clip) => ({ seconds: clip.endsWith('talk.cut.mp4') ? parseCutList(readFileSync(join(dir, 'out', 'talk.cut.json'), 'utf8')).outputSeconds : 4, fps: 25 }),
+      render: async (_clip, _plan, output) => { writeFileSync(output, 'cut video') },
+      reencode: async (_clip, _filters, output) => { writeFileSync(output, 'zoomed video') },
+    })
+    const env = { ffmpeg, outputFolder: realOutputFolder, transcriber: fakeTranscriber([]) }
+
+    await command(cutStep).prepare([join(dir, 'talk.mov'), '--style', SAMPLE_STYLE_PATH, '--out', join(dir, 'out')]).run(env)
+    await command(zoomStep).prepare([join(dir, 'out', 'talk.cut.mp4'), '--out', join(dir, 'out')]).run(env)
+
+    const zoomFile = JSON.parse(readFileSync(join(dir, 'out', 'talk.cut.zoom.json'), 'utf8')) as ZoomFile
+    expect(zoomFile.strength).toBe(SAMPLE_STYLE.zoom.strength)
   })
 })
