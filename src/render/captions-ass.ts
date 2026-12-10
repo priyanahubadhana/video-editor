@@ -1,6 +1,6 @@
 import type { CaptionLine } from '../domain/caption-lines.ts'
 import type { VideoSize } from '../domain/video-size.ts'
-import { CAPTION_COLOURS, CAPTION_FONT, LANDSCAPE_LAYOUT, LINE_BOX_EM, PILL, textWidthPx } from '../domain/caption-style.ts'
+import { CAPTION_COLOURS, CAPTION_FONT, LANDSCAPE_LAYOUT, LINE_BOX_EM, PILL, UNDERLINE, textWidthPx } from '../domain/caption-style.ts'
 
 /** ASS writes colours as &HAABBGGRR (alpha 00 = solid). */
 function assColour(rgbHex: string): string {
@@ -75,7 +75,16 @@ export function buildAss(lines: readonly CaptionLine[], size: VideoSize): string
         const body = active === undefined ? line.text : line.words.map((word, i) => (i === active ? `${colourTag(CAPTION_COLOURS.active)}${word.text}${colourTag(CAPTION_COLOURS.ink)}` : word.text)).join(' ')
         return `Dialogue: 1,${assTime(start)},${assTime(end)},Caption,,0,0,0,,{\\an5\\pos(${centreX},${centreY})}${body}`
       })
-      return [pill, ...texts]
+      const lineLeft = centreX - textWidthPx(line.text, layout.sizePx) / 2
+      const bars = stretches(line).flatMap(({ start, end, active }) => {
+        if (active === undefined) return []
+        const before = line.words.slice(0, active).map((word) => word.text).join(' ')
+        const left = lineLeft + textWidthPx(active === 0 ? '' : `${before} `, layout.sizePx)
+        const width = Math.round(textWidthPx(line.words[active]?.text ?? '', layout.sizePx))
+        const thickness = Math.round(UNDERLINE.thickness * layout.sizePx)
+        return [`Dialogue: 0,${assTime(start)},${assTime(end)},Caption,,0,0,0,,{\\an7\\pos(${Math.round(left)},${centreY + Math.round(UNDERLINE.below * layout.sizePx)})\\bord0\\shad0\\1c${assColour(CAPTION_COLOURS.underline).replace('&H00', '&H')}&\\p1}${roundedRectangle(width, thickness, Math.floor(thickness / 2))}{\\p0}`]
+      })
+      return [pill, ...bars, ...texts]
     }),
     '',
   ].join('\n')
