@@ -15,12 +15,14 @@ const toLine = (words: readonly Word[]): CaptionLine => ({
 
 const textLength = (words: readonly Word[]): number => words.map((word) => word.text).join(' ').length
 
+const endsSentence = (words: readonly Word[]): boolean => /[.?!]["')\]]*$/.test(words[words.length - 1]?.text ?? '')
+
 /** Groups spoken words into short caption lines. Pure. */
 export function groupLines(words: readonly Word[]): CaptionLine[] {
   const groups: Word[][] = []
   for (const word of words) {
     const current = groups[groups.length - 1]
-    if (current !== undefined && current.length < MAX_WORDS && textLength([...current, word]) <= MAX_CHARACTERS) current.push(word)
+    if (current !== undefined && !endsSentence(current) && current.length < MAX_WORDS && textLength([...current, word]) <= MAX_CHARACTERS) current.push(word)
     else groups.push([word])
   }
   return groups.map(toLine)
