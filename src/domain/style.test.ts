@@ -46,6 +46,7 @@ describe('parseStyle refusals', () => {
     ['no channel words', sampleWith('terms', []), 'warm.json: terms must be a list of 1 to 100'],
     ['the same channel word twice, in other case and Unicode form', sampleWith('terms', ['Café', 'AI', 'CAFE\u0301']), 'warm.json: terms[2] repeats terms[0]'],
     ['a channel word with an invisible or direction-control character', sampleWith('terms', ['AI', 'Warm\u200BStudio']), 'warm.json: terms[1] must not hold invisible or direction-control characters'],
+    ['a channel word with a right-to-left override', sampleWith('terms', ['AI', '\u202EoidutS']), 'warm.json: terms[1] must not hold invisible or direction-control characters'],
     ['a channel word with a line break (it would reach the Whisper prompt)', sampleWith('terms', ['AI', 'two\nlines']), 'warm.json: terms[1] must be a word or phrase on one line'],
   ])('refuses %s with exit 1, naming the file and the field', (_what, text, message) => {
     let error: unknown
