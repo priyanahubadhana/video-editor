@@ -37,6 +37,9 @@ function checkedName(name: string): string {
   return name
 }
 
+/** Why a video that could not be measured is skipped, in the report. */
+const UNREADABLE = 'not a video I can read: it may be broken or still downloading'
+
 /** The learn step: measures every video in a folder and writes a style preset and a plain-words report. */
 export const learnStep: Step<LearnArgs, LearnResult> = {
   positionals: 1,
@@ -53,21 +56,29 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
     const output = env.outputFolder(outDir)
     // refused before any measuring, so a wrong --out costs nothing
     output.assertWritable()
+    const unreadable: SkippedVideo[] = []
     const measures = await output.withWorkFolder(async (work) => {
       const measured: VideoMeasures[] = []
       for (const [i, video] of videos.entries()) {
         say(`Measuring ${i + 1} of ${videos.length}: ${basename(video)}`)
-        measured.push(await measureVideo(video, work, env))
+        try {
+          measured.push(await measureVideo(video, work, env))
+        } catch {
+          // a stop is not a broken video
+          env.signal?.throwIfAborted()
+          say(`Skipping ${basename(video)}: ${UNREADABLE}`)
+          unreadable.push({ name: basename(video), reason: UNREADABLE })
+        }
         env.signal?.throwIfAborted()
       }
       return measured
     })
-    const { preset, report } = learnStyle(name, measures, skipped)
+    const { preset, report } = learnStyle(name, measures, [...skipped, ...unreadable])
     const made = await output.produce({ base: name, step: 'style', artifacts: ['md'] }, async (partials) => {
       partials.writeText('md', report)
       return preset
     })
-    return { presetPath: made.dataPath, reportPath: made.files.md, preset, videoCount: videos.length }
+    return { presetPath: made.dataPath, reportPath: made.files.md, preset, videoCount: measures.length }
   },
   format: ({ presetPath, reportPath, preset, videoCount }) =>
     `Learned "${preset.id}" from ${videoCount} ${videoCount === 1 ? 'video' : 'videos'}: ${presetPath} (report: ${reportPath}). Use it with: edit <clip> --style ${presetPath}`,
