@@ -90,3 +90,27 @@ export function punchIn(before: GreyFrame, after: GreyFrame): number | undefined
   const best = fits.reduce((a, b) => (b.error < a.error ? b : a))
   return best.guess.strength >= MIN_STRENGTH && best.error <= still * EXPLAINED ? best.guess.strength : undefined
 }
+
+/** How much the picture changed, 0 to 100: the mean brightness difference as a share of full brightness. Frames of one size. */
+export function pictureChange(before: GreyFrame, after: GreyFrame): number {
+  let sum = 0
+  for (let i = 0; i < after.pixels.length; i++) sum += Math.abs((before.pixels[i] ?? 0) - (after.pixels[i] ?? 0))
+  return (sum / Math.max(1, after.pixels.length) / 255) * 100
+}
+
+/** A picture change at least this big (0 to 100) is a new shot wherever it falls; a smaller one only counts as a join when a punch-in explains it. */
+export const NEW_SHOT_CHANGE = 10
+
+/** A join between two shots, and the punch-in at it (undefined when the zoom did not change). */
+export interface Join { readonly punch: number | undefined }
+
+/**
+ * Whether the frames either side of a possible join show one. A new shot (a big change) always does; a small change does only when it falls
+ * in a pause (`inPause`: where an editor joins clips; true when the video has no sound to tell) and a punch-in explains it, so movement is not a join. Pure.
+ */
+export function readJoin(before: GreyFrame, after: GreyFrame, inPause: boolean): Join | undefined {
+  if (pictureChange(before, after) >= NEW_SHOT_CHANGE) return { punch: punchIn(before, after) }
+  if (!inPause) return undefined
+  const punch = punchIn(before, after)
+  return punch === undefined ? undefined : { punch }
+}
