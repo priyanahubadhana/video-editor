@@ -10,3 +10,4 @@ One line each: date · decision · who (owner / Claude pick) · the case against
 - 10 Dec 2026 · Ticket 03: new `--out <folder>` flag; a file ffprobe can't read exits 2 (tool failed) not 1; "inside inbox" = any path segment named inbox, any case, after following symlinks · builder pick, reviewer agreed if logged · worry: a folder that only happens to be called "inbox" elsewhere is refused.
 - 10 Dec 2026 · Joins use a 10 ms linear fade out + fade in (a 20 ms dip in room tone), not a crossfade · spec pick · worry: under music a dip may be audible; crossfade or `curve=qsin` is the studio-grade upgrade, ticket for later.
 - 10 Dec 2026 · /mp-code-review: console output in src/cli.ts stays (it is the CLI's product output), won't fix · Claude pick · worry: none.
+- 10 Dec 2026 · Ticket 07: e2e parsing cases are kept alongside the new parse-args unit tests (safer; slower suite) · Claude pick after review · worry: suite time grows; trim when it passes 2 minutes.
