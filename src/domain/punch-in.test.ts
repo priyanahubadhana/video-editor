@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { barsFrame, otherFrame, sceneFrame } from '../testing/punch-frames.ts'
-import { punchIn } from './punch-in.ts'
+import { punchIn, type GreyFrame } from './punch-in.ts'
 
 describe('punchIn', () => {
   it('finds how much closer the picture after a cut is', () => {
@@ -20,5 +20,11 @@ describe('punchIn', () => {
   it('reads a small punch-in on hard edges within a tenth of the zoom (6% as 5.4% to 6.6%)', () => {
     // bars with hard edges, as in a real reference; sampling every other pixel read 6% as 7% here
     expect(Math.abs((punchIn(barsFrame(), barsFrame(1.06)) ?? NaN) - 1.06)).toBeLessThan(0.006)
+  })
+
+  it('still sees a punch-in under a caption burnt in on top (never zoomed)', () => {
+    const captioned = (frame: GreyFrame): GreyFrame => ({ ...frame, pixels: frame.pixels.map((value, i) => (Math.floor(i / frame.width) >= 55 && Math.floor(i / frame.width) < 75 && i % frame.width >= 20 && i % frame.width < 140 ? 245 : value)) })
+
+    expect(punchIn(captioned(sceneFrame()), captioned(sceneFrame(1.18)))).toBeCloseTo(1.18, 2)
   })
 })
