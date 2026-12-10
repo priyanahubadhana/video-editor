@@ -99,7 +99,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
       : `- Punch-in zoom at cuts: ${strength} (${Math.round((strength - 1) * 100)}% closer).`,
     pace === undefined ? '- Speech: not heard.' : `- Speech: about ${Math.round(pace.value)} words a minute.`,
     lufs === undefined ? '- Loudness: not measured (no sound).' : `- Loudness: about ${Math.round(lufs.value)} LUFS (in this report only: the editor has no voice setting yet).`,
-    ...captionLines(caption, base.id),
+    ...captionLines(caption, videos, base.id),
     `- Built on: ${base.id}, the closest built-in style in pace.`,
     '',
     ...unsureLines(base.id, [
@@ -162,16 +162,20 @@ function learnCaption(videos: readonly VideoMeasures[]): LearnedCaption | undefi
 }
 
 /** The report's caption lines: what each layout looks like in plain words, and what was not learned. */
-function captionLines(caption: LearnedCaption | undefined, base: string): string[] {
+function captionLines(caption: LearnedCaption | undefined, videos: readonly VideoMeasures[], base: string): string[] {
   if (caption === undefined) return [`- Captions: none seen, so the caption look comes from ${base} (unsure, not learned). Captions without a box around the words are not read yet.`]
   const { pill, ink } = caption.colours
   const look = (layout: LearnedLayout, frameHeight: number): string => {
     const words = layout.limits.maxWords
     return `${words} ${words === 1 ? 'word' : 'words'} at a time, ${Math.round(layout.centerY * 100)}% down the screen, ${colourName(ink)} text on a ${colourName(pill)} box; text ${layout.sizePx} px on a ${frameHeight}-high frame.`
   }
+  const seenIn = (which: CaptionsSeen['layout']): string => {
+    const count = videos.filter((video) => video.captions?.layout === which).length
+    return count === videos.length ? '' : ` (seen in ${count} of ${videos.length} videos)`
+  }
   return [
-    ...(caption.landscape === undefined ? [] : [`- Captions: ${look(caption.landscape, LAYOUT_HEIGHT.landscape)}`]),
-    ...(caption.shorts === undefined ? [] : [`- Shorts captions: ${look(caption.shorts, LAYOUT_HEIGHT.shorts)}`]),
+    ...(caption.landscape === undefined ? [] : [`- Captions${seenIn('landscape')}: ${look(caption.landscape, LAYOUT_HEIGHT.landscape)}`]),
+    ...(caption.shorts === undefined ? [] : [`- Shorts captions${seenIn('shorts')}: ${look(caption.shorts, LAYOUT_HEIGHT.shorts)}`]),
     `- Captions, not learned (unsure): the spoken word's colour (set to the text colour, so it stays readable), the bar under it and the longest line in letters come from ${base}.`,
   ]
 }
