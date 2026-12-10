@@ -61,7 +61,7 @@ describe('createTranscriber', () => {
     expect((failure as UserError).message).toBe(`Python was not found (${python}). Install Python 3 and then run: pip install pywhispercpp. Or set VE_PYTHON to the Python that has it.`)
   })
 
-  it('says in one plain sentence (exit 2) when the script fails, with the last line it printed and how to install Whisper', async () => {
+  it('gives pip advice, with no Python error name, only when pywhispercpp is not installed', async () => {
     const dir = tempDir()
     const model = writeFakeModel(dir)
     const python = writeFakePython(dir, { output: '', exitCode: 1, stderr: "Traceback...\nModuleNotFoundError: No module named 'pywhispercpp'\n" })
@@ -70,7 +70,7 @@ describe('createTranscriber', () => {
 
     expect(failure).toBeInstanceOf(UserError)
     expect((failure as UserError).exitCode).toBe(2)
-    expect((failure as UserError).message).toBe("Whisper could not listen to the video: ModuleNotFoundError: No module named 'pywhispercpp'. Install it with: pip install pywhispercpp")
+    expect((failure as UserError).message).toBe('Whisper is not installed. Install it with: pip install pywhispercpp')
   })
 
   it('says the model file looks broken, and does not blame pywhispercpp, when the model fails to load', async () => {
