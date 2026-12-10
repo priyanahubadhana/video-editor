@@ -30,7 +30,9 @@ export function parseWords(json: string): Word[] {
 /** True when the word ends a sentence (. ? ! , possibly followed by a closing quote or bracket). */
 export const endsSentence = (word: Word): boolean => /[.?!]["')\]]*$/.test(word.text)
 
+const FILLER = /^(?:u+m+|u+h+|e+r+m+|h+m+)[.,?!]*$/i
+
 /** Marks the filler sounds (um, uh, umm, erm, hmm) so captions can leave them out; the words stay in the list. */
 export function markFillers(words: readonly Word[]): Word[] {
-  return [...words]
+  return words.map((word) => FILLER.test(word.text) ? { ...word, filler: true } : word)
 }
