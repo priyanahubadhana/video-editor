@@ -80,6 +80,19 @@ describe('runCaption', () => {
   })
 })
 
+describe('runCaption fillers', () => {
+  it('leaves um and uh out of the lines and the srt but keeps them in words.json, marked filler', async () => {
+    const output = fakeOutputFolder<WordsFile>()
+    const heard = spoken(['So', 'Umm.', 'we', 'uh', 'begin.'])
+
+    const result = await runCaption({ video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber: fakeTranscriber(heard) })
+
+    expect(output.saved[0]?.lines.map((line) => line.text)).toEqual(['So we begin.'])
+    expect(output.saved[0]?.words.map((word) => [word.text, word.filler === true])).toEqual([['So', false], ['Umm.', true], ['we', false], ['uh', true], ['begin.', false]])
+    expect(result.wordCount).toBe(3)
+  })
+})
+
 describe('runCaption work folder', () => {
   const failures: readonly (readonly [string, Parameters<typeof runCaption>[0]['transcriber'], Partial<Parameters<typeof fakeFfmpeg>[0]>])[] = [
     ['the transcriber fails', { transcribe: async () => { throw new UserError('Whisper is missing', 2) } }, {}],
