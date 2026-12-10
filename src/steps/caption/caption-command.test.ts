@@ -10,7 +10,7 @@ describe('runCaption', () => {
     const output = fakeOutputFolder<WordsFile>()
     const words = spoken(['Hey', 'everyone,', 'welcome', 'back.'])
 
-    const result = await runCaption({ video: 'edits/talk.cut.mp4', output, ffmpeg: fakeFfmpeg(), transcriber: fakeTranscriber(words) })
+    const result = await runCaption({ video: 'edits/talk.cut.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber: fakeTranscriber(words) })
 
     expect(output.events).toEqual(['assertWritable', 'claim talk.cut', 'writeText srt', 'commit'])
     expect(output.saved).toHaveLength(1)
