@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { makeClip, makeTempDir, probeSeconds } from '../src/testing/make-clip.ts'
+import { makeClip, makeTempDir, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
 
 const cli = resolve(import.meta.dirname, '../src/cli.ts')
 
@@ -40,6 +40,18 @@ describe('cut command safety (end to end)', () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('nope.mp4')
     expect(result.stderr).toContain('not found')
+    expect(result.stderr).not.toContain('    at ')
+    expect(existsSync(join(dir, 'out'))).toBe(false)
+  })
+
+  it('a clip with no audio track exits 1 with a plain message and writes nothing', () => {
+    const dir = tempDir()
+    const clip = makeVideoOnlyClip(dir, 'mute.mp4', 2)
+
+    const result = cut(dir, clip)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('no audio')
     expect(result.stderr).not.toContain('    at ')
     expect(existsSync(join(dir, 'out'))).toBe(false)
   })
