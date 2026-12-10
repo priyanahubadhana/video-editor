@@ -1,4 +1,4 @@
-import { explainFailure } from './domain/user-error.ts'
+import { explainFailure } from './explain-failure.ts'
 import { realFfmpeg } from './adapters/ffmpeg.ts'
 import { realOutputFolder } from './adapters/output-folder.ts'
 import { parseArgs } from './parse-args.ts'
