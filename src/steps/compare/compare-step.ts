@@ -36,7 +36,13 @@ export const compareStep: Step<CompareArgs, CompareResult> = {
     const output = env.outputFolder(outDir)
     // refused before any measuring, so a wrong --out costs nothing
     if (writeReport) output.assertWritable()
-    const measures = await output.withWorkFolder((work) => measureVideo(video, work, env))
+    const measures = await output.withWorkFolder(async (work) => {
+      try { return await measureVideo(video, work, env) } catch {
+        // a stop is not a broken video
+        env.signal?.throwIfAborted()
+        throw new UserError(`${basename(video)} is not a video I can read: it may be broken or still downloading.`, 1)
+      }
+    })
     const comparison = compare(measures, style)
     const text = compareText(basename(video), style.id, comparison)
     if (!writeReport) return { comparison, text }
