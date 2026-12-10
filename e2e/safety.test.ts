@@ -79,4 +79,18 @@ describe('cut command safety (end to end)', () => {
     expect(Math.abs(probeSeconds(join(dir, 'out/steady.cut.mp4')) - probeSeconds(clip))).toBeLessThanOrEqual(1 / 25)
     expect(JSON.parse(readFileSync(join(dir, 'out/steady.cut.json'), 'utf8')).parts).toHaveLength(1)
   })
+
+  it('leaves the raw clip byte for byte unchanged after a normal run, a no-pause run and a failed run', () => {
+    const dir = tempDir()
+    const talk = makeClip(dir, 'talk.mp4', pause)
+    const steady = makeClip(dir, 'steady.mp4', [{ kind: 'tone', seconds: 2 }])
+    const quiet = makeClip(dir, 'quiet.mp4', [{ kind: 'silence', seconds: 2 }])
+    const before = [talk, steady, quiet].map(sha)
+
+    cut(dir, talk)
+    cut(dir, steady)
+    cut(dir, quiet)
+
+    expect([talk, steady, quiet].map(sha)).toEqual(before)
+  })
 })
