@@ -40,6 +40,7 @@ describe('zoomStep.parse refusals', () => {
     ['a strength under 1', ['a.mp4', '--strength', '0.9'], '--strength needs a style'],
     ['a strength over 1.3', ['a.mp4', '--strength', '1.31'], '--strength needs a style'],
     ['an empty strength', ['a.mp4', '--strength', ' '], '--strength needs a style'],
+    ['a strength written in hex (0x1 is 1 to a plain Number())', ['a.mp4', '--strength', '0x1'], '--strength needs a style'],
     ['a focus with one number', ['a.mp4', '--focus', '0.5'], '--focus needs two numbers'],
     ['a focus with three numbers', ['a.mp4', '--focus', '0.5,0.4,0.1'], '--focus needs two numbers'],
     ['a focus outside the picture', ['a.mp4', '--focus', '0.5,1.2'], '--focus needs two numbers'],
