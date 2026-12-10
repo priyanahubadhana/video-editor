@@ -1,4 +1,4 @@
-import type { CaptionsSeen, Rgb } from './caption-frames.ts'
+import type { CaptionDoubt, CaptionsSeen, Rgb } from './caption-frames.ts'
 import { MAX_ZOOM_STRENGTH } from './zoom-plan.ts'
 import { DEFAULT_STYLE, STYLES, STYLE_PRESET_VERSION, type CutNumbers, type Style } from './style.ts'
 
@@ -116,7 +116,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
           [`${name} size`, learn(videos, read('size')), (value: number) => `${Math.round(value * LAYOUT_HEIGHT[which])} px`],
         ] as const
       }),
-    ], [['pauses kept at cuts', pause], ['punch-in zoom', punch]]),
+    ], [['pauses kept at cuts', pause], ['punch-in zoom', punch]], videos.flatMap(doubtLine)),
     '',
   ]
   return { preset, report: lines.join('\n') }
@@ -130,6 +130,7 @@ function unsureLines(
   base: string,
   numbers: readonly (readonly [string, Learned | undefined, (value: number) => string])[],
   presetNumbers: readonly (readonly [string, Learned | undefined])[],
+  oddVideos: readonly string[],
 ): string[] {
   const unsure = numbers.flatMap(([label, learned, show]) => (learned !== undefined && isUnsure(learned)
     ? [`${label} (${show(Math.min(...learned.perVideo))} to ${show(Math.max(...learned.perVideo))})`]
@@ -138,8 +139,23 @@ function unsureLines(
   return [
     ...(unsure.length === 0 ? [] : [`Unsure (the videos disagree by more than ${UNSURE_SPREAD * 100}%): ${unsure.join(', ')}.`]),
     ...(unseen.length === 0 ? [] : [`Unsure, not learned (no video showed them, so these are ${base}'s own numbers, not yours): ${unseen.join(', ')}.`]),
-    ...(unsure.length === 0 && unseen.length === 0 ? ['Unsure: none.'] : []),
+    ...oddVideos,
+    ...(unsure.length === 0 && unseen.length === 0 && oddVideos.length === 0 ? ['Unsure: none.'] : []),
   ]
+}
+
+/** What each doubt about one video's captions makes unsure, and why, in plain words. */
+const DOUBT_WORDS: Readonly<Record<CaptionDoubt, (name: string) => string>> = {
+  'two lines': (name) => `caption size and words at a time (most captions in ${name} are two lines; your edits show one line)`,
+  'unusual position': () => 'caption height',
+  'unsteady band': () => 'caption look',
+  'uneven size': () => 'caption size',
+}
+
+/** The report line for one video whose caption reading looks odd; none when it does not. */
+function doubtLine(video: VideoMeasures): string[] {
+  const doubts = video.captions?.doubts ?? []
+  return doubts.length === 0 ? [] : [`Unsure in ${video.name}: ${doubts.map((doubt) => DOUBT_WORDS[doubt](video.name)).join(', ')}.`]
 }
 
 /** The frame height each caption layout's sizes are given on. */
