@@ -106,4 +106,27 @@ describe('cut command safety (end to end)', () => {
     expect(result.stderr).toContain('inbox')
     expect(readdirSync(inbox)).toEqual(['talk.mp4'])
   })
+
+  it('--out to another folder writes the outputs there', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause)
+
+    const result = cut(dir, clip, '--out', join(dir, 'elsewhere'))
+
+    expect(result.status, result.stderr).toBe(0)
+    expect(readdirSync(join(dir, 'elsewhere')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4'])
+  })
+
+  it('running from inside inbox/ is refused with exit 1 and outputs never land under inbox/', () => {
+    const dir = tempDir()
+    const inbox = join(dir, 'inbox')
+    mkdirSync(inbox)
+    const clip = makeClip(inbox, 'talk.mp4', pause)
+
+    const result = cut(inbox, clip)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('inbox')
+    expect(readdirSync(inbox)).toEqual(['talk.mp4'])
+  })
 })
