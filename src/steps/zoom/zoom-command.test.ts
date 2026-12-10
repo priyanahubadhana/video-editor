@@ -38,7 +38,7 @@ describe('runZoom with fakes', () => {
     expect(result).toEqual({ plan, videoPath: '/fake/talk.cut.zoom.mp4', planPath: '/fake/talk.cut.zoom.json' })
     expect(rendered).toEqual([{ path: '/fake/talk.cut.zoom.mp4', plan }])
     expect(output.events).toEqual(['assertWritable', 'claim talk.cut', 'commit'])
-    expect(output.saved).toEqual([{ source: join(dir, 'talk.cut.mp4'), cutList: join(dir, 'talk.cut.json'), ...plan }])
+    expect(output.saved).toEqual([{ source: join(dir, 'talk.cut.mp4'), cutList: join(dir, 'talk.cut.json'), fps: 25, ...plan }])
   })
 
   it('refuses a video whose length does not match the cut list, before claiming anything', async () => {
