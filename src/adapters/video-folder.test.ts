@@ -1,9 +1,9 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UserError } from '../domain/user-error.ts'
 import { useTempDirs } from '../testing/run-cli.ts'
-import { listVideos } from './video-folder.ts'
+import { listVideos, readVideoFolder } from './video-folder.ts'
 
 describe('listVideos', () => {
   const tempDir = useTempDirs('video-folder-')
@@ -30,5 +30,13 @@ describe('listVideos', () => {
       [1, `I cannot read the folder ${join(dir, 'clip.mp4')}. Check the path.`],
       [1, `${join(dir, 'empty')} has no videos to learn from (.mp4, .mov, .m4v, .mkv, .webm or .avi).`],
     ])
+  })
+
+  it('skips a link to a video that is not there, and names it with a plain reason', () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'a.mp4'), 'x')
+    symlinkSync(join(dir, 'moved-away.mp4'), join(dir, 'gone.mp4'))
+
+    expect(readVideoFolder(dir)).toEqual({ videos: [join(dir, 'a.mp4')], skipped: [{ name: 'gone.mp4', reason: 'a link to a file that is not there' }] })
   })
 })

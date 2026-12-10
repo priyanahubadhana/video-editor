@@ -19,3 +19,13 @@ export function listVideos(folder: string): string[] {
   if (videos.length === 0) throw new UserError(`${folder} has no videos to learn from (${VIDEO.join(', ').replace(/, ([^,]*)$/, ' or $1')}).`, 1)
   return videos
 }
+
+/** A file in the folder that looked like a video but could not be used, and why, in plain words. */
+export interface SkippedVideo { readonly name: string; readonly reason: string }
+
+/** The videos in a folder (as listVideos), and the ones it had to skip. */
+export interface VideoFolder { readonly videos: string[]; readonly skipped: SkippedVideo[] }
+
+export function readVideoFolder(folder: string): VideoFolder {
+  return { videos: listVideos(folder), skipped: [] }
+}
