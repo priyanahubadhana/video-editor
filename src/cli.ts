@@ -44,7 +44,7 @@ if (outDir === '') {
   process.exit(1)
 }
 try {
-  console.log(runCut(clip, outDir, realFfmpeg, { ...CUT_STYLES[style], noiseDb }))
+  console.log(runCut({ clip, outDir, ffmpeg: realFfmpeg, settings: { ...CUT_STYLES[style], noiseDb } }))
 } catch (error) {
   if (!(error instanceof CutError)) throw error
   console.error(error.message)

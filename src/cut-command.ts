@@ -39,7 +39,14 @@ function realPathEvenIfMissing(path: string): string {
 const isInInbox = (path: string): boolean => path.split(sep).some((segment) => segment.toLowerCase() === 'inbox')
 
 /** Cuts the silences out of `clip`, writes out/<name>.cut.mp4 and .cut.json under `outDir`, returns the summary line. */
-export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: CutSettings): string {
+export interface CutRequest {
+  readonly clip: string
+  readonly outDir: string
+  readonly ffmpeg: Ffmpeg
+  readonly settings: CutSettings
+}
+
+export function runCut({ clip, outDir, ffmpeg, settings }: CutRequest): string {
   const realOut = realPathEvenIfMissing(outDir)
   if (isInInbox(resolve(outDir)) || isInInbox(realOut)) {
     throw new CutError(`Refusing to write into inbox/ (${realOut}): raw footage there is read-only. Use another --out folder.`, 1)
@@ -48,7 +55,7 @@ export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: C
   const info = ffmpeg.probe(clip)
   if (!ffmpeg.hasAudio(clip)) throw new CutError(`${clip} has no audio track, so there are no pauses to cut.`, 1)
   const silences = parseSilences(ffmpeg.detectSilence(clip, settings), info.seconds)
-  const parts = snapToFrames(planCuts(info.seconds, silences, settings), info.fps, info.seconds)
+  const parts = snapToFrames(planCuts(info.seconds, silences, settings), { fps: info.fps, clipSeconds: info.seconds })
   if (parts.length === 0) throw new CutError(`${clip} has only silence, so there is nothing to keep.`, 1)
   const outputSeconds = parts.reduce((sum, part) => sum + part.end - part.start, 0)
 
