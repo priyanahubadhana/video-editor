@@ -9,7 +9,7 @@ import { fitWordsToSpeech } from '../../domain/fit-words.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { buildAss } from '../../render/captions-ass.ts'
 import { toSrt } from '../../render/srt.ts'
-import type { Word } from '../../domain/words.ts'
+import { markFillers, type Word } from '../../domain/words.ts'
 
 export interface CaptionRequest {
   readonly video: string
@@ -48,9 +48,10 @@ export async function runCaption({ video, output, ffmpeg, transcriber, signal }:
     await ffmpeg.extractAudio(video, wav, signal)
     const heard = await transcriber.transcribe(wav, signal)
     // Whisper's times run on over silences; the real speech edges come from silence detection on the same audio
-    const words = fitWordsToSpeech(heard, ffmpeg.detectSilence(video, SILENCE, info), info.seconds)
-    if (words.length === 0) throw new UserError(`${video} has no speech I could hear, so there is nothing to caption.`, 1)
-    const lines = groupLines(words)
+    const words = markFillers(fitWordsToSpeech(heard, ffmpeg.detectSilence(video, SILENCE, info), info.seconds))
+    const spoken = words.filter((word) => word.filler !== true)
+    if (spoken.length === 0) throw new UserError(`${video} has no speech I could hear, so there is nothing to caption.`, 1)
+    const lines = groupLines(spoken)
     const ass = join(work, 'captions.ass')
     writeFileSync(ass, buildAss(lines, size))
 
@@ -66,7 +67,7 @@ export async function runCaption({ video, output, ffmpeg, transcriber, signal }:
     const videoPath = files.artifacts['mp4']
     const srtPath = files.artifacts['srt']
     if (videoPath === undefined || srtPath === undefined) throw new Error('The render finished but left no video or subtitles to commit')
-    return { videoPath, srtPath, wordsPath: files.jsonPath, wordCount: words.length, lineCount: lines.length }
+    return { videoPath, srtPath, wordsPath: files.jsonPath, wordCount: spoken.length, lineCount: lines.length }
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
