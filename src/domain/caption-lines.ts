@@ -1,13 +1,13 @@
-import type { Word } from './words.ts'
+import { endsSentence as wordEndsSentence, type Word } from './words.ts'
 
 /** One caption on screen: its words and when it is shown (seconds). */
 export interface CaptionLine { readonly text: string; readonly start: number; readonly end: number; readonly words: readonly Word[] }
 
 const MAX_WORDS = 3
 const MAX_CHARACTERS = 22
-/** A silence this long between two words starts a new line (seconds; the small slack absorbs float rounding). */
 /** A line stays on screen at least this long (seconds), unless the next line starts sooner. */
 const MIN_SHOWN = 0.5
+/** A silence this long between two words starts a new line (seconds; the small slack absorbs float rounding). */
 const PAUSE = 0.3 - 1e-9
 
 const toLine = (words: readonly Word[]): CaptionLine => ({
@@ -19,7 +19,10 @@ const toLine = (words: readonly Word[]): CaptionLine => ({
 
 const textLength = (words: readonly Word[]): number => words.map((word) => word.text).join(' ').length
 
-const endsSentence = (words: readonly Word[]): boolean => /[.?!]["')\]]*$/.test(words[words.length - 1]?.text ?? '')
+const endsSentence = (words: readonly Word[]): boolean => {
+  const last = words[words.length - 1]
+  return last !== undefined && wordEndsSentence(last)
+}
 
 /** Groups spoken words into short caption lines. Pure. */
 export function groupLines(words: readonly Word[]): CaptionLine[] {

@@ -78,7 +78,7 @@ describe('fitWordsToSpeech on the real talk clip', () => {
   it('puts each spoken sentence inside its own stretch of speech and every line off the screen when its speech stops', () => {
     const fitted = fitWordsToSpeech(TALK_WHISPER_WORDS, TALK_SILENCES, TALK_SECONDS)
 
-    const speech = TALK_SILENCES.slice(0, -1).map((silence, i) => ({ start: TALK_SILENCES[i - 1]?.end ?? 0, end: silence.start }))
+    const speech = TALK_SILENCES.map((silence, i) => ({ start: TALK_SILENCES[i - 1]?.end ?? 0, end: silence.start }))
     const heardIn = speech.map((part) => fitted.filter((word) => word.start >= part.start && word.end <= part.end + 1e-9).map((word) => word.text).join(' '))
     expect(heardIn.filter((text) => text !== '')).toEqual(TALK_SENTENCES)
     for (const line of groupLines(fitted)) {

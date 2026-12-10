@@ -1,5 +1,5 @@
 import type { SpeechPart, Silence } from './speech-part.ts'
-import type { Word } from './words.ts'
+import { endsSentence, type Word } from './words.ts'
 
 /** The stretches of the clip that are not silent, in order. Pure. */
 function speechParts(silences: readonly Silence[], clipSeconds: number): SpeechPart[] {
@@ -26,19 +26,21 @@ const SHORTEST_WORD = 0.12
 
 /**
  * Fits one word into the speech. A word in speech is cut to the edges of the speech it overlaps. A word that only lies in silence
- * (or just touches speech) trails the speech before it, as whisper stretches words forward: it is moved to the end of that speech,
- * or to the start of the first speech when none comes before; its length is estimated from its letters, as its own is bogus.
+ * (or just touches speech) trails the speech before it, as whisper stretches words forward: it is moved to the end of that speech.
+ * It leads the speech after it instead when the word before it ends a sentence (or none comes before); its length is estimated from its letters, as its own is bogus.
  */
-function fitWord(word: Word, parts: readonly SpeechPart[]): Word {
+function fitWord(word: Word, parts: readonly SpeechPart[], previous: Word | undefined): Word {
   const inside = parts.filter((part) => overlap(word, part) >= Math.min(TOUCH, (word.end - word.start) / 2))
   const first = inside[0]
   const last = inside[inside.length - 1]
   if (first !== undefined && last !== undefined) return { ...word, start: Math.max(word.start, first.start), end: Math.min(word.end, last.end) }
   const before = parts.filter((part) => part.start <= word.start).pop()
-  const home = before ?? parts[0]
+  const after = parts.find((part) => part.start > word.start)
+  const leads = before === undefined || (previous !== undefined && endsSentence(previous) && after !== undefined)
+  const home = leads ? after ?? before : before
   if (home === undefined) return word
   const length = Math.min(Math.max(SHORTEST_WORD, word.text.length * SECONDS_PER_LETTER), home.end - home.start)
-  return before === undefined
+  return leads
     ? { ...word, start: home.start, end: round(home.start + length) }
     : { ...word, start: round(home.end - length), end: home.end }
 }
@@ -70,5 +72,5 @@ function separateOverlaps(words: readonly Word[]): Word[] {
 /** Makes word times hug the speech: Whisper's times are stretched over silence, so each word is clamped to the audio that is not silent. Pure. */
 export function fitWordsToSpeech(words: readonly Word[], silences: readonly Silence[], clipSeconds: number): Word[] {
   const parts = speechParts(silences, clipSeconds)
-  return separateOverlaps(words.map((word) => fitWord(word, parts)))
+  return separateOverlaps(words.map((word, i) => fitWord(word, parts, words[i - 1])))
 }

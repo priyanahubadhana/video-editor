@@ -26,3 +26,6 @@ export function parseWords(json: string): Word[] {
   }
   return words
 }
+
+/** True when the word ends a sentence (. ? ! , possibly followed by a closing quote or bracket). */
+export const endsSentence = (word: Word): boolean => /[.?!]["')\]]*$/.test(word.text)
