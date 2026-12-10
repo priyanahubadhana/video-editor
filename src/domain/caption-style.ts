@@ -16,6 +16,10 @@ export const CAPTION_FONT = {
 export const CAPTION_COLOURS = {
   pill: '#F7F0E1',
   ink: '#1B1F2E',
+  /** The word being spoken. */
+  active: '#3A3566',
+  /** The bar under the word being spoken. */
+  underline: '#B9A6EA',
 } as const
 
 /** The 16:9 layout: 72 px, centred at 83% of the height. */
@@ -23,6 +27,9 @@ export const LANDSCAPE_LAYOUT: CaptionLayout = { sizePx: 72, centerY: 0.83 }
 
 /** The font's line box (ascent 0.95 + descent 0.29) in em. ASS and libass size text by this box, so the ASS font size for an em of N px is N times this. */
 export const LINE_BOX_EM = 1.24
+
+/** The underline bar under the spoken word: its distance below the text's middle and its thickness, in em. */
+export const UNDERLINE = { below: 0.64, thickness: 0.06 } as const
 
 /** The pill's padding around the text, in em, and its corner radius, in em. */
 export const PILL = { padX: 0.55, height: 1.65, radius: 0.5 } as const

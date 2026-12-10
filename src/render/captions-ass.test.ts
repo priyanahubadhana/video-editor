@@ -1,10 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import type { CaptionLine } from '../domain/caption-lines.ts'
-import { textWidthPx } from '../domain/caption-style.ts'
+import { CAPTION_COLOURS, LINE_BOX_EM, textWidthPx } from '../domain/caption-style.ts'
 import { buildAss } from './captions-ass.ts'
 
 const line = (text: string, start: number, end: number): CaptionLine => ({ text, start, end, words: [] })
 const HD = { width: 1920, height: 1080 }
+
+/** Where a line's pill and text land on screen, read back from the ASS (the text's em comes from the style its row names). */
+function placed(ass: string): { pillLeft: number; pillRight: number; textLeft: number; textRight: number } {
+  const rows = ass.split('\n')
+  const pillRow = rows.find((r) => r.startsWith('Dialogue: 0,')) ?? ''
+  const textRow = rows.find((r) => r.startsWith('Dialogue: 1,')) ?? ''
+  const [px = 0] = /\\pos\((-?\d+),/.exec(pillRow)?.slice(1).map(Number) ?? []
+  const xs = [...pillRow.slice(pillRow.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
+  const styleName = textRow.split(',')[3] ?? ''
+  const style = rows.find((r) => r.startsWith(`Style: ${styleName},`)) ?? ''
+  const em = Number(style.split(',')[2]) / LINE_BOX_EM
+  const [tx = 0] = /\\pos\((-?\d+),/.exec(textRow)?.slice(1).map(Number) ?? []
+  const text = textRow.slice(textRow.indexOf('}') + 1)
+  const width = textWidthPx(text, em)
+  return { pillLeft: px + Math.min(...xs), pillRight: px + Math.max(...xs), textLeft: tx - width / 2, textRight: tx + width / 2 }
+}
 
 describe('buildAss', () => {
   it('sets the canvas to the video size and styles the text Atkinson Hyperlegible Bold 72 px in ink, centred', () => {
@@ -48,5 +64,139 @@ describe('buildAss', () => {
     expect((left ?? 0) + Math.min(...xs) + width / 2).toBeCloseTo(960, -1)
     expect((top ?? 0) + Math.min(...ys) + height / 2).toBeCloseTo(896, -1)
     expect(height).toBeGreaterThan(72)
+  })
+
+  it('turns the spoken word violet exactly while it is spoken, ink otherwise', () => {
+    const words = [{ text: 'welcome', start: 1, end: 1.4 }, { text: 'back', start: 1.5, end: 1.9 }]
+    const ass = buildAss([{ text: 'welcome back', start: 1, end: 2, words }], HD)
+
+    const lit = ass.split('\n').filter((row) => row.startsWith('Dialogue: 1,') && row.includes('\\1c&H66353A&')) // violet #3A3566, written blue-green-red
+    expect(lit.map((row) => [...row.split(',').slice(1, 3), /\\1c&H66353A&\}(\w+)/.exec(row)?.[1]])).toEqual([
+      ['0:00:01.00', '0:00:01.40', 'welcome'],
+      ['0:00:01.50', '0:00:01.90', 'back'],
+    ])
+  })
+
+  it('draws a lavender underline under the spoken word only, inside that word\'s own width, same times', () => {
+    const words = [{ text: 'welcome', start: 1, end: 1.4 }, { text: 'back', start: 1.5, end: 1.9 }]
+    const ass = buildAss([{ text: 'welcome back', start: 1, end: 2, words }], HD)
+
+    const bars = ass.split('\n').filter((row) => row.includes('\\1c&HEAA6B9&')) // lavender edge #B9A6EA
+    expect(bars.map((row) => row.split(',').slice(1, 3))).toEqual([['0:00:01.00', '0:00:01.40'], ['0:00:01.50', '0:00:01.90']])
+    const lineLeft = 960 - textWidthPx('welcome back', 72) / 2
+    const spans = bars.map((row) => {
+      const [x = 0, y = 0] = /\\pos\((-?\d+),(-?\d+)\)/.exec(row)?.slice(1).map(Number) ?? []
+      const drawing = row.slice(row.indexOf('\\p1}') + 4)
+      const xs = [...drawing.matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
+      return { left: x + Math.min(...xs), right: x + Math.max(...xs), y }
+    })
+    const first = { left: lineLeft, right: lineLeft + textWidthPx('welcome', 72) }
+    const second = { left: lineLeft + textWidthPx('welcome ', 72), right: lineLeft + textWidthPx('welcome back', 72) }
+    expect(spans[0]?.left).toBeCloseTo(first.left, -1)
+    expect(spans[0]?.right).toBeCloseTo(first.right, -1)
+    expect(spans[1]?.left).toBeCloseTo(second.left, -1)
+    expect(spans[1]?.right).toBeCloseTo(second.right, -1)
+    expect(spans[0]?.y).toBeGreaterThan(896) // under the text's middle
+  })
+
+  it.each([['Hi'], ['Prompt to Product, AI'], ['WWW MMM WWW']])('fits the pill around "%s" with at least 0.4 em of padding on both sides', (text) => {
+    const ass = buildAss([line(text, 0, 1)], HD)
+
+    const row = ass.split('\n').find((r) => r.startsWith('Dialogue: 0,')) ?? ''
+    const [left = 0] = /\\pos\((-?\d+),/.exec(row)?.slice(1).map(Number) ?? []
+    const xs = [...row.slice(row.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
+    const pillLeft = left + Math.min(...xs)
+    const pillRight = left + Math.max(...xs)
+    const textWidth = textWidthPx(text, 72)
+    const textLeft = 960 - textWidth / 2
+    expect(textLeft - pillLeft).toBeGreaterThanOrEqual(0.4 * 72)
+    expect(pillRight - (textLeft + textWidth)).toBeGreaterThanOrEqual(0.4 * 72)
+  })
+
+  it('is calm: no scale, rotation, fade or animation tags anywhere', () => {
+    const words = [{ text: 'welcome', start: 1, end: 1.4 }, { text: 'back', start: 1.5, end: 1.9 }]
+    const ass = buildAss([{ text: 'welcome back', start: 1, end: 2, words }], HD)
+
+    expect(ass).not.toMatch(/\\(t|fscx|fscy|fsc|fs|fr[xyz]?|fad|fade|move|blur|be)[\d(,\\]/)
+  })
+
+  it('keeps ink and violet text readable on the cream pill (contrast 7:1 or better)', () => {
+    const luminance = (hex: string): number => {
+      const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const contrast = (a: string, b: string): number => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05)
+
+    expect(contrast(CAPTION_COLOURS.ink, CAPTION_COLOURS.pill)).toBeGreaterThanOrEqual(7)
+    expect(contrast(CAPTION_COLOURS.active, CAPTION_COLOURS.pill)).toBeGreaterThanOrEqual(7)
+  })
+
+  it('shrinks one very long word until pill and text sit inside the 5% safe margins of the frame', () => {
+    const ass = buildAss([line('W'.repeat(30), 0, 1)], HD)
+
+    const spot = placed(ass)
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(96) // 5% of 1920
+    expect(spot.pillRight).toBeLessThanOrEqual(1824)
+    expect(spot.textLeft).toBeGreaterThanOrEqual(96)
+    expect(spot.textRight).toBeLessThanOrEqual(1824)
+  })
+
+  it('fits a line into a safe-area box given by the caller (Shorts: x 110 to 830 of 1080), centred in that box', () => {
+    const ass = buildAss([line('Prompt to Product, AI', 0, 1)], { width: 1080, height: 1920 }, { left: 110, right: 830 })
+
+    const spot = placed(ass)
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(110)
+    expect(spot.pillRight).toBeLessThanOrEqual(830)
+    expect((spot.pillLeft + spot.pillRight) / 2).toBeCloseTo(470, -1)
+  })
+
+  it('underlines only the letters of the spoken word, not the comma after it', () => {
+    const words = [{ text: 'Hey', start: 0, end: 0.4 }, { text: 'everyone,', start: 0.5, end: 1 }]
+    const ass = buildAss([{ text: 'Hey everyone,', start: 0, end: 1, words }], HD)
+
+    const bar = ass.split('\n').filter((row) => row.includes('\\1c&HEAA6B9&')).find((row) => row.includes('0:00:00.50')) ?? ''
+    const [x = 0] = /\\pos\((-?\d+),/.exec(bar)?.slice(1).map(Number) ?? []
+    const xs = [...bar.slice(bar.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
+    const lineLeft = 960 - textWidthPx('Hey everyone,', 72) / 2
+    expect(x + Math.max(...xs)).toBeCloseTo(lineLeft + textWidthPx('Hey everyone', 72), -1)
+    expect(x + Math.max(...xs)).toBeLessThan(lineLeft + textWidthPx('Hey everyone,', 72) - 10)
+  })
+
+  it('puts the underline below the font\'s descender line (so y and p never touch it), 6% of the font size thick', () => {
+    const words = [{ text: 'everyone', start: 0, end: 1 }]
+    const ass = buildAss([{ text: 'everyone', start: 0, end: 1, words }], HD)
+
+    const bar = ass.split('\n').find((row) => row.includes('\\1c&HEAA6B9&')) ?? ''
+    const [, y = 0] = /\\pos\((-?\d+),(-?\d+)\)/.exec(bar)?.slice(1).map(Number) ?? []
+    const ys = [...bar.slice(bar.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[2]))
+    const baseline = 896 + (0.95 - 1.24 / 2) * 72 // text middle is the line box's middle; baseline sits 0.95 em below the box top
+    expect(y).toBeGreaterThanOrEqual(baseline + 0.29 * 72) // the font's descent
+    expect((Math.max(...ys) - Math.min(...ys)) / 72).toBeCloseTo(0.06, 2)
+  })
+
+  it('draws the underline in the brand lavender edge #B9A6EA, visible on the cream pill (contrast 1.7:1 or better)', () => {
+    const words = [{ text: 'everyone', start: 0, end: 1 }]
+    const ass = buildAss([{ text: 'everyone', start: 0, end: 1, words }], HD)
+
+    expect(ass.split('\n').filter((row) => row.includes('\\1c&HEAA6B9&'))).toHaveLength(1)
+    const luminance = (hex: string): number => {
+      const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    expect((luminance(CAPTION_COLOURS.pill) + 0.05) / (luminance(CAPTION_COLOURS.underline) + 0.05)).toBeGreaterThanOrEqual(1.7)
+  })
+
+  it('shows braces and backslashes in a word as text, never as ASS tags', () => {
+    const words = [{ text: '{\\b1}x', start: 0, end: 1 }]
+    const ass = buildAss([{ text: '{\\b1}x', start: 0, end: 1, words }], HD)
+
+    const texts = ass.split('\n').filter((row) => row.startsWith('Dialogue: 1,'))
+    expect(texts.length).toBeGreaterThan(0)
+    for (const row of texts) {
+      const shown = row.slice(row.indexOf('}') + 1) // after the our own leading \\an5\\pos override block
+      expect(shown).not.toMatch(/\{[^}]*\\b1/) // no tag block made from the word
+      expect(shown).not.toMatch(/(?<!\\)\\b1/) // the backslash is escaped
+      expect(shown).toContain('\\{\\\u2060b1\\}x') // \{ then a backslash held apart from the b by a word joiner, then \}
+    }
   })
 })

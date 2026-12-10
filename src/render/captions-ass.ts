@@ -1,6 +1,6 @@
 import type { CaptionLine } from '../domain/caption-lines.ts'
 import type { VideoSize } from '../domain/video-size.ts'
-import { CAPTION_COLOURS, CAPTION_FONT, LANDSCAPE_LAYOUT, LINE_BOX_EM, PILL, textWidthPx } from '../domain/caption-style.ts'
+import { CAPTION_COLOURS, CAPTION_FONT, LANDSCAPE_LAYOUT, LINE_BOX_EM, PILL, UNDERLINE, textWidthPx } from '../domain/caption-style.ts'
 
 /** ASS writes colours as &HAABBGGRR (alpha 00 = solid). */
 function assColour(rgbHex: string): string {
@@ -28,9 +28,47 @@ function roundedRectangle(width: number, height: number, radius: number): string
   ].join(' ')
 }
 
+/** Text as ASS shows it literally: braces escaped, and a word joiner after each backslash so "\\N" or "\\h" in a word can't become a line break or space. */
+const assText = (text: string): string => text.replace(/\\/g, '\\\u2060').replace(/[{}]/g, (c) => `\\${c}`)
+
+/** An inline colour override for the text that follows (\1c takes BBGGRR with no alpha). */
+const colourTag = (rgbHex: string): string => `{\\1c${assColour(rgbHex).replace('&H00', '&H')}&}`
+
+/** One stretch of a line during which the same word (or none) is highlighted. Times in seconds. */
+interface Stretch { readonly start: number; readonly end: number; readonly active: number | undefined }
+
+/** Cuts a line's time at each word's start and end, so exactly one word is active inside its own times. */
+function stretches(line: CaptionLine): Stretch[] {
+  const edges = [line.start, line.end, ...line.words.flatMap((word) => [word.start, word.end])]
+    .filter((at) => at >= line.start && at <= line.end)
+    .sort((a, b) => a - b)
+  const cuts = edges.filter((at, i) => i === 0 || at > (edges[i - 1] ?? at))
+  return cuts.slice(0, -1).map((start, i) => {
+    const end = cuts[i + 1] ?? line.end
+    const index = line.words.findIndex((word) => word.start <= start && end <= word.end)
+    return { start, end, active: index < 0 ? undefined : index }
+  })
+}
+
+/** The horizontal band (pixels from the left edge) that pill and text must stay inside. */
+export interface SafeArea { readonly left: number; readonly right: number }
+
+/** The landscape default: 5% of the width as margin on each side. */
+const defaultSafeArea = (size: VideoSize): SafeArea => ({ left: Math.round(size.width * 0.05), right: Math.round(size.width * 0.95) })
+
+/** The text size for a line: `sizePx`, or the largest whole size at which text plus pill padding fits the safe area. */
+function fittedSizePx(text: string, sizePx: number, safeArea: SafeArea): number {
+  const available = safeArea.right - safeArea.left
+  const perPx = textWidthPx(text, 1) + 2 * PILL.padX
+  return perPx * sizePx <= available ? sizePx : Math.max(1, Math.floor(available / perPx))
+}
+
 /** The captions as an ASS subtitle file for ffmpeg's `ass` filter. Pure. */
-export function buildAss(lines: readonly CaptionLine[], size: VideoSize): string {
+export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeArea: SafeArea = defaultSafeArea(size)): string {
   const layout = LANDSCAPE_LAYOUT
+  const sizes = lines.map((line) => fittedSizePx(line.text, layout.sizePx, safeArea))
+  const styleFor = (sizePx: number): string => (sizePx === layout.sizePx ? 'Caption' : `Caption${sizePx}`)
+  const styleRow = (sizePx: number): string => `Style: ${styleFor(sizePx)},${CAPTION_FONT.family},${Math.round(sizePx * LINE_BOX_EM)},${assColour(CAPTION_COLOURS.ink)},${assColour(CAPTION_COLOURS.ink)},&H00000000,&H00000000,${CAPTION_FONT.bold ? -1 : 0},0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`
   return [
     '[Script Info]',
     'ScriptType: v4.00+',
@@ -41,19 +79,34 @@ export function buildAss(lines: readonly CaptionLine[], size: VideoSize): string
     '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: Caption,${CAPTION_FONT.family},${Math.round(layout.sizePx * LINE_BOX_EM)},${assColour(CAPTION_COLOURS.ink)},${assColour(CAPTION_COLOURS.ink)},&H00000000,&H00000000,${CAPTION_FONT.bold ? -1 : 0},0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`,
+    ...[...new Set([layout.sizePx, ...sizes])].map(styleRow),
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
-    ...lines.flatMap((line) => {
-      const centreX = Math.round(size.width / 2)
+    ...lines.flatMap((line, lineIndex) => {
+      const sizePx = sizes[lineIndex] ?? layout.sizePx
+      const style = styleFor(sizePx)
+      const centreX = Math.round((safeArea.left + safeArea.right) / 2)
       const centreY = Math.round(size.height * layout.centerY)
       const when = `${assTime(line.start)},${assTime(line.end)}`
-      const pillWidth = Math.round(textWidthPx(line.text, layout.sizePx) + 2 * PILL.padX * layout.sizePx)
-      const pillHeight = Math.round(PILL.height * layout.sizePx)
-      const pill = `Dialogue: 0,${when},Caption,,0,0,0,,{\\an7\\pos(${centreX - Math.round(pillWidth / 2)},${centreY - Math.round(pillHeight / 2)})\\bord0\\shad0\\1c${assColour(CAPTION_COLOURS.pill).replace('&H00', '&H')}&\\p1}${roundedRectangle(pillWidth, pillHeight, Math.round(PILL.radius * layout.sizePx))}{\\p0}`
-      const text = `Dialogue: 1,${when},Caption,,0,0,0,,{\\an5\\pos(${centreX},${centreY})}${line.text}`
-      return [pill, text]
+      const pillWidth = Math.round(textWidthPx(line.text, sizePx) + 2 * PILL.padX * sizePx)
+      const pillHeight = Math.round(PILL.height * sizePx)
+      const pill = `Dialogue: 0,${when},${style},,0,0,0,,{\\an7\\pos(${centreX - Math.round(pillWidth / 2)},${centreY - Math.round(pillHeight / 2)})\\bord0\\shad0\\1c${assColour(CAPTION_COLOURS.pill).replace('&H00', '&H')}&\\p1}${roundedRectangle(pillWidth, pillHeight, Math.round(PILL.radius * sizePx))}{\\p0}`
+      const texts = stretches(line).map(({ start, end, active }) => {
+        const body = active === undefined ? assText(line.text) : line.words.map((word, i) => (i === active ? `${colourTag(CAPTION_COLOURS.active)}${assText(word.text)}${colourTag(CAPTION_COLOURS.ink)}` : assText(word.text))).join(' ')
+        return `Dialogue: 1,${assTime(start)},${assTime(end)},${style},,0,0,0,,{\\an5\\pos(${centreX},${centreY})}${body}`
+      })
+      const lineLeft = centreX - textWidthPx(line.text, sizePx) / 2
+      const bars = stretches(line).flatMap(({ start, end, active }) => {
+        if (active === undefined) return []
+        const before = line.words.slice(0, active).map((word) => word.text).join(' ')
+        const [, leading = '', letters = ''] = /^([^\p{L}\p{N}]*)(.*?)[^\p{L}\p{N}]*$/su.exec(line.words[active]?.text ?? '') ?? []
+        const left = lineLeft + textWidthPx(`${active === 0 ? '' : `${before} `}${leading}`, sizePx)
+        const width = Math.round(textWidthPx(letters, sizePx))
+        const thickness = Math.round(UNDERLINE.thickness * sizePx)
+        return [`Dialogue: 0,${assTime(start)},${assTime(end)},${style},,0,0,0,,{\\an7\\pos(${Math.round(left)},${centreY + Math.round(UNDERLINE.below * sizePx)})\\bord0\\shad0\\1c${assColour(CAPTION_COLOURS.underline).replace('&H00', '&H')}&\\p1}${roundedRectangle(width, thickness, Math.floor(thickness / 2))}{\\p0}`]
+      })
+      return [pill, ...bars, ...texts]
     }),
     '',
   ].join('\n')
