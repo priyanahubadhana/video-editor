@@ -62,4 +62,17 @@ describe('runCaption', () => {
     expect((failure as UserError).message).toBe('ffmpeg failed (exit 1)')
     expect(output.events).toEqual(['assertWritable', 'claim talk', 'abandon'])
   })
+
+  it('fits the heard words to the speech (silence at -35 dB, 0.2 s) before it makes the lines and saves words.json', async () => {
+    const output = fakeOutputFolder<WordsFile>()
+    const heard: { text: string; start: number; end: number }[] = [{ text: 'Product.', start: 1, end: 3.9 }]
+    const asked: unknown[] = []
+    const ffmpeg = fakeFfmpeg({ detectSilence: (_clip, options) => { asked.push(options); return [{ start: 1.4, end: 4 }] } })
+
+    await runCaption({ video: 'talk.mp4', output, ffmpeg, transcriber: fakeTranscriber(heard) })
+
+    expect(asked).toEqual([{ noiseDb: -35, minSilence: 0.2 }])
+    expect(output.saved[0]?.words).toEqual([{ text: 'Product.', start: 1, end: 1.4 }])
+    expect(output.saved[0]?.lines[0]?.end).toBe(1.5)
+  })
 })
