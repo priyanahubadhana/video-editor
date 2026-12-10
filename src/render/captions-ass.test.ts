@@ -185,4 +185,17 @@ describe('buildAss', () => {
     }
     expect((luminance(CAPTION_COLOURS.pill) + 0.05) / (luminance(CAPTION_COLOURS.underline) + 0.05)).toBeGreaterThanOrEqual(1.7)
   })
+
+  it('shows braces and backslashes in a word as text, never as ASS tags', () => {
+    const words = [{ text: '{\\b1}x', start: 0, end: 1 }]
+    const ass = buildAss([{ text: '{\\b1}x', start: 0, end: 1, words }], HD)
+
+    const texts = ass.split('\n').filter((row) => row.startsWith('Dialogue: 1,'))
+    expect(texts.length).toBeGreaterThan(0)
+    for (const row of texts) {
+      const shown = row.slice(row.indexOf('}') + 1) // after the our own leading \\an5\\pos override block
+      expect(shown).not.toMatch(/\{[^}]*\\b1/) // no tag block made from the word
+      expect(shown).not.toMatch(/(?<!\\)\\b1/) // the backslash is escaped
+    }
+  })
 })
