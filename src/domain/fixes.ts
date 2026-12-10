@@ -48,7 +48,7 @@ export function applyFixes(words: readonly Word[], fixes: readonly Fix[]): Word[
       const same = fix.right.length === matched.length
       const to = k === fix.right.length - 1 ? spanEnd : from + (spanEnd - spanStart) * token.length / letters
       const text = `${k === 0 ? first.before : ''}${token}${k === fix.right.length - 1 && edges(token).after === '' ? last.after : ''}`
-      result.push(same ? { ...(matched[k] as Word), text } : { text, start: round(from), end: round(to) })
+      result.push(same ? { text, start: (matched[k] as Word).start, end: (matched[k] as Word).end } : { text, start: round(from), end: round(to) })
       from = to
     })
     at += fix.wrong.length
