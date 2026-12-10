@@ -1,9 +1,8 @@
-import { runCut } from './steps/cut/cut-command.ts'
 import { explainFailure } from './domain/user-error.ts'
-import { formatCutSummary } from './steps/cut/cut-summary.ts'
 import { realFfmpeg } from './adapters/ffmpeg.ts'
 import { realOutputFolder } from './adapters/output-folder.ts'
 import { parseArgs } from './parse-args.ts'
+import { STEPS } from './steps/index.ts'
 
 const stop = new AbortController()
 let stoppedBy: 'SIGINT' | 'SIGTERM' | undefined
@@ -20,12 +19,9 @@ function reportProgress(part: number, parts: number): void {
 
 let outDir = 'out'
 try {
-  const invocation = parseArgs(process.argv.slice(2))
-  outDir = invocation.outDir
-  console.log(formatCutSummary(await runCut({
-    clip: invocation.clip, output: realOutputFolder(outDir), ffmpeg: realFfmpeg, settings: invocation.settings,
-    signal: stop.signal, onProgress: reportProgress,
-  })))
+  const prepared = parseArgs(STEPS, process.argv.slice(2))
+  outDir = prepared.outDir
+  console.log(await prepared.run({ ffmpeg: realFfmpeg, outputFolder: realOutputFolder, signal: stop.signal, onProgress: reportProgress }))
 } catch (error) {
   if (stoppedBy !== undefined) {
     console.error(`Stopped by ${stoppedBy}. Nothing was left half-made in ${outDir}.`)
