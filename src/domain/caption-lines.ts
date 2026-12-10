@@ -27,7 +27,7 @@ const endsSentence = (words: readonly Word[]): boolean => {
 }
 
 /** Groups spoken words into short caption lines. Pure. */
-export function groupLines(words: readonly Word[]): CaptionLine[] {
+export function groupLines(words: readonly Word[], _phrases: readonly string[] = []): CaptionLine[] {
   const groups: Word[][] = []
   for (const word of words) {
     const current = groups[groups.length - 1]
