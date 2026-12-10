@@ -12,6 +12,15 @@ export interface ZoomSettings { readonly strength: number; readonly focus: Focus
 export interface ZoomPlan extends ZoomSettings { readonly segments: readonly ZoomSegment[] }
 
 /** Turns the cut list's speech parts into a zoom plan. Pure. */
-export function planZoom(_parts: readonly SpeechPart[], settings: ZoomSettings): ZoomPlan {
-  return { ...settings, segments: [] }
+export function planZoom(parts: readonly SpeechPart[], settings: ZoomSettings): ZoomPlan {
+  const segments: ZoomSegment[] = []
+  let planned = 0
+  parts.forEach((part, i) => {
+    const start = planned
+    // the same running sum the renderer uses, so a join is the same number here and there
+    planned += part.end - part.start
+    const zoom = i % 2 === 0 ? 1 : settings.strength
+    segments.push({ start, end: planned, from: zoom, to: zoom })
+  })
+  return { ...settings, segments }
 }
