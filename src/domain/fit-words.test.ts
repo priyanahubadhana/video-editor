@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { TALK_SECONDS, TALK_SENTENCES, TALK_SILENCES, TALK_WHISPER_WORDS } from '../testing/talk-clip.ts'
 import { groupLines } from './caption-lines.ts'
 import { fitWordsToSpeech } from './fit-words.ts'
 
@@ -64,3 +65,19 @@ describe('fitWordsToSpeech', () => {
     expect(lines[0]?.end).toBe(1)
   })
 })
+
+describe('fitWordsToSpeech on the real talk clip', () => {
+  it('puts each spoken sentence inside its own stretch of speech and every line off the screen when its speech stops', () => {
+    const fitted = fitWordsToSpeech(TALK_WHISPER_WORDS, TALK_SILENCES, TALK_SECONDS)
+
+    const speech = TALK_SILENCES.slice(0, -1).map((silence, i) => ({ start: TALK_SILENCES[i - 1]?.end ?? 0, end: silence.start }))
+    const heardIn = speech.map((part) => fitted.filter((word) => word.start >= part.start && word.end <= part.end + 1e-9).map((word) => word.text).join(' '))
+    expect(heardIn.filter((text) => text !== '')).toEqual(TALK_SENTENCES)
+    for (const line of groupLines(fitted)) {
+      const part = speech.find((candidate) => line.words[0] !== undefined && line.words[0].start >= candidate.start && line.words[0].start < candidate.end)
+      expect(part).toBeDefined()
+      expect(line.end - (part?.end ?? 0)).toBeLessThanOrEqual(0.3)
+    }
+  })
+})
+
