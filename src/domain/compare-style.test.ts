@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import type { CaptionsSeen } from './caption-frames.ts'
 import type { VideoMeasures } from './learn-style.ts'
 import { CALM_STYLE } from './style.ts'
 import { compare } from './compare-style.ts'
 
 /** A 30 s video with three cuts and nothing else seen, with the given pauses kept at its cuts. */
 const video = (cutPauses: readonly number[]): VideoMeasures => ({ name: 'mine.mp4', seconds: 30, cutPauses, shotChanges: 3, punches: [] })
+
+/** The brand kit's own caption look as seen in a landscape video (box #F7F0E1, text #1B1F2E, 72 px of 1080 high, 83% down, 3 words), with changes. */
+const seenCaptions = (changes: Partial<CaptionsSeen> = {}): CaptionsSeen => ({
+  layout: 'landscape', centerY: 0.83, size: 72 / 1080, box: { r: 247, g: 240, b: 225 }, text: { r: 27, g: 31, b: 46 }, wordsPerLine: 3, ...changes,
+})
 
 describe('compare', () => {
   it('says a video that keeps longer pauses than the style "pauses a bit long"', () => {
@@ -29,5 +35,11 @@ describe('compare', () => {
     const { rows } = compare({ ...video([0.4]), punches: [1] }, { ...CALM_STYLE, zoom: { strength: 1 } })
 
     expect(rows.find((row) => row.what === 'punch-in zoom')).toMatchObject({ verdict: 'close', closeness: 1 })
+  })
+
+  it('says "captions higher" for captions sitting above where the style puts them', () => {
+    const { rows } = compare({ ...video([0.4]), captions: seenCaptions({ centerY: 0.75 }) }, CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'caption height')).toMatchObject({ style: '83% down', video: '75% down', verdict: 'captions higher' })
   })
 })
