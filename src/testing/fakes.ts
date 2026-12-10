@@ -1,30 +1,33 @@
-import type { CutList } from '../cut-list.ts'
-import type { Ffmpeg } from '../ffmpeg.ts'
-import type { OutputFolder } from '../output-folder.ts'
+import type { Ffmpeg } from '../adapters/ffmpeg.ts'
+import type { OutputFolder } from '../adapters/output-folder.ts'
 
 /** A fake Ffmpeg: a 4 s, 25 fps clip with a 2 s silence in the middle, unless overridden. */
 export function fakeFfmpeg(overrides: Partial<Ffmpeg> = {}): Ffmpeg {
   return {
     probe: () => ({ seconds: 4, fps: 25 }),
     hasAudio: () => true,
-    detectSilence: () => '[silencedetect] silence_start: 1\n[silencedetect] silence_end: 3 | silence_duration: 2\n',
+    detectSilence: () => [{ start: 1, end: 3 }],
     render: async () => {},
     ...overrides,
   }
 }
 
 /** A fake OutputFolder that records what happened instead of touching the disk. */
-export function fakeOutputFolder(): OutputFolder & { readonly events: string[]; readonly saved: CutList[] } {
+export function fakeOutputFolder<Saved = unknown>(): OutputFolder & { readonly events: string[]; readonly saved: Saved[] } {
   const events: string[] = []
-  const saved: CutList[] = []
+  const saved: Saved[] = []
   return {
     events, saved,
     assertWritable: () => { events.push('assertWritable') },
-    claim(base) {
+    claim(base, step, extensions = []) {
       events.push(`claim ${base}`)
+      const name = `/fake/${base}.${step}`
       return {
-        videoPath: `/fake/${base}.cut.mp4`,
-        commit: (list) => { events.push('commit'); saved.push(list) },
+        partialPath: (ext) => `${name}.${ext}`,
+        commit: (data) => {
+          events.push('commit'); saved.push(data as Saved)
+          return { jsonPath: `${name}.json`, artifacts: Object.fromEntries(extensions.map((ext) => [ext, `${name}.${ext}`])) }
+        },
         abandon: () => { events.push('abandon') },
       }
     },

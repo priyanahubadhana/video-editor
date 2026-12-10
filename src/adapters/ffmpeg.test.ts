@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createFfmpeg, parseProbe } from './ffmpeg.ts'
-import { planRender } from './planner/plan-render.ts'
-import { makeTempDir } from './testing/make-clip.ts'
+import { planRender } from '../render/plan-render.ts'
+import { makeTempDir } from '../testing/make-clip.ts'
 
 describe('parseProbe', () => {
   it('takes the length from the video stream, not the container', () => {
@@ -38,7 +38,7 @@ describe('render command lines', () => {
       const parts = Array.from({ length: 600 }, (_, i) => ({ start: i * 2, end: i * 2 + 1.5 }))
       const commands: string[] = []
       let listedParts = 0
-      const ffmpeg = createFfmpeg(() => ({ stdout: '48000\n', stderr: '' }), async (tool, args) => {
+      const ffmpeg = createFfmpeg((_tool, args) => ({ stdout: args.includes('-encoders') ? ' V....D libx264  H.264\n' : '48000\n', stderr: '' }), async (tool, args) => {
         commands.push([tool, ...args].join(' '))
         const list = args[args.indexOf('-i') + 1]
         if (args.includes('concat') && list !== undefined) listedParts = readFileSync(list, 'utf8').trim().split('\n').length
@@ -48,6 +48,44 @@ describe('render command lines', () => {
 
       expect(listedParts).toBe(600)
       expect(Math.max(...commands.map((command) => command.length))).toBeLessThan(8000)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
+describe('render without libx264', () => {
+  it('says plainly that this ffmpeg cannot encode H.264, before any part is rendered', async () => {
+    const dir = makeTempDir('render-no-x264-')
+    try {
+      const started: string[] = []
+      const ffmpeg = createFfmpeg(
+        (_tool, args) => ({ stdout: args.includes('-encoders') ? ' V....D libopenh264  OpenH264 H.264\n' : '48000\n', stderr: '' }),
+        async (tool) => { started.push(tool) },
+      )
+
+      const render = ffmpeg.render('talk.mp4', planRender([{ start: 0, end: 1 }], { fps: 25 }), join(dir, 'talk.cut.mp4'))
+
+      await expect(render).rejects.toThrow(/libx264.*H\.264/)
+      expect(started).toEqual([])
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
+describe('detectSilence', () => {
+  it('reuses the length the caller already probed: no second ffprobe run, and an open silence ends at that length', () => {
+    const dir = makeTempDir('detect-silence-')
+    try {
+      const clip = join(dir, 'talk.mp4')
+      writeFileSync(clip, 'x')
+      const tools: string[] = []
+      const ffmpeg = createFfmpeg((tool) => {
+        tools.push(tool)
+        return { stdout: '', stderr: '[silencedetect @ 0x1] silence_start: 3\n' }
+      }, async () => {})
+
+      const silences = ffmpeg.detectSilence(clip, { noiseDb: -35, minSilence: 0.5 }, { seconds: 4, fps: 25 })
+
+      expect(tools).toEqual(['ffmpeg'])
+      expect(silences).toEqual([{ start: 3, end: 4 }])
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })

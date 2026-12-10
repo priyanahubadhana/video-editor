@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseCutList } from '../src/cut-list.ts'
+import { parseCutList } from '../src/domain/cut-list.ts'
 import { makeRenderFailingBin } from '../src/testing/fake-ffmpeg.ts'
 import { makeAudioOnlyClip, makeClip, makeMp3WithCoverArt, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
 import { cliPath, cut, cutWithEnv, useTempDirs } from '../src/testing/run-cli.ts'
@@ -217,6 +217,32 @@ describe('cut command safety (end to end)', () => {
 
     expect(result.status, result.stderr).toBe(0)
     expect(readdirSync(join(dir, 'elsewhere')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4'])
+  })
+
+  it('--out pointing at an existing file exits 1 with a plain message (no stack trace) and leaves the file alone', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause)
+    writeFileSync(join(dir, 'edits'), 'not a folder')
+
+    const result = cut(dir, clip, '--out', 'edits')
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('edits')
+    expect(result.stderr).toContain('is a file')
+    expect(result.stderr).not.toContain('    at ')
+    expect(readFileSync(join(dir, 'edits'), 'utf8')).toBe('not a folder')
+  })
+
+  it('an error nobody planned for (--out under a file) exits 2 with one plain line and no stack trace', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause)
+    writeFileSync(join(dir, 'edits'), 'not a folder')
+
+    const result = cut(dir, clip, '--out', 'edits/sub')
+
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('Something went wrong')
+    expect(result.stderr).not.toContain('    at ')
   })
 
   it('running from inside inbox/ is refused with exit 1 and outputs never land under inbox/', () => {

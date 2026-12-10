@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseCutList } from '../src/cut-list.ts'
+import { parseCutList } from '../src/domain/cut-list.ts'
 import { addDecoyAudioTrack, makeClip, probeAudioChannels, probeStreamSeconds } from '../src/testing/make-clip.ts'
 import { makeKilledRenderBin } from '../src/testing/fake-ffmpeg.ts'
 import { cut, cutWithEnv, useTempDirs } from '../src/testing/run-cli.ts'

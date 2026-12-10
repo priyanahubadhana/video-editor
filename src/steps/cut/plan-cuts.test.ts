@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { planCuts } from './plan-cuts.ts'
-import { CUT_STYLES, NORMAL_SETTINGS } from '../settings.ts'
+import { NORMAL_SETTINGS, PUNCHY_SETTINGS } from './settings.ts'
 
 describe('planCuts', () => {
   it('keeps the whole clip as one speech part when there are no silences', () => {
@@ -38,7 +38,7 @@ describe('planCuts', () => {
 
   it('punchy keeps less padding than normal', () => {
     const silences = [{ start: 1, end: 3 }]
-    expect(planCuts(4, silences, CUT_STYLES.punchy)).toEqual([
+    expect(planCuts(4, silences, PUNCHY_SETTINGS)).toEqual([
       { start: 0, end: 1.06 },
       { start: 2.94, end: 4 },
     ])

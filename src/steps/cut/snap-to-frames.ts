@@ -1,4 +1,4 @@
-import { mergeTouching, type SpeechPart } from './speech-part.ts'
+import { mergeTouching, type SpeechPart } from '../../domain/speech-part.ts'
 
 /**
  * Moves every speech part edge to the nearest frame boundary so cuts land on exact frames,
