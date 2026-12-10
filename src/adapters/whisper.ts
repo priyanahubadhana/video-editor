@@ -27,6 +27,12 @@ export function createTranscriber(env: NodeJS.ProcessEnv): Transcriber {
       const child = spawn(python, [SCRIPT, model, wav, VOCABULARY], { stdio: ['ignore', 'pipe', 'pipe'], ...(signal === undefined ? {} : { signal }) })
       let stdout = ''
       child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
+      child.on('error', (error) => {
+        const missing = 'code' in error && error.code === 'ENOENT'
+        fail(new UserError(missing
+          ? `Python was not found (${python}). Install Python 3 and then run: pip install pywhispercpp. Or set VE_PYTHON to the Python that has it.`
+          : `Python could not run (${python}): ${error.message}`, 2))
+      })
       child.on('close', () => { try { done(parseWords(stdout)) } catch (error) { fail(error) } })
     }),
   }
