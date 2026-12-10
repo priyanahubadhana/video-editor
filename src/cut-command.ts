@@ -1,23 +1,14 @@
 import { closeSync, existsSync, mkdirSync, openSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
+import type { CutList } from './cut-list.ts'
 import { CutError } from './cut-error.ts'
 import type { Ffmpeg } from './ffmpeg.ts'
 import { planCuts } from './planner/plan-cuts.ts'
-import type { SpeechPart } from './planner/speech-part.ts'
 import { snapToFrames } from './planner/snap-to-frames.ts'
 import { parseSilences } from './silence/parse-silences.ts'
-import type { CutSettings, CutStyleName } from './settings.ts'
+import type { CutSettings } from './settings.ts'
 
 export { CutError }
-
-export interface CutList {
-  readonly source: string
-  readonly style: CutStyleName
-  readonly noiseDb: number
-  readonly sourceSeconds: number
-  readonly outputSeconds: number
-  readonly parts: readonly SpeechPart[]
-}
 
 /**
  * Claims `<base>.cut`, or `<base>.cut-2`, `-3`, ... by creating its .json with 'wx': only one process can win a name.

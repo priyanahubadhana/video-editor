@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { parseCutList } from '../src/cut-list.ts'
 import { makeRenderFailingBin } from '../src/testing/fake-ffmpeg.ts'
 import { makeAudioOnlyClip, makeClip, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
 import { cliPath, cut, cutWithEnv, useTempDirs } from '../src/testing/run-cli.ts'
@@ -41,7 +42,7 @@ describe('cut command safety (end to end)', () => {
       'talk.cut-2.json', 'talk.cut-2.mp4', 'talk.cut-3.json', 'talk.cut-3.mp4', 'talk.cut.json', 'talk.cut.mp4',
     ])
     for (const name of ['talk.cut', 'talk.cut-2', 'talk.cut-3']) {
-      expect(JSON.parse(readFileSync(join(dir, `out/${name}.json`), 'utf8')).parts.length).toBeGreaterThan(0)
+      expect(parseCutList(readFileSync(join(dir, `out/${name}.json`), 'utf8')).parts.length).toBeGreaterThan(0)
       expect(probeSeconds(join(dir, `out/${name}.mp4`))).toBeGreaterThan(0)
     }
   })
@@ -103,7 +104,7 @@ describe('cut command safety (end to end)', () => {
     expect(result.status, result.stderr).toBe(0)
     expect(result.stdout).toContain('nothing to cut')
     expect(Math.abs(probeSeconds(join(dir, 'out/steady.cut.mp4')) - probeSeconds(clip))).toBeLessThanOrEqual(1 / 25)
-    expect(JSON.parse(readFileSync(join(dir, 'out/steady.cut.json'), 'utf8')).parts).toHaveLength(1)
+    expect(parseCutList(readFileSync(join(dir, 'out/steady.cut.json'), 'utf8')).parts).toHaveLength(1)
   })
 
   it('leaves the raw clip byte for byte unchanged after a normal run, a no-pause run and a failed run', () => {

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { makeClip, probeSeconds, probeStreamSeconds } from '../src/testing/make-clip.ts'
-import type { SpeechPart } from '../src/planner/speech-part.ts'
+import { parseCutList } from '../src/cut-list.ts'
 import { cut, useTempDirs } from '../src/testing/run-cli.ts'
 
 const frame = 1 / 25
@@ -19,15 +19,15 @@ describe('cut command end to end', () => {
     const result = cut(dir, clip)
 
     expect(result.status, result.stderr).toBe(0)
-    const list = JSON.parse(readFileSync(join(dir, 'out/talk.cut.json'), 'utf8'))
+    const list = parseCutList(readFileSync(join(dir, 'out/talk.cut.json'), 'utf8'))
     expect(list.style).toBe('normal')
     expect(list.noiseDb).toBe(-35)
     expect(list.parts).toHaveLength(2)
-    expect(list.parts[0].start).toBe(0)
-    expect(list.parts[0].end).toBeCloseTo(1.12, 1)
-    expect(list.parts[1].start).toBeCloseTo(2.88, 1)
-    expect(list.parts[1].end).toBeCloseTo(4, 1)
-    const planned = list.parts.reduce((sum: number, p: SpeechPart) => sum + p.end - p.start, 0)
+    expect(list.parts[0]?.start).toBe(0)
+    expect(list.parts[0]?.end).toBeCloseTo(1.12, 1)
+    expect(list.parts[1]?.start).toBeCloseTo(2.88, 1)
+    expect(list.parts[1]?.end).toBeCloseTo(4, 1)
+    const planned = list.parts.reduce((sum, p) => sum + p.end - p.start, 0)
     expect(existsSync(join(dir, 'out/talk.cut.mp4'))).toBe(true)
     expect(Math.abs(probeSeconds(join(dir, 'out/talk.cut.mp4')) - planned)).toBeLessThanOrEqual(frame)
     expect(list.outputSeconds).toBeCloseTo(planned, 2)
@@ -53,7 +53,7 @@ describe('cut command end to end', () => {
     const result = cut(dir, clip)
 
     expect(result.status, result.stderr).toBe(0)
-    const list = JSON.parse(readFileSync(join(dir, 'out/long-audio.cut.json'), 'utf8'))
+    const list = parseCutList(readFileSync(join(dir, 'out/long-audio.cut.json'), 'utf8'))
     const output = join(dir, 'out/long-audio.cut.mp4')
     const video = probeStreamSeconds(output, 'v')
     const audio = probeStreamSeconds(output, 'a')
@@ -72,7 +72,7 @@ describe('cut command end to end', () => {
       const runDir = tempDir()
       const result = cut(runDir, clip, '--style', style)
       expect(result.status, result.stderr).toBe(0)
-      return JSON.parse(readFileSync(join(runDir, 'out/talk.cut.json'), 'utf8')).parts.length
+      return parseCutList(readFileSync(join(runDir, 'out/talk.cut.json'), 'utf8')).parts.length
     }
 
     expect(partCount('calm')).toBe(1)
@@ -98,7 +98,7 @@ describe('cut command end to end', () => {
     const clip = makeClip(dir, 'hum.mp4', [
       { kind: 'tone', seconds: 1 }, { kind: 'tone', seconds: 2, volume: 0.18 }, { kind: 'tone', seconds: 1 },
     ])
-    const readList = (runDir: string) => JSON.parse(readFileSync(join(runDir, 'out/hum.cut.json'), 'utf8'))
+    const readList = (runDir: string) => parseCutList(readFileSync(join(runDir, 'out/hum.cut.json'), 'utf8'))
     const defaultDir = tempDir()
     const noiseDir = tempDir()
 

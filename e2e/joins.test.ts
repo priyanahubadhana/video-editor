@@ -3,13 +3,14 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_RATE, decodeAudio, peakAround } from '../src/testing/decode-audio.ts'
 import { makeClip, probeStreamSeconds } from '../src/testing/make-clip.ts'
+import { parseCutList } from '../src/cut-list.ts'
 import type { SpeechPart } from '../src/planner/speech-part.ts'
 import { cut, useTempDirs } from '../src/testing/run-cli.ts'
 
-function cutClip(dir: string, clip: string, name: string, ...options: string[]): { output: string; parts: SpeechPart[] } {
+function cutClip(dir: string, clip: string, name: string, ...options: string[]): { output: string; parts: readonly SpeechPart[] } {
   const result = cut(dir, clip, ...options)
   expect(result.status, result.stderr).toBe(0)
-  const parts: SpeechPart[] = JSON.parse(readFileSync(join(dir, `out/${name}.cut.json`), 'utf8')).parts
+  const { parts } = parseCutList(readFileSync(join(dir, `out/${name}.cut.json`), 'utf8'))
   return { output: join(dir, `out/${name}.cut.mp4`), parts }
 }
 
