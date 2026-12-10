@@ -265,12 +265,15 @@ export function readCaptions(frames: readonly (FrameCaption | undefined)[], size
   const agreeing = (colour: Rgb): Rgb[] => found.map((caption) => caption.text).filter((text) => near(text, colour, FLAT))
   const text = found.map((caption) => agreeing(caption.text)).reduce((best, group) => (group.length > best.length ? group : best), [])
   const counts = found.map((caption) => caption.words)
+  const centerY = median(found.map(middle))
   const doubts: CaptionDoubt[] = [
     ...(found.filter((caption) => caption.lines >= 2).length > found.length / 2 ? ['two lines' as const] : []),
+    // the whole frame is searched, but captions belong in the lower half: one higher up may be something else
+    ...(centerY < 0.5 ? ['unusual position' as const] : []),
   ]
   return { kind: 'captions', captions: {
     layout: size.height > size.width ? 'shorts' : 'landscape',
-    centerY: median(found.map(middle)),
+    centerY,
     size: median(found.map((caption) => caption.capPx)) / CAP_EM / size.height,
     box: channel(found.map((caption) => caption.box)),
     text: channel(text),
