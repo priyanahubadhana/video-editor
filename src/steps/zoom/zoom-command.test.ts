@@ -73,4 +73,10 @@ describe('runZoom with fakes', () => {
 
     expect(output.events).toEqual(['assertWritable', 'claim talk.cut', 'abandon'])
   })
+
+  it('stops before reading the cut list when the output folder is refused', async () => {
+    const output = { ...fakeOutputFolder(), assertWritable: () => { throw new UserError('Refusing to write into inbox/', 1) } }
+
+    await expect(runZoom({ video: join(tempDir(), 'talk.cut.mp4'), focus: FOCUS, output, ffmpeg: fakeFfmpeg() })).rejects.toThrow(/inbox/)
+  })
 })
