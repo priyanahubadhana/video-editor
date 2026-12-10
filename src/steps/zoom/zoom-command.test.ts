@@ -52,4 +52,14 @@ describe('runZoom with fakes', () => {
     await expect(failure).rejects.toThrow(/9\.5 s.*7 s/)
     expect(output.events).toEqual(['assertWritable'])
   })
+
+  it('refuses a cut list file that is not a cut list, in plain words, naming the file', async () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'talk.cut.json'), '{"words": []}')
+
+    const failure = runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output: fakeOutputFolder(), ffmpeg: fakeFfmpeg() })
+
+    await expect(failure).rejects.toThrow(UserError)
+    await expect(failure).rejects.toThrow(/talk\.cut\.json is not a cut list: Cut list has no source/)
+  })
 })
