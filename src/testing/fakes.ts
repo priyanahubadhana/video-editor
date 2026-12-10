@@ -19,12 +19,15 @@ export function fakeOutputFolder<Saved = unknown>(): OutputFolder & { readonly e
   return {
     events, saved,
     assertWritable: () => { events.push('assertWritable') },
-    claim(base, step) {
+    claim(base, step, extensions = []) {
       events.push(`claim ${base}`)
-      const files = { videoPath: `/fake/${base}.${step}.mp4`, jsonPath: `/fake/${base}.${step}.json` }
+      const name = `/fake/${base}.${step}`
       return {
-        videoPath: files.videoPath,
-        commit: (data) => { events.push('commit'); saved.push(data as Saved); return files },
+        partialPath: (ext) => `${name}.${ext}`,
+        commit: (data) => {
+          events.push('commit'); saved.push(data as Saved)
+          return { jsonPath: `${name}.json`, artifacts: Object.fromEntries(extensions.map((ext) => [ext, `${name}.${ext}`])) }
+        },
         abandon: () => { events.push('abandon') },
       }
     },

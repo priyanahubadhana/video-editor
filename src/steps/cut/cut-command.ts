@@ -38,9 +38,9 @@ export async function runCut({ clip, output, ffmpeg, settings, signal, onProgres
   if (parts.length === 0) throw new UserError(`${clip} has only silence, so there is nothing to keep.`, 1)
   const outputSeconds = parts.reduce((sum, part) => sum + part.end - part.start, 0)
 
-  const claim = output.claim(basename(clip, extname(clip)), 'cut')
+  const claim = output.claim(basename(clip, extname(clip)), 'cut', ['mp4'])
   try {
-    await ffmpeg.render(clip, planRender(parts, { fps: info.fps }), claim.videoPath, { ...(signal === undefined ? {} : { signal }), ...(onProgress === undefined ? {} : { onProgress }) })
+    await ffmpeg.render(clip, planRender(parts, { fps: info.fps }), claim.partialPath('mp4'), { ...(signal === undefined ? {} : { signal }), ...(onProgress === undefined ? {} : { onProgress }) })
   } catch (error) {
     claim.abandon()
     throw error
@@ -52,5 +52,7 @@ export async function runCut({ clip, output, ffmpeg, settings, signal, onProgres
   }
   const files = claim.commit(list)
 
-  return { list, videoPath: files.videoPath, listPath: files.jsonPath, nothingToCut: info.seconds - outputSeconds < 1 / info.fps }
+  const videoPath = files.artifacts['mp4']
+  if (videoPath === undefined) throw new Error('The render finished but left no video to commit')
+  return { list, videoPath, listPath: files.jsonPath, nothingToCut: info.seconds - outputSeconds < 1 / info.fps }
 }

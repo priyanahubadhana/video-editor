@@ -2,16 +2,19 @@ import { closeSync, existsSync, fstatSync, mkdirSync, statSync, openSync, realpa
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 
-/** The finished files of a claim. */
-export interface OutputFiles { readonly videoPath: string; readonly jsonPath: string }
+/** The finished files of a claim: the data file, and the final path of each declared artifact that was actually made. */
+export interface OutputFiles { readonly jsonPath: string; readonly artifacts: Readonly<Record<string, string>> }
 
-/** A name in the output folder that only this run owns: `<name>.mp4` (made at the end) and `<name>.json` for the step's data. */
+/**
+ * A name in the output folder that only this run owns: `<name>.json` for the step's data, plus one `<name>.<ext>` per artifact
+ * the step declared (each made under a `<name>.partial.<ext>` name first, so a half-made file never looks finished).
+ */
 export interface OutputClaim {
-  /** Where to render: a temporary name next to the final one, so a half-made video never looks finished. */
-  readonly videoPath: string
-  /** Renames the finished video to its final name, then saves `data` as JSON next to it; the claim is then final. */
+  /** Where to write the declared artifact `ext`; throws for an extension the step did not declare. */
+  partialPath(ext: string): string
+  /** Renames each partial artifact that exists to its final name (declared but never made: skipped), then saves `data` as JSON; the claim is then final. */
   commit(data: unknown): OutputFiles
-  /** Gives the name back: removes the JSON and the partial video, but only files this run created. */
+  /** Gives the name back: removes the JSON and any partial artifact, but only files this run created. */
   abandon(): void
 }
 
@@ -19,8 +22,8 @@ export interface OutputClaim {
 export interface OutputFolder {
   /** Throws a UserError (exit 1) when the folder is, or leads into, `inbox/`. Touches nothing. */
   assertWritable(): void
-  /** Creates the folder if needed and claims a free `<base>.<step>`, `<base>.<step>-2`, ... name. */
-  claim(base: string, step: string): OutputClaim
+  /** Creates the folder if needed and claims a free `<base>.<step>`, `<base>.<step>-2`, ... name; `extensions` are the artifacts besides the .json (for example `['mp4']`). */
+  claim(base: string, step: string, extensions?: readonly string[]): OutputClaim
 }
 
 /** The real path `path` would have: symlinks resolved on the part that exists, the rest appended as written. */
@@ -35,44 +38,50 @@ const isInInbox = (path: string): boolean => path.split(sep).some((segment) => s
 
 /**
  * Claims `<base>.<step>`, or `<base>.<step>-2`, `-3`, ... by creating its .json with 'wx': only one process can win a name.
- * A name whose .mp4 or partial .mp4 already exists is skipped, so abandoning never removes a file that was not made by this run.
+ * A name where any declared artifact (final or partial) already exists is skipped, so abandoning never removes a file that was not made by this run.
  */
-function claimName(dir: string, base: string, step: string): OutputClaim {
+function claimName(dir: string, base: string, step: string, extensions: readonly string[]): OutputClaim {
   for (let n = 1; ; n++) {
     const name = n === 1 ? `${base}.${step}` : `${base}.${step}-${n}`
     const jsonPath = join(dir, `${name}.json`)
-    const finalPath = join(dir, `${name}.mp4`)
-    const videoPath = join(dir, `${name}.partial.mp4`)
+    const artifacts = extensions.map((ext) => ({ ext, partial: join(dir, `${name}.partial.${ext}`), final: join(dir, `${name}.${ext}`) }))
     let json: number
     try { json = openSync(jsonPath, 'wx') } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'EEXIST') continue
       throw error
     }
-    if (existsSync(finalPath) || existsSync(videoPath)) {
+    if (artifacts.some(({ partial, final }) => existsSync(final) || existsSync(partial))) {
       closeSync(json)
       unlinkSync(jsonPath)
       continue
     }
     let settled = false
     return {
-      videoPath,
+      partialPath(ext) {
+        const artifact = artifacts.find((candidate) => candidate.ext === ext)
+        if (artifact === undefined) throw new Error(`The step did not declare a .${ext} artifact (declared: ${extensions.join(', ') || 'none'})`)
+        return artifact.partial
+      },
       commit(data) {
-        if (existsSync(finalPath)) throw new Error(`${finalPath} appeared while rendering; refusing to overwrite it`)
-        renameSync(videoPath, finalPath)
+        const made = artifacts.filter(({ partial }) => existsSync(partial))
+        for (const { final } of made) {
+          if (existsSync(final)) throw new Error(`${final} appeared while rendering; refusing to overwrite it`)
+        }
+        for (const { partial, final } of made) renameSync(partial, final)
         writeFileSync(json, JSON.stringify(data, null, 2))
         closeSync(json)
         settled = true
-        return { videoPath: finalPath, jsonPath }
+        return { jsonPath, artifacts: Object.fromEntries(made.map(({ ext, final }) => [ext, final])) }
       },
       abandon() {
         if (settled) return
         settled = true
-        // only remove the cut list if it is still the very file this run created
+        // only remove the data file if it is still the very file this run created
         const mine = fstatSync(json)
         closeSync(json)
         const now = statSync(jsonPath, { throwIfNoEntry: false })
         if (now !== undefined && now.ino === mine.ino && now.dev === mine.dev) unlinkSync(jsonPath)
-        rmSync(videoPath, { force: true })
+        for (const { partial } of artifacts) rmSync(partial, { force: true })
       },
     }
   }
@@ -89,9 +98,9 @@ export function realOutputFolder(dir: string): OutputFolder {
         throw new UserError(`Refusing to write into inbox/ (${real}): raw footage there is read-only. Use another --out folder.`, 1)
       }
     },
-    claim(base, step) {
+    claim(base, step, extensions = []) {
       mkdirSync(dir, { recursive: true })
-      return claimName(dir, base, step)
+      return claimName(dir, base, step, extensions)
     },
   }
 }
