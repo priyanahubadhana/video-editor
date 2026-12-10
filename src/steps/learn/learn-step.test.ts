@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import { parseStyle } from '../../domain/style.ts'
-import { UserError } from '../../domain/user-error.ts'
+import { SetupError, UserError } from '../../domain/user-error.ts'
 import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
 import { sceneFrame } from '../../testing/punch-frames.ts'
 import { captionFrame } from '../../testing/caption-frames.ts'
@@ -274,3 +274,19 @@ describe('learnStep.run on pictures of odd shapes', () => {
     expect(readFileSync(result.reportPath, 'utf8')).toContain('Skipped: a-strip.mp4 (its picture is 4000 x 16, too wide or too tall for a video to learn from).')
   })
 })
+
+describe('learnStep.run when the machine, not a video, is the problem', () => {
+  const tempDir = useTempDirs('learn-machine-')
+
+  it('stops with the tool\'s own plain sentence when ffmpeg is missing, instead of calling every video broken', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    writeFileSync(join(folder, 'b.mp4'), 'x')
+    const missing = new SetupError('ffprobe is not installed or not on PATH. Install ffmpeg and try again.')
+    const env: StepEnv = { ffmpeg: calmReference({ probe: () => { throw missing } }), outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    await expect(learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)).rejects.toBe(missing)
+    expect(readdirSync(folder).sort()).toEqual(['a.mp4', 'b.mp4'])
+  })
+})
+
