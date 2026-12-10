@@ -7,6 +7,8 @@ import { realOutputFolder } from '../../adapters/output-folder.ts'
 import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { spoken } from '../../testing/words.ts'
+import { parseArgs } from '../../parse-args.ts'
+import { STEPS } from '../index.ts'
 import { command, type StepEnv } from '../step.ts'
 import { editStep } from './edit-step.ts'
 
@@ -172,5 +174,12 @@ describe('edit', () => {
 
     expect(heardWith).toEqual([['Pocock']])
     expect(readFileSync(join(dir, 'out', 'talk.cut.zoom.captioned.srt'), 'utf8')).toContain('hi there')
+  })
+
+  it('is a command of the CLI: its words are read by the command table', () => {
+    let error: unknown
+    try { parseArgs(STEPS, ['edit', 'talk.mov', '--style', 'turbo']) } catch (caught) { error = caught }
+
+    expect((error as UserError).message).toContain('Unknown style "turbo"')
   })
 })
