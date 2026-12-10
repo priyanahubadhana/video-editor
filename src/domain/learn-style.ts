@@ -33,6 +33,11 @@ export interface LearnedStyle { readonly preset: LearnedPreset; readonly report:
 /** One number learned across the videos: each video's own value (videos that did not show it left out) and their median. */
 interface Learned { readonly perVideo: readonly number[]; readonly value: number }
 
+/** Videos that disagree by more than this share of the median (highest minus lowest) make a number unsure. */
+export const UNSURE_SPREAD = 0.25
+
+const isUnsure = ({ perVideo, value }: Learned): boolean => (Math.max(...perVideo) - Math.min(...perVideo)) / Math.abs(value) > UNSURE_SPREAD
+
 /** Each video's value (its median when it gives many), then the median across videos; undefined when no video showed it. */
 function learn(videos: readonly VideoMeasures[], read: (video: VideoMeasures) => number | undefined): Learned | undefined {
   const perVideo = videos.map(read).filter(isNumber)
@@ -74,10 +79,24 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[]): Learne
     lufs === undefined ? '- Loudness: not measured (no sound).' : `- Loudness: about ${Math.round(lufs.value)} LUFS (in this report only: the editor has no voice setting yet).`,
     `- Built on: ${base.id}, the closest built-in style in pace.`,
     '',
-    'Unsure: none.',
+    unsureLine([
+      ['pauses kept at cuts', pause, seconds],
+      ['time between cuts', cutEvery, seconds],
+      ['punch-in zoom', punch, (value) => String(round(value))],
+      ['words a minute', pace, (value) => String(Math.round(value))],
+      ['loudness', lufs, (value) => `${Math.round(value)} LUFS`],
+    ]),
     '',
   ]
   return { preset, report: lines.join('\n') }
+}
+
+/** The report's last line: each number the videos disagree on, with their lowest and highest values. */
+function unsureLine(numbers: readonly (readonly [string, Learned | undefined, (value: number) => string])[]): string {
+  const unsure = numbers.flatMap(([label, learned, show]) => (learned !== undefined && isUnsure(learned)
+    ? [`${label} (${show(Math.min(...learned.perVideo))} to ${show(Math.max(...learned.perVideo))})`]
+    : []))
+  return unsure.length === 0 ? 'Unsure: none.' : `Unsure (the videos disagree by more than ${UNSURE_SPREAD * 100}%): ${unsure.join(', ')}.`
 }
 
 /** Seconds as a person reads them: 0.12 s, 0.4 s. */
