@@ -6,7 +6,7 @@ import type { VideoSize } from '../domain/video-size.ts'
 const SUPERSAMPLE = 2
 
 /**
- * The ffmpeg filter text for a zoom plan, as one chain: scale the picture up (lanczos), then crop the original size (times SUPERSAMPLE) back out around the focus point and scale that down to the original size.
+ * The ffmpeg filter text for a zoom plan, as a graph: the plain picture, with the zoomed copy laid over it on the zoomed frames. The zoomed copy: scale the picture up (lanczos), then crop the original size (times SUPERSAMPLE) back out around the focus point and scale that down to the original size.
  * Why scale then crop, not crop then scale: ffmpeg's crop reads its width and height once, but scale can re-read them on every frame (eval=frame),
  * so one pass can zoom by a different amount on different frames, with no extra branch per part in the graph.
  * Switches happen on frame numbers rounded from the plan's output seconds, the way the cut renderer rounds its part lengths, so zooms land on the cut's own join frames.
@@ -31,5 +31,8 @@ export function zoomFilter(plan: ZoomPlan, { size, fps }: { readonly size: Video
   // the crop starts focus-share of the way along the spare room, so the focus point stays where it was on screen, and the window never leaves the picture
   const cropX = `${plan.focus.x}*(${scaledWidth}-${size.width * SUPERSAMPLE})`
   const cropY = `${plan.focus.y}*(${scaledHeight}-${size.height * SUPERSAMPLE})`
-  return `scale=w='${scaledWidth}':h='${scaledHeight}':eval=frame:flags=lanczos,crop=${size.width * SUPERSAMPLE}:${size.height * SUPERSAMPLE}:x='${cropX}':y='${cropY}',scale=${size.width}:${size.height}:flags=lanczos,setsar=1`
+  const zoomChain = `scale=w='${scaledWidth}':h='${scaledHeight}':eval=frame:flags=lanczos,crop=${size.width * SUPERSAMPLE}:${size.height * SUPERSAMPLE}:x='${cropX}':y='${cropY}',scale=${size.width}:${size.height}:flags=lanczos,setsar=1`
+  // frames outside every zoomed stretch come straight from the input, so they are not resized twice for nothing
+  const zoomedFrames = zoomed.map((segment) => `between(n,${frame(segment.start)},${frame(segment.end) - 1})`).join('+') || '0'
+  return `split[plain][big];[big]${zoomChain}[zoomed];[plain][zoomed]overlay=enable='${zoomedFrames}'`
 }
