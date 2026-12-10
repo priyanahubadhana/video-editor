@@ -68,9 +68,9 @@ export function punchIn(before: GreyFrame, after: GreyFrame): number | undefined
   // a punch-in (after is closer) or a punch-out (before was closer): the same zoom, seen from the other side
   const ways: readonly (readonly [GreyFrame, GreyFrame])[] = [[before, after], [after, before]]
   const fits = ways.map(([wide, close]) => {
-    // a coarse look over every strength and focus on every other pixel, then a fine one around the best
-    const coarse = search(wide, close, { strength: 1, x: 0.5, y: 0.5 }, MAX_STRENGTH, 0.01, 0.4, 0.1, 2)
-    return search(wide, close, coarse.guess, 0.01, 0.001, 0.1, 0.025, 1)
+    // a coarse look over every strength and focus on every fourth pixel, then a fine one around the best on every other pixel
+    const coarse = search(wide, close, { strength: 1, x: 0.5, y: 0.5 }, MAX_STRENGTH, 0.01, 0.4, 0.1, 4)
+    return search(wide, close, coarse.guess, 0.01, 0.001, 0.1, 0.025, 2)
   })
   const best = fits.reduce((a, b) => (b.error < a.error ? b : a))
   return best.guess.strength >= MIN_STRENGTH && best.error <= still * EXPLAINED ? best.guess.strength : undefined
