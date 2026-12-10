@@ -53,4 +53,10 @@ describe('captionsSeen', () => {
 
     expect(captionsSeen(frames, { width: 960, height: 540 })).toBeUndefined()
   })
+  it('takes the text colour most frames show, not the spoken word\'s colour that fills a few', () => {
+    const active = { r: 58, g: 53, b: 102 }
+    const frames = [seen({ words: 1, text: active }), seen({ words: 3 }), seen({ words: 2 }), seen({ words: 3 }), seen({ words: 1, text: active })]
+
+    expect(captionsSeen(frames, { width: 960, height: 540 })?.text).toEqual(INK)
+  })
 })
