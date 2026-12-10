@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
@@ -50,5 +50,19 @@ describe('learnStep.run', () => {
     const style = parseStyle(readFileSync(result.presetPath, 'utf8'), result.presetPath)
     expect({ id: style.id, cut: style.cut, zoom: style.zoom }).toEqual({ id: 'mine', cut: { noiseDb: -35, minSilence: 0.75, padding: 0.2 }, zoom: { strength: 1.06 } })
     expect(readFileSync(result.reportPath, 'utf8')).toContain('- Pauses kept at cuts: about 0.4 s, so padding 0.2 s; pauses from 0.75 s are cut.')
+  })
+})
+
+describe('learnStep.parse', () => {
+  const tempDir = useTempDirs('learn-parse-')
+
+  it('names the style after the folder and writes beside the videos unless told', () => {
+    const folder = join(tempDir(), 'Ali Like')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'one.mp4'), 'x')
+
+    expect(parseStepArgs(learnStep, [folder])).toEqual({ folder, videos: [join(folder, 'one.mp4')], name: 'ali-like', outDir: folder })
+    expect(parseStepArgs(learnStep, [folder, '--name', 'warm', '--out', 'styles']).name).toBe('warm')
+    expect(parseStepArgs(learnStep, [folder, '--name', 'warm', '--out', 'styles']).outDir).toBe('styles')
   })
 })
