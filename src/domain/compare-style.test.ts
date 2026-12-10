@@ -1,0 +1,15 @@
+import { describe, expect, it } from 'vitest'
+import type { VideoMeasures } from './learn-style.ts'
+import { CALM_STYLE } from './style.ts'
+import { compare } from './compare-style.ts'
+
+/** A 30 s video with three cuts and nothing else seen, with the given pauses kept at its cuts. */
+const video = (cutPauses: readonly number[]): VideoMeasures => ({ name: 'mine.mp4', seconds: 30, cutPauses, shotChanges: 3, punches: [] })
+
+describe('compare', () => {
+  it('says a video that keeps longer pauses than the style "pauses a bit long"', () => {
+    const { rows } = compare(video([0.5, 0.5, 0.5]), CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'pause kept at a cut')).toMatchObject({ style: '0.4 s', video: '0.5 s', verdict: 'pauses a bit long' })
+  })
+})
