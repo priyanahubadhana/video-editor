@@ -47,6 +47,13 @@ function fitWord(word: Word, parts: readonly SpeechPart[], previous: Word | unde
     : { ...word, start: round(home.end - length), end: home.end }
 }
 
+/** Whisper starts the first word after a pause late (the word before took the time): it starts where its speech does when no word before it is in that speech. */
+function leadIntoSpeech(word: Word, previous: Word | undefined, parts: readonly SpeechPart[]): Word {
+  const part = parts.find((p) => p.start < word.start && word.start < p.end)
+  if (part === undefined || previous === undefined || previous.end > part.start) return word
+  return { ...word, start: part.start }
+}
+
 /** Words that landed on top of each other (squeezed into the same speech) share their joint stretch in order, by the length of their text. */
 function separateOverlaps(words: readonly Word[]): Word[] {
   const result: Word[] = []
@@ -74,5 +81,6 @@ function separateOverlaps(words: readonly Word[]): Word[] {
 /** Makes word times hug the speech: Whisper's times are stretched over silence, so each word is clamped to the audio that is not silent. Pure. */
 export function fitWordsToSpeech(words: readonly Word[], silences: readonly Silence[], clipSeconds: number): Word[] {
   const parts = speechParts(silences, clipSeconds)
-  return separateOverlaps(words.map((word, i) => fitWord(word, parts, words[i - 1])))
+  const fitted = words.map((word, i) => fitWord(word, parts, words[i - 1]))
+  return separateOverlaps(fitted.map((word, i) => leadIntoSpeech(word, fitted[i - 1], parts)))
 }
