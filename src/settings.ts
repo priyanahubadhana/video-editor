@@ -1,4 +1,4 @@
-export type CutStyleName = 'normal'
+export type CutStyleName = 'calm' | 'normal' | 'punchy'
 
 /** The numbers that decide what counts as a pause and how much to keep around speech. */
 export interface CutSettings {
@@ -15,4 +15,11 @@ export const NORMAL_SETTINGS: CutSettings = {
   noiseDb: -35,
   minSilence: 0.5,
   padding: 0.12,
+}
+
+// Stub: styles not tuned yet.
+export const CUT_STYLES: Record<CutStyleName, CutSettings> = {
+  calm: NORMAL_SETTINGS,
+  normal: NORMAL_SETTINGS,
+  punchy: NORMAL_SETTINGS,
 }
