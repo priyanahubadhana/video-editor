@@ -9,8 +9,16 @@ function assColour(rgbHex: string): string {
   return `&H00${b}${g}${r}`
 }
 
+const pad = (value: number): string => String(value).padStart(2, '0')
+
+/** Seconds (float) to ASS's H:MM:SS.cc: the one place seconds become centiseconds. */
+function assTime(seconds: number): string {
+  const total = Math.round(seconds * 100)
+  return `${Math.floor(total / 360_000)}:${pad(Math.floor(total / 6000) % 60)}:${pad(Math.floor(total / 100) % 60)}.${pad(total % 100)}`
+}
+
 /** The captions as an ASS subtitle file for ffmpeg's `ass` filter. Pure. */
-export function buildAss(_lines: readonly CaptionLine[], size: VideoSize): string {
+export function buildAss(lines: readonly CaptionLine[], size: VideoSize): string {
   const layout = LANDSCAPE_LAYOUT
   return [
     '[Script Info]',
@@ -26,6 +34,11 @@ export function buildAss(_lines: readonly CaptionLine[], size: VideoSize): strin
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    ...lines.map((line) => {
+      const centreX = Math.round(size.width / 2)
+      const centreY = Math.round(size.height * layout.centerY)
+      return `Dialogue: 1,${assTime(line.start)},${assTime(line.end)},Caption,,0,0,0,,{\\an5\\pos(${centreX},${centreY})}${line.text}`
+    }),
     '',
   ].join('\n')
 }
