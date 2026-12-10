@@ -27,5 +27,8 @@ Maintained source for verifying what a user of `node src/cli.ts cut` sees. Read 
 - [Cut with styles](./cut-styles.md) - scripted: `journey cut-styles`.
 - [Safety](./safety.md) - never overwrite, inbox refusal, odd clips.
 - [Smooth joins and sync](./joins-sync.md) - no clicks at joins, audio and video agree.
+- [Captions](./captions.md) - scripted: `journey captions` (needs Whisper).
+- [Zooms](./zooms.md) - scripted: `journey zooms`.
+- [Edit end to end](./edit.md) - scripted: `journey edit` (needs Whisper).
 - [Interrupt](./interrupt.md) - Ctrl+C / SIGTERM leaves nothing half-made.
 - [Render at size](./render-size.md) - long 1080p clip, memory stays bounded.
