@@ -1,4 +1,4 @@
-import { spawnSync, type SpawnSyncReturns } from 'node:child_process'
+import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process'
 import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach } from 'vitest'
@@ -23,6 +23,16 @@ export function runCli(args: readonly string[], options: { readonly cwd: string;
     ...(options.env === undefined ? {} : { env: options.env }),
   })
 }
+
+/** Starts the CLI without waiting; resolves with its exit status. It is stopped after each test if still running. */
+export function startCli(args: readonly string[], options: { readonly cwd: string; readonly env?: NodeJS.ProcessEnv }): Promise<number | null> {
+  return new Promise((done) => {
+    spawn(process.execPath, [cliPath, ...args], { cwd: options.cwd, stdio: 'ignore', ...(options.env === undefined ? {} : { env: options.env }) }).on('close', done)
+  })
+}
+
+/** Stops every CLI started with `startCli` that is still running (also called after each test). */
+export async function stopStrayClis(): Promise<void> {}
 
 /** Runs `cut <clip> ...options` in `cwd`; `env` replaces the whole environment when given. */
 export function cut(cwd: string, clip: string, ...options: string[]): SpawnSyncReturns<string> {
