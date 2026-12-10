@@ -5,6 +5,10 @@ export class CutError extends Error {
 }
 
 /** What to print and which exit code to use for any error that reaches the top of the program. No stack traces. */
-export function explainFailure(_error: unknown): { readonly message: string; readonly exitCode: 1 | 2 } {
+export function explainFailure(error: unknown): { readonly message: string; readonly exitCode: 1 | 2 } {
+  if (error instanceof Error && 'code' in error && error.code === 'EACCES') {
+    const where = 'path' in error && typeof error.path === 'string' ? error.path : 'that location'
+    return { message: `Permission denied: ${where}. Pick another --out folder or fix its permissions.`, exitCode: 1 }
+  }
   return { message: '', exitCode: 2 }
 }
