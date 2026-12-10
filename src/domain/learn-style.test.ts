@@ -136,4 +136,10 @@ describe('learnStyle captions', () => {
     expect(preset.caption).toEqual({ colours: { pill: '#1E1E24', ink: '#FFFFFF', active: '#FFFFFF' }, landscape: { sizePx: 72, centerY: 0.7, limits: { maxWords: 3 } } })
     expect(parseStyle(JSON.stringify(preset), 'style.json').caption.landscape).toMatchObject({ sizePx: 72, centerY: 0.7, limits: { maxWords: 3 } })
   })
+  it('says in plain words what the captions look like, and what it did not learn', () => {
+    const { report } = learnStyle('mine', [video({ captions: captions() })])
+
+    expect(report).toContain('- Captions: 3 words at a time, 83% down the screen, dark text on a cream box; text 72 px on a 1080-high frame.')
+    expect(report).toContain("- Captions, not learned (unsure): the spoken word's colour (set to the text colour, so it stays readable), the bar under it and the longest line in letters come from normal.")
+  })
 })
