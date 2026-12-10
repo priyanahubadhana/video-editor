@@ -114,4 +114,15 @@ describe('caption command end to end (fake transcriber)', () => {
     expect(result.stderr).not.toMatch(/\bat .*\.ts:\d+/)
     expect(existsSync(join(dir, 'out'))).toBe(false)
   })
+
+  it('saves words.json with the source video, the words and the caption lines with their times', () => {
+    const { dir, video, env } = setup()
+
+    caption(dir, video, env)
+
+    const saved = JSON.parse(readFileSync(join(dir, 'out/talk.cut.captioned.json'), 'utf8')) as { source: string; words: { text: string }[]; lines: { text: string; start: number; end: number }[] }
+    expect(saved.source).toBe(video)
+    expect(saved.words.map((word) => word.text)).toEqual(['Hey', 'everyone,', 'welcome', 'back.'])
+    expect(saved.lines.map((line) => [line.text, Math.round(line.start * 100) / 100, Math.round(line.end * 100) / 100])).toEqual([['Hey everyone, welcome', 0, 1], ['back.', 1.05, 1.55]])
+  })
 })
