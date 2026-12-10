@@ -25,4 +25,21 @@ describe('planZoom', () => {
       { start: 6.25, end: 7.25, from: 1, to: 1 },
     ])
   })
+
+  it('pushes a part over 6 seconds in by 3% of its own zoom, and leaves a 6 second part still', () => {
+    const plan = planZoom(partsOf(6, 7, 8, 6.5), settings)
+
+    expect(plan.segments).toEqual([
+      { start: 0, end: 6, from: 1, to: 1 },
+      { start: 6, end: 13, from: 1.12, to: 1.12 * 1.03 },
+      { start: 13, end: 21, from: 1, to: 1.03 },
+      { start: 21, end: 27.5, from: 1.12, to: 1.12 * 1.03 },
+    ])
+  })
+
+  it('plans no zoom at all for strength 1: no punch-in and no push, even on a long part', () => {
+    const plan = planZoom(partsOf(7, 8, 2), { strength: 1, focus: settings.focus })
+
+    expect(plan.segments).toEqual([{ start: 0, end: 17, from: 1, to: 1 }])
+  })
 })

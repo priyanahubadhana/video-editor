@@ -22,8 +22,8 @@ export interface ZoomRequest {
   readonly signal?: AbortSignal
 }
 
-/** What a finished zoom run saved in `<name>.zoom.json`: where it came from, and the plan. */
-export interface ZoomFile extends ZoomPlan { readonly source: string; readonly cutList: string }
+/** What a finished zoom run saved in `<name>.zoom.json`: where it came from, the video's frame rate (the plan's seconds turn into frames at it), and the plan. */
+export interface ZoomFile extends ZoomPlan { readonly source: string; readonly cutList: string; readonly fps: number }
 
 export interface ZoomResult {
   readonly plan: ZoomPlan
@@ -63,7 +63,7 @@ export async function runZoom({ video, cutList, strength, focus, output, ffmpeg,
     claim.abandon()
     throw error
   }
-  const files = claim.commit({ source: resolve(video), cutList: resolve(listPath), ...plan } satisfies ZoomFile)
+  const files = claim.commit({ source: resolve(video), cutList: resolve(listPath), fps: info.fps, ...plan } satisfies ZoomFile)
   const videoPath = files.artifacts['mp4']
   if (videoPath === undefined) throw new Error('The render finished but left no video to commit')
   return { plan, videoPath, planPath: files.jsonPath }

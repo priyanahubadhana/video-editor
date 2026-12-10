@@ -158,7 +158,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       const work = mkdtempSync(join(tmpdir(), 'zoom-'))
       try {
         const script = join(work, 'zoom.filter')
-        writeFileSync(script, zoomFilter(plan, { size: videoSize(clip), fps: probe(clip).fps }))
+        writeFileSync(script, zoomFilter(plan, probe(clip).fps))
         await reencode(['-i', clip, '-filter_script:v', script], output, signal)
       } finally {
         rmSync(work, { recursive: true, force: true })
