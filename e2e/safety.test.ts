@@ -233,6 +233,18 @@ describe('cut command safety (end to end)', () => {
     expect(readFileSync(join(dir, 'edits'), 'utf8')).toBe('not a folder')
   })
 
+  it('an error nobody planned for (--out under a file) exits 2 with one plain line and no stack trace', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause)
+    writeFileSync(join(dir, 'edits'), 'not a folder')
+
+    const result = cut(dir, clip, '--out', 'edits/sub')
+
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('Something went wrong')
+    expect(result.stderr).not.toContain('    at ')
+  })
+
   it('running from inside inbox/ is refused with exit 1 and outputs never land under inbox/', () => {
     const dir = tempDir()
     const inbox = join(dir, 'inbox')
