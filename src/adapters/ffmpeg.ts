@@ -7,6 +7,7 @@ import type { VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
 import type { Silence } from '../domain/speech-part.ts'
 import { parseSilences } from './parse-silences.ts'
+import { watchForStop } from './stop-aware.ts'
 
 export interface ClipInfo { readonly seconds: number; readonly fps: number }
 
@@ -85,28 +86,18 @@ const spawnTool: RunTool = (tool, args) => {
   return { stdout: result.stdout, stderr: result.stderr }
 }
 
-/** How long a tool may take to exit after it is asked to stop, before it is killed outright. */
-const STOP_GRACE_MS = 5000
-
 const spawnToolAsync: RunToolAsync = (tool, args, signal) => new Promise((done, fail) => {
   const child = spawn(tool, args, { stdio: ['ignore', 'ignore', 'pipe'], ...(signal === undefined ? {} : { signal }) })
   let stderr = ''
-  let stopped = false
-  let hardKill: NodeJS.Timeout | undefined
+  const stop = watchForStop(child)
   child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-4000) })
   child.on('error', (error) => {
-    if (error.name === 'AbortError') {
-      // Node has sent SIGTERM; the tool still holds its files, so reject only once it has exited (SIGKILL if it will not)
-      stopped = true
-      hardKill = setTimeout(() => child.kill('SIGKILL'), STOP_GRACE_MS)
-      return
-    }
+    if (stop.handleError(error)) return
     const missing = 'code' in error && error.code === 'ENOENT'
     fail(new UserError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${error.message}`, 2))
   })
   child.on('close', (status, killedBy) => {
-    clearTimeout(hardKill)
-    if (stopped) return fail(new UserError(`${tool} was stopped before it finished.`, 2))
+    if (stop.wasStopped()) return fail(new UserError(`${tool} was stopped before it finished.`, 2))
     if (killedBy !== null) return fail(new UserError(stoppedBy(tool, killedBy), 2))
     if (status === 0) return done()
     fail(new UserError(`${tool} failed (exit ${status}):\n${stderr.trim().split('\n').slice(-5).join('\n')}`, 2))

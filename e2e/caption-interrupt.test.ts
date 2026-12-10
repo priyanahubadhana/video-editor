@@ -47,7 +47,7 @@ describe('a caption run that is still listening (Ctrl+C)', () => {
     expect(status).toBe(signal === 'SIGINT' ? 130 : 143)
     expect(stderr).toContain(`Stopped by ${signal}`)
     expect(() => process.kill(pid, 0)).toThrow()
-    expect(readdirSync(join(dir, 'out'))).toEqual([])
+    expect(existsSync(join(dir, 'out')) ? readdirSync(join(dir, 'out')) : []).toEqual([])
     expect(readdirSync(dir).filter((name) => name.startsWith('captions-'))).toEqual([])
   }, 60_000)
 })
