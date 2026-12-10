@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
 import { fakeFfmpeg, fakeOutputFolder, fakeTranscriber } from '../../testing/fakes.ts'
@@ -31,5 +32,24 @@ describe('runCaption', () => {
     expect((failure as UserError).exitCode).toBe(1)
     expect((failure as UserError).message).toBe('talk.mp4 has no speech I could hear, so there is nothing to caption.')
     expect(output.events).toEqual(['assertWritable'])
+  })
+
+  it('burns the captions with the video size, the repo font folder and the claimed partial name, then removes its work files', async () => {
+    const output = fakeOutputFolder<WordsFile>()
+    const burned: { ass: string; assPath: string; fontsDir: string; target: string }[] = []
+    const ffmpeg = fakeFfmpeg({
+      videoSize: () => ({ width: 1280, height: 720 }),
+      burnSubtitles: async (_video, assPath, fontsDir, target) => { burned.push({ ass: readFileSync(assPath, 'utf8'), assPath, fontsDir, target }) },
+    })
+
+    await runCaption({ video: 'talk.mp4', output, ffmpeg, transcriber: fakeTranscriber(spoken(['Hello', 'world'])) })
+
+    expect(burned).toHaveLength(1)
+    expect(burned[0]?.ass).toContain('PlayResX: 1280')
+    expect(burned[0]?.ass).toContain('Hello world')
+    expect(burned[0]?.fontsDir).toMatch(/assets[\\/]fonts$/)
+    expect(existsSync(`${burned[0]?.fontsDir}/AtkinsonHyperlegible-Bold.ttf`)).toBe(true)
+    expect(burned[0]?.target).toBe('/fake/talk.captioned.mp4')
+    expect(existsSync(burned[0]?.assPath ?? '')).toBe(false)
   })
 })
