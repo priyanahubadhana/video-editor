@@ -14,4 +14,16 @@ describe('planCuts', () => {
       { start: 2.88, end: 4 },
     ])
   })
+
+  it('never pads below 0 or past the clip end', () => {
+    // silence 0-0.05 at the start, speech 0.05-3.95, silence 3.95-4 at the end
+    expect(planCuts(4, [{ start: 0, end: 0.05 }, { start: 3.95, end: 4 }], NORMAL_SETTINGS)).toEqual([
+      { start: 0, end: 4 },
+    ])
+  })
+
+  it('merges speech parts that touch after padding', () => {
+    // 0.2 s silence: padding 0.12 each side overlaps, so one part remains
+    expect(planCuts(4, [{ start: 1, end: 1.2 }], NORMAL_SETTINGS)).toEqual([{ start: 0, end: 4 }])
+  })
 })
