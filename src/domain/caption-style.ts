@@ -21,6 +21,9 @@ export const CAPTION_COLOURS = {
 /** The 16:9 layout: 72 px, centred at 83% of the height. */
 export const LANDSCAPE_LAYOUT: CaptionLayout = { sizePx: 72, centerY: 0.83 }
 
+/** The font's line box (ascent 0.95 + descent 0.29) in em. ASS and libass size text by this box, so the ASS font size for an em of N px is N times this. */
+export const LINE_BOX_EM = 1.24
+
 /** The pill's padding around the text, in em, and its corner radius, in em. */
 export const PILL = { padX: 0.55, height: 1.45, radius: 0.5 } as const
 

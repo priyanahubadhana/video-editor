@@ -1,5 +1,5 @@
 import type { CaptionLine } from '../domain/caption-lines.ts'
-import { CAPTION_COLOURS, CAPTION_FONT, LANDSCAPE_LAYOUT, PILL, textWidthPx } from '../domain/caption-style.ts'
+import { CAPTION_COLOURS, CAPTION_FONT, LANDSCAPE_LAYOUT, LINE_BOX_EM, PILL, textWidthPx } from '../domain/caption-style.ts'
 
 export interface VideoSize { readonly width: number; readonly height: number }
 
@@ -42,7 +42,7 @@ export function buildAss(lines: readonly CaptionLine[], size: VideoSize): string
     '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: Caption,${CAPTION_FONT.family},${layout.sizePx},${assColour(CAPTION_COLOURS.ink)},${assColour(CAPTION_COLOURS.ink)},&H00000000,&H00000000,${CAPTION_FONT.bold ? -1 : 0},0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`,
+    `Style: Caption,${CAPTION_FONT.family},${Math.round(layout.sizePx * LINE_BOX_EM)},${assColour(CAPTION_COLOURS.ink)},${assColour(CAPTION_COLOURS.ink)},&H00000000,&H00000000,${CAPTION_FONT.bold ? -1 : 0},0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`,
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',

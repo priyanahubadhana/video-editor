@@ -15,7 +15,7 @@ describe('buildAss', () => {
     const style = ass.split('\n').find((row) => row.startsWith('Style: Caption,'))
     const fields = (style ?? '').replace('Style: ', '').split(',')
     expect(fields[1]).toBe('Atkinson Hyperlegible')
-    expect(fields[2]).toBe('72')
+    expect(fields[2]).toBe('89') // 72 px em = 72 x 1.24 (the font's line box) in ASS size units; see the render test
     expect(fields[3]).toBe('&H002E1F1B') // ink #1B1F2E, ASS writes blue-green-red
     expect(fields[7]).toBe('-1') // bold
   })
