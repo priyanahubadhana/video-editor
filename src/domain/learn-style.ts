@@ -1,5 +1,5 @@
 import { MAX_ZOOM_STRENGTH } from './zoom-plan.ts'
-import { STYLES, STYLE_PRESET_VERSION, type CutNumbers } from './style.ts'
+import { DEFAULT_STYLE, STYLES, STYLE_PRESET_VERSION, type CutNumbers, type Style } from './style.ts'
 
 /** What was measured in one reference video. A number that could not be seen (no audio, no cuts) is absent. Times in seconds. */
 export interface VideoMeasures {
@@ -37,7 +37,8 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[]): Learne
   const cut = padding === undefined ? {} : { cut: { minSilence: round(minSilenceFor(padding)), padding: round(padding) } }
   const punch = median(videos.map((video) => median(video.punches)).filter(isNumber))
   const zoom = punch === undefined ? {} : { zoom: { strength: round(Math.min(MAX_ZOOM_STRENGTH, Math.max(1, punch))) } }
-  return { preset: { id, version: STYLE_PRESET_VERSION, extends: 'normal', ...cut, ...zoom }, report: '' }
+  const base = padding === undefined ? DEFAULT_STYLE : closestInPace(padding)
+  return { preset: { id, version: STYLE_PRESET_VERSION, extends: base.id, ...cut, ...zoom }, report: '' }
 }
 
 /** The built-ins' cut numbers, by padding. */
@@ -57,6 +58,12 @@ function minSilenceFor(padding: number): number {
   const low = BUILT_IN_CUTS[above - 1] ?? first
   const high = BUILT_IN_CUTS[above] ?? last
   return low.minSilence + ((padding - low.padding) / (high.padding - low.padding)) * (high.minSilence - low.minSilence)
+}
+
+/** The built-in style whose padding is nearest, by ratio (0.08 is nearer 0.06 than 0.12). */
+function closestInPace(padding: number): Style {
+  const distance = (style: Style): number => Math.abs(Math.log(padding / style.cut.padding))
+  return [...STYLES.values()].reduce((best, style) => (distance(style) < distance(best) ? style : best))
 }
 
 const isNumber = (value: number | undefined): value is number => value !== undefined
