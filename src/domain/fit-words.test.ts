@@ -84,7 +84,7 @@ describe('fitWordsToSpeech on the real talk clip', () => {
     for (const line of groupLines(fitted)) {
       const part = speech.find((candidate) => line.words[0] !== undefined && line.words[0].start >= candidate.start && line.words[0].start < candidate.end)
       expect(part).toBeDefined()
-      expect(line.end - (part?.end ?? 0)).toBeLessThanOrEqual(0.3)
+      expect(line.end - (part?.end ?? 0)).toBeLessThanOrEqual(0.3 + 1e-9)
     }
   })
 })

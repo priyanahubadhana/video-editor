@@ -7,6 +7,8 @@ const MAX_WORDS = 3
 const MAX_CHARACTERS = 22
 /** A line stays on screen at least this long (seconds), unless the next line starts sooner. */
 const MIN_SHOWN = 0.5
+/** ...but never past this long after its last word is spoken (seconds). */
+const MAX_LINGER = 0.3
 /** A silence this long between two words starts a new line (seconds; the small slack absorbs float rounding). */
 const PAUSE = 0.3 - 1e-9
 
@@ -34,7 +36,7 @@ export function groupLines(words: readonly Word[]): CaptionLine[] {
   }
   const lines = groups.map(toLine)
   return lines.map((line, i) => {
-    const heldTo = Math.max(line.end, line.start + MIN_SHOWN)
+    const heldTo = Math.min(Math.max(line.end, line.start + MIN_SHOWN), line.end + MAX_LINGER)
     const next = lines[i + 1]
     return { ...line, end: next === undefined ? heldTo : Math.min(heldTo, next.start) }
   })
