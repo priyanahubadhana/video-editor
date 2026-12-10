@@ -1,5 +1,5 @@
 import { badLine, contentLines, unfit } from './user-lines.ts'
-import type { Word } from './words.ts'
+import { edges, type Word } from './words.ts'
 
 const SHAPE = 'wrong => right'
 
@@ -21,14 +21,6 @@ export function parseFixes(text: string, fileName: string): Fix[] {
 }
 
 const round = (seconds: number): number => Math.round(seconds * 1e6) / 1e6
-
-const EDGES = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su
-
-/** A word split into the punctuation before it, the word itself and the punctuation after it. */
-function edges(text: string): { readonly before: string; readonly core: string; readonly after: string } {
-  const [, before = '', core = text, after = ''] = EDGES.exec(text) ?? []
-  return { before, core, after }
-}
 
 const matchesAt = (words: readonly Word[], at: number, fix: Fix): boolean =>
   fix.wrong.every((token, k) => { const word = words[at + k]; return word !== undefined && edges(word.text).core.toLowerCase() === token })

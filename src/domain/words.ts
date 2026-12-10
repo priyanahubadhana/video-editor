@@ -36,3 +36,11 @@ const FILLER = /^(?:u+m+|u+h+|e+r+m+|h+m+)[.,?!]*$/i
 export function markFillers(words: readonly Word[]): Word[] {
   return words.map((word) => FILLER.test(word.text) ? { ...word, filler: true } : word)
 }
+
+const EDGES = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su
+
+/** A word split into the punctuation before it, the word itself and the punctuation after it. */
+export function edges(text: string): { readonly before: string; readonly core: string; readonly after: string } {
+  const [, before = '', core = text, after = ''] = EDGES.exec(text) ?? []
+  return { before, core, after }
+}
