@@ -3,7 +3,7 @@ import type { CutList } from './cut-list.ts'
 import { CutError } from './cut-error.ts'
 import type { Ffmpeg, RenderOptions } from './ffmpeg.ts'
 import type { OutputFolder } from './output-folder.ts'
-import { planRender } from './planner/plan-render.ts'
+import { JOIN_FADE_SECONDS, planRender } from './planner/plan-render.ts'
 import { planCuts } from './planner/plan-cuts.ts'
 import { snapToFrames } from './planner/snap-to-frames.ts'
 import { parseSilences } from './silence/parse-silences.ts'
@@ -40,6 +40,7 @@ export async function runCut({ clip, output, ffmpeg, settings, signal, onProgres
   }
   const list: CutList = {
     source: clip, style: settings.style, noiseDb: settings.noiseDb,
+    minSilence: settings.minSilence, padding: settings.padding, joinFadeSeconds: JOIN_FADE_SECONDS,
     sourceSeconds: info.seconds, outputSeconds, parts,
   }
   claim.commit(list)

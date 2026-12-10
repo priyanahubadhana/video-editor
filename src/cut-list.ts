@@ -6,6 +6,10 @@ export interface CutList {
   readonly source: string
   readonly style: CutStyleName
   readonly noiseDb: number
+  /** The settings below are absent in lists saved before they were recorded. */
+  readonly minSilence?: number
+  readonly padding?: number
+  readonly joinFadeSeconds?: number
   readonly sourceSeconds: number
   readonly outputSeconds: number
   readonly parts: readonly SpeechPart[]
@@ -22,7 +26,14 @@ export function parseCutList(text: string): CutList {
     throw new Error('Cut list is missing a number')
   }
   if (!Array.isArray(parts)) throw new Error('Cut list has no parts')
-  return { source, style, noiseDb, sourceSeconds, outputSeconds, parts: parts.map(parsePart) }
+  const optional = (key: string): { [k: string]: number } => {
+    const value = data[key]
+    return typeof value === 'number' ? { [key]: value } : {}
+  }
+  return {
+    source, style, noiseDb, sourceSeconds, outputSeconds, parts: parts.map(parsePart),
+    ...optional('minSilence'), ...optional('padding'), ...optional('joinFadeSeconds'),
+  }
 }
 
 function parsePart(value: unknown): SpeechPart {
