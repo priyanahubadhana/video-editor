@@ -19,6 +19,8 @@ export interface VideoMeasures {
   readonly lufs?: number
   /** The caption look; absent when no captions were seen. */
   readonly captions?: CaptionsSeen
+  /** Boxed text that stayed on screen too long to be captions (chapter titles) was seen. */
+  readonly titles?: boolean
 }
 
 /** A reference video that was left out, and why, in plain words. */
@@ -100,6 +102,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
     pace === undefined ? '- Speech: not heard.' : `- Speech: about ${Math.round(pace.value)} words a minute.`,
     lufs === undefined ? '- Loudness: not measured (no sound).' : `- Loudness: about ${Math.round(lufs.value)} LUFS (in this report only: the editor has no voice setting yet).`,
     ...captionLines(caption, videos, base.id),
+    ...titleLines(videos),
     `- Built on: ${base.id}, the closest built-in style in pace.`,
     '',
     ...unsureLines(base.id, [
@@ -202,6 +205,12 @@ function captionLines(caption: LearnedCaption | undefined, videos: readonly Vide
     ...(caption.shorts === undefined ? [] : [`- Shorts captions${seenIn('shorts')}: ${look(caption.shorts, LAYOUT_HEIGHT.shorts)}`]),
     `- Captions, not learned (unsure): the spoken word's colour (set to the text colour, so it stays readable), the bar under it and the longest line in letters come from ${base}.`,
   ]
+}
+
+/** The report line naming the videos that showed titles; none when none did. */
+function titleLines(videos: readonly VideoMeasures[]): string[] {
+  const names = videos.filter((video) => video.titles === true).map((video) => video.name)
+  return names.length === 0 ? [] : [`- Titles seen in ${names.join(', ')} (text that stays more than 3 s is a title, not a caption).`]
 }
 
 /** A colour's plain name, for the report: white, cream, dark, grey, or a hue (dark or light when it is). */
