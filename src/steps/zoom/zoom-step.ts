@@ -1,5 +1,6 @@
 import { UserError } from '../../domain/user-error.ts'
 import { ZOOM_STRENGTHS, type Focus } from '../../domain/zoom-plan.ts'
+import { TRIMMED_NOTE } from '../../domain/video-size.ts'
 import type { Step } from '../step.ts'
 import { runZoom, type ZoomResult } from './zoom-command.ts'
 
@@ -53,7 +54,7 @@ export const zoomStep: Step<ZoomArgs, ZoomResult> = {
     ...(strength === undefined ? {} : { strength }),
     ...(env.signal === undefined ? {} : { signal: env.signal }),
   }),
-  format: ({ plan, videoPath, planPath }) => `Zoomed in on ${plan.segments.filter((segment) => segment.to > 1).length} stretches: ${videoPath} (plan: ${planPath})`,
+  format: ({ plan, videoPath, planPath, trimmed }) => `Zoomed in on ${plan.segments.filter((segment) => segment.to > 1).length} stretches: ${videoPath} (plan: ${planPath})${trimmed === true ? `, ${TRIMMED_NOTE}` : ''}`,
 }
 
 function parseStrength(text: string): number {

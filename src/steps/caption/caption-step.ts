@@ -2,6 +2,7 @@ import { readUserFile } from '../../adapters/user-file.ts'
 import { parseFixes, type Fix } from '../../domain/fixes.ts'
 import { parseVocabulary } from '../../domain/vocabulary.ts'
 import { UserError } from '../../domain/user-error.ts'
+import { TRIMMED_NOTE } from '../../domain/video-size.ts'
 import type { Step } from '../step.ts'
 import { runCaption, type CaptionResult } from './caption-command.ts'
 
@@ -44,5 +45,5 @@ export const captionStep: Step<CaptionArgs, CaptionResult> = {
       ...(env.signal === undefined ? {} : { signal: env.signal }),
     })
   },
-  format: ({ videoPath, srtPath, wordCount, lineCount }) => `Captioned ${wordCount} words in ${lineCount} lines: ${videoPath} (subtitles: ${srtPath})`,
+  format: ({ videoPath, srtPath, wordCount, lineCount, trimmed }) => `Captioned ${wordCount} words in ${lineCount} lines: ${videoPath} (subtitles: ${srtPath})${trimmed === true ? `, ${TRIMMED_NOTE}` : ''}`,
 }

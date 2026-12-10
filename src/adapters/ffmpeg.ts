@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
-import type { VideoSize } from '../domain/video-size.ts'
+import { evenSize, type VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
 import type { ZoomPlan } from '../domain/zoom-plan.ts'
 import type { Silence } from '../domain/speech-part.ts'
@@ -120,11 +120,22 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     ])
     return parseProbe(stdout, clip)
   }
-  const videoSize = (clip: string): VideoSize => {
+  const readSize = (clip: string): VideoSize | undefined => {
     const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', clip])
     const [width, height] = stdout.trim().split(',').map(Number)
-    if (width === undefined || height === undefined || !(width > 0) || !(height > 0)) throw new Error(`Cannot read ${clip}: no picture size`)
-    return { width, height }
+    return width === undefined || height === undefined || !(width > 0) || !(height > 0) ? undefined : { width, height }
+  }
+  const videoSize = (clip: string): VideoSize => {
+    const size = readSize(clip)
+    if (size === undefined) throw new Error(`Cannot read ${clip}: no picture size`)
+    return size
+  }
+  /** The one place every render gets its even picture size: a crop filter for an odd-size clip (x264 with yuv420p cannot write odd sizes), none for an even one. */
+  const evenCrop = (clip: string): string[] => {
+    const size = readSize(clip)
+    if (size === undefined) return []
+    const even = evenSize(size)
+    return even.width === size.width && even.height === size.height ? [] : [`crop=${even.width}:${even.height}:0:0`]
   }
   /** Re-encodes the picture (x264, CRF 18) with the given input and filter arguments and copies the audio, into `output` (never overwrites). */
   const reencode = (inputAndFilter: readonly string[], output: string, signal: AbortSignal | undefined): Promise<void> => runAsync('ffmpeg', [
@@ -151,14 +162,14 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
     },
     async burnSubtitles(clip, ass, fontsDir, output, signal) {
-      await reencode(['-i', clip, '-vf', `ass=filename=${escapeFilterValue(ass)}:fontsdir=${escapeFilterValue(fontsDir)}`], output, signal)
+      await reencode(['-i', clip, '-vf', [...evenCrop(clip), `ass=filename=${escapeFilterValue(ass)}:fontsdir=${escapeFilterValue(fontsDir)}`].join(',')], output, signal)
     },
     async zoom(clip, plan, output, signal) {
       // the filter text can run to many kilobytes on a long video, so it goes in a script file, not on the command line
       const work = mkdtempSync(join(tmpdir(), 'zoom-'))
       try {
         const script = join(work, 'zoom.filter')
-        writeFileSync(script, zoomFilter(plan, probe(clip).fps))
+        writeFileSync(script, [...evenCrop(clip), zoomFilter(plan, probe(clip).fps)].join(','))
         await reencode(['-i', clip, '-filter_script:v', script], output, signal)
       } finally {
         rmSync(work, { recursive: true, force: true })
@@ -174,6 +185,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       try {
         const names: string[] = []
         const sampleRate = audioSampleRate(run, clip)
+        const crop = evenCrop(clip)
         let planned = 0
         for (const [i, segment] of plan.segments.entries()) {
           // lengths come from cumulative planned time, so rounding never adds up to drift between picture and sound
@@ -183,7 +195,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
           const samples = Math.round(planned * sampleRate) - Math.round(from * sampleRate)
           options.onProgress?.(i + 1, plan.segments.length)
           const name = `part-${String(i + 1).padStart(5, '0')}.mkv`
-          await runAsync('ffmpeg', segmentArgs(clip, segment, frames, samples, join(work, name)), options.signal)
+          await runAsync('ffmpeg', segmentArgs(clip, segment, frames, samples, join(work, name), crop), options.signal)
           names.push(name)
         }
         writeFileSync(join(work, 'parts.txt'), names.map((name) => `file '${name}'\n`).join(''))
@@ -212,7 +224,7 @@ function audioSampleRate(run: RunTool, clip: string): number {
 }
 
 /** One part: accurate seek, exact frame and sample counts, join fades, lossless PCM audio (so the AAC encode happens once, at the end). */
-function segmentArgs(clip: string, segment: RenderSegment, frames: number, samples: number, output: string): string[] {
+function segmentArgs(clip: string, segment: RenderSegment, frames: number, samples: number, output: string, crop: readonly string[]): string[] {
   const seconds = segment.end - segment.start
   const fades = [
     ...(segment.fadeInSeconds > 0 ? [`afade=t=in:st=0:d=${segment.fadeInSeconds}`] : []),
@@ -221,7 +233,7 @@ function segmentArgs(clip: string, segment: RenderSegment, frames: number, sampl
   return [
     '-n', '-loglevel', 'error', '-ss', String(segment.start), '-i', clip, '-t', String(seconds + 0.1),
     '-map', '0:v:0', '-map', '0:a:0',
-    '-vf', `trim=end_frame=${frames}`, '-af', [...fades, `atrim=end_sample=${samples}`].join(','),
+    '-vf', [...crop, `trim=end_frame=${frames}`].join(','), '-af', [...fades, `atrim=end_sample=${samples}`].join(','),
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', output,
   ]
 }

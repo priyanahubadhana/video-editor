@@ -14,7 +14,7 @@ export function makeTempDir(prefix: string): string {
 
 /** Writes a test clip (25 fps unless told otherwise; testsrc video + tone/silence audio in the given order) and returns its path. */
 export function makeClip(
-  dir: string, name: string, pieces: readonly ToneOrSilence[], options: { readonly videoSeconds?: number; /** The lavfi video source to use instead of the default test pattern (25 fps, 320x180 as the default). */ readonly videoSource?: string; /** Frame rate as ffmpeg writes it, e.g. `30000/1001`. Default 25. */ readonly fps?: string } = {},
+  dir: string, name: string, pieces: readonly ToneOrSilence[], options: { readonly videoSeconds?: number; /** The lavfi video source to use instead of the default test pattern (25 fps, 320x180 as the default). */ readonly videoSource?: string; /** Frame rate as ffmpeg writes it, e.g. `30000/1001`. Default 25. */ readonly fps?: string; /** Pixel format; odd picture sizes need `yuv444p` (yuv420p cannot hold them). Default yuv420p. */ readonly pixFmt?: string } = {},
 ): string {
   const total = options.videoSeconds ?? pieces.reduce((sum, piece) => sum + piece.seconds, 0)
   const audioInputs = pieces.flatMap((piece) => [
@@ -29,7 +29,7 @@ export function makeClip(
     ...audioInputs,
     '-filter_complex', `${concatInputs}concat=n=${pieces.length}:v=0:a=1[a]`,
     '-map', '0:v', '-map', '[a]',
-    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path,
+    '-c:v', 'libx264', '-pix_fmt', options.pixFmt ?? 'yuv420p', '-c:a', 'aac', path,
   ])
   return path
 }
