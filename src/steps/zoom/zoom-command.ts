@@ -1,3 +1,4 @@
+import { trimNote } from '../../domain/video-size.ts'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import type { OutputFolder } from '../../adapters/output-folder.ts'
@@ -26,6 +27,8 @@ export interface ZoomRequest {
 export interface ZoomFile extends ZoomPlan { readonly source: string; readonly cutList: string; readonly fps: number }
 
 export interface ZoomResult {
+  /** True when the picture had an odd width or height and was trimmed by one pixel to render. */
+  readonly trimmed?: boolean
   readonly plan: ZoomPlan
   readonly videoPath: string
   readonly planPath: string
@@ -66,5 +69,5 @@ export async function runZoom({ video, cutList, strength, focus, output, ffmpeg,
   const files = claim.commit({ source: resolve(video), cutList: resolve(listPath), fps: info.fps, ...plan } satisfies ZoomFile)
   const videoPath = files.artifacts['mp4']
   if (videoPath === undefined) throw new Error('The render finished but left no video to commit')
-  return { plan, videoPath, planPath: files.jsonPath }
+  return { plan, videoPath, planPath: files.jsonPath, trimmed: trimNote(ffmpeg.videoSize(video)) !== '' }
 }
