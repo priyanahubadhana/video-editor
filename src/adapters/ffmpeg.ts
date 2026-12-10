@@ -148,7 +148,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     async burnSubtitles(clip, ass, fontsDir, output, signal) {
       await runAsync('ffmpeg', [
         '-n', '-loglevel', 'error', '-i', clip,
-        '-vf', `ass=filename=${ass}:fontsdir=${fontsDir}`,
+        '-vf', `ass=filename=${escapeFilterValue(ass)}:fontsdir=${escapeFilterValue(fontsDir)}`,
         '-map', '0:v:0', '-map', '0:a?',
         '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
         output,
@@ -186,6 +186,11 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       }
     },
   }
+}
+
+/** A path as a filter option value: escaped for the option level (\ ' :) and then for the filter graph level (\ ' , ; [ ]), as the ffmpeg-filters manual says. Windows backslashes become slashes first. */
+function escapeFilterValue(path: string): string {
+  return path.replace(/\\/g, '/').replace(/[\\':]/g, '\\$&').replace(/[\\',;[\]]/g, '\\$&')
 }
 
 /** Sample rate of the clip's first audio stream (the one the render maps). */
