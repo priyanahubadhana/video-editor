@@ -60,7 +60,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function run(tool: 'ffmpeg' | 'ffprobe', args: readonly string[]): { stdout: string; stderr: string } {
   const result = spawnSync(tool, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   if (result.error !== undefined) {
-    const missing = (result.error as NodeJS.ErrnoException).code === 'ENOENT'
+    const missing = 'code' in result.error && result.error.code === 'ENOENT'
     throw new CutError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${result.error.message}`, 2)
   }
   if (result.status !== 0) {
