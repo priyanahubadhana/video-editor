@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { CutError } from './cut-error.ts'
 import type { RenderPlan, RenderSegment } from './planner/plan-render.ts'
-import type { CutSettings } from './settings.ts'
+import type { Silence } from './planner/speech-part.ts'
+import { parseSilences } from './silence/parse-silences.ts'
 
 export interface ClipInfo { readonly seconds: number; readonly fps: number }
 
@@ -12,13 +13,20 @@ export interface Ffmpeg {
   /** Throws a CutError (exit 1) when the file is missing or has no video. */
   probe(clip: string): ClipInfo
   hasAudio(clip: string): boolean
-  /** Raw `silencedetect` stderr for the clip. */
-  detectSilence(clip: string, settings: CutSettings): string
+  /** The silences in the clip's first audio track (an open one at the end runs to the clip's end). */
+  detectSilence(clip: string, options: SilenceOptions): Silence[]
   /**
    * Makes the output from the plan. Aborting `signal` kills the running ffmpeg and rejects; `onProgress` hears "part N of M" as each part starts.
    * Leaves no work files behind; the half-made `output` itself is the caller's to remove.
    */
   render(clip: string, plan: RenderPlan, output: string, options?: RenderOptions): Promise<void>
+}
+
+export interface SilenceOptions {
+  /** Loudness under which audio counts as silent, dB. */
+  readonly noiseDb: number
+  /** Shortest stretch that counts as a silence, seconds. */
+  readonly minSilence: number
 }
 
 export interface RenderOptions {
@@ -103,24 +111,26 @@ const spawnToolAsync: RunToolAsync = (tool, args, signal) => new Promise((done, 
 
 /** The ffmpeg adapter over any way of running the tools (tests pass a recorder). */
 export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
+  const probe = (clip: string): ClipInfo => {
+    if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
+    const { stdout } = run('ffprobe', [
+      '-v', 'error', '-select_streams', 'V:0',
+      '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
+    ])
+    return parseProbe(stdout, clip)
+  }
   return {
-    probe(clip) {
-      if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
-      const { stdout } = run('ffprobe', [
-        '-v', 'error', '-select_streams', 'V:0',
-        '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
-      ])
-      return parseProbe(stdout, clip)
-    },
+    probe,
     hasAudio(clip) {
       const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
       return stdout.trim() !== ''
     },
-    detectSilence(clip, settings) {
-      return run('ffmpeg', [
+    detectSilence(clip, { noiseDb, minSilence }) {
+      const { stderr } = run('ffmpeg', [
         '-hide_banner', '-nostats', '-i', clip, '-vn', '-map', '0:a:0',
-        '-af', `silencedetect=noise=${settings.noiseDb}dB:d=${settings.minSilence}`, '-f', 'null', '-',
-      ]).stderr
+        '-af', `silencedetect=noise=${noiseDb}dB:d=${minSilence}`, '-f', 'null', '-',
+      ])
+      return parseSilences(stderr, probe(clip).seconds)
     },
     async render(clip, plan, output, options = {}) {
       if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {

@@ -7,7 +7,7 @@ export function fakeFfmpeg(overrides: Partial<Ffmpeg> = {}): Ffmpeg {
   return {
     probe: () => ({ seconds: 4, fps: 25 }),
     hasAudio: () => true,
-    detectSilence: () => '[silencedetect] silence_start: 1\n[silencedetect] silence_end: 3 | silence_duration: 2\n',
+    detectSilence: () => [{ start: 1, end: 3 }],
     render: async () => {},
     ...overrides,
   }

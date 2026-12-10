@@ -47,7 +47,7 @@ describe('runCut with fakes', () => {
 
   it('claims nothing when the clip is all silence', async () => {
     const output = fakeOutputFolder()
-    const ffmpeg = fakeFfmpeg({ detectSilence: () => '[silencedetect] silence_start: 0\n' })
+    const ffmpeg = fakeFfmpeg({ detectSilence: () => [{ start: 0, end: 4 }] })
 
     await expect(runCut({ clip: 'quiet.mp4', output, ffmpeg, settings: NORMAL_SETTINGS })).rejects.toThrow(/only silence/)
 

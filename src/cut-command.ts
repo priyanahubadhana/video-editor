@@ -6,7 +6,6 @@ import type { OutputFolder } from './output-folder.ts'
 import { JOIN_FADE_SECONDS, planRender } from './planner/plan-render.ts'
 import { planCuts } from './planner/plan-cuts.ts'
 import { snapToFrames } from './planner/snap-to-frames.ts'
-import { parseSilences } from './silence/parse-silences.ts'
 import type { CutSettings } from './settings.ts'
 
 export { CutError }
@@ -26,7 +25,7 @@ export async function runCut({ clip, output, ffmpeg, settings, signal, onProgres
   output.assertWritable()
   const info = ffmpeg.probe(clip)
   if (!ffmpeg.hasAudio(clip)) throw new CutError(`${clip} has no audio track, so there are no pauses to cut.`, 1)
-  const silences = parseSilences(ffmpeg.detectSilence(clip, settings), info.seconds)
+  const silences = ffmpeg.detectSilence(clip, settings)
   const parts = snapToFrames(planCuts(info.seconds, silences, settings), { fps: info.fps, clipSeconds: info.seconds })
   if (parts.length === 0) throw new CutError(`${clip} has only silence, so there is nothing to keep.`, 1)
   const outputSeconds = parts.reduce((sum, part) => sum + part.end - part.start, 0)
