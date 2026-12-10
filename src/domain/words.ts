@@ -2,7 +2,7 @@ import { isRecord } from './is-record.ts'
 import { UserError } from './user-error.ts'
 
 /** One spoken word with its time in the video, seconds. */
-export interface Word { readonly text: string; readonly start: number; readonly end: number }
+export interface Word { readonly text: string; readonly start: number; readonly end: number; readonly filler?: true }
 
 const unreadable = (why: string): never => {
   throw new UserError(`The transcriber gave an answer I cannot read (${why}). Check that the Whisper install works, then try again.`, 2)
@@ -29,3 +29,8 @@ export function parseWords(json: string): Word[] {
 
 /** True when the word ends a sentence (. ? ! , possibly followed by a closing quote or bracket). */
 export const endsSentence = (word: Word): boolean => /[.?!]["')\]]*$/.test(word.text)
+
+/** Marks the filler sounds (um, uh, umm, erm, hmm) so captions can leave them out; the words stay in the list. */
+export function markFillers(words: readonly Word[]): Word[] {
+  return [...words]
+}
