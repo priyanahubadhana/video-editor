@@ -14,6 +14,12 @@ const WRITE_DEST = /^(cp|copy|copy-item|install|rsync|ln)$/
 const ENV_BAD = /^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+|PARAMETERS|GLOBAL|SYSTEM|NOSYSTEM)=/i
 const noVerify = (x) => x.length >= 6 && x.startsWith('--no-v') && '--no-verify'.startsWith(x)
 
+// An alias body that pushes or commits without the hooks.
+const badAlias = (v) => {
+  const ws = String(v).split(/[\s;&|()]+/).filter(Boolean)
+  return ws.some(noVerify) || (ws.some((x) => /^(push|commit)$/.test(x)) && ws.some((x) => /^-[a-z]*n[a-z]*$/.test(x)))
+}
+
 function bad({ w, env }) {
   if (env.some((x) => ENV_BAD.test(x)) || w.some((x) => ENV_BAD.test(x))) return true
   if (!w.length) return false
@@ -31,12 +37,19 @@ function bad({ w, env }) {
   // Setting the hooks path to the guard's own folder (the install step) is allowed.
   if (g.sub === 'config' && !g.pre.length && a.length === 2 && /^core\.hookspath$/i.test(a[0]) && /^"?\.githooks"?$/.test(a[1])) return false
   if (g.pre.some((x) => /^core\.hookspath/i.test(x))) return true
+  if (g.pre.some((x) => /^alias\./i.test(x) && badAlias(x.replace(/^[^=]*=/, '')))) return true
   if (['git rm', 'git mv'].includes(`git ${g.sub}`) && a.some(isGuard)) return true
   if (a.some(noVerify)) return true
   if (g.sub === 'commit' && a.some((x) => /^-[a-z]*n[a-z]*$/.test(x))) return true
   if (g.sub === 'config') {
     const flags = a.filter((x) => x.startsWith('-'))
+    // New syntax: `git config set|unset|get <key> ...` behaves like the old flags.
     const plain = a.filter((x) => !x.startsWith('-'))
+    if (/^(set|unset)$/.test(plain[0] || '')) {
+      plain.shift()
+      if (plain[0] && /^core\.hookspath$/i.test(plain[0]) && !(plain[0] && plain[1] && /^"?\.githooks"?$/.test(plain[1]))) return true
+    }
+    if (/^alias\./i.test(plain[0] || '') && badAlias(plain.slice(1).join(' '))) return true
     if (flags.some((x) => /^(--remove-section|--rename-section)$/.test(x)) && /^core/i.test(plain[0] || '')) return true
     if (flags.some((x) => /^(--edit|-e)$/.test(x))) return true
     if (/^core\.hookspath$/i.test(plain[0] || '')) {
