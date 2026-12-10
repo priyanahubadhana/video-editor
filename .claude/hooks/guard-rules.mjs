@@ -137,12 +137,29 @@ const pairs =
       : [{ old: String(t.old_string ?? ''), new: String(t.new_string ?? ''), all: t.replace_all }]
 const allOld = pairs.map((p) => p.old).join('\n')
 const allNew = pairs.map((p) => p.new).join('\n')
+const denyOf = (txt) => {
+  try {
+    return JSON.parse(txt).permissions?.deny || []
+  } catch {
+    return null
+  }
+}
 const count = (s, re) => (s.match(re) || []).length
 
 if (/^(\.githooks|\.claude\/hooks)\//.test(rel)) fail(`${rel} is one of the guards themselves.`)
 if (/^\.claude\/settings(\.local)?\.json$/.test(rel)) {
   if (/disableAllHooks"?\s*:\s*(?!false)/.test(allNew)) fail('this switches every hook off.')
+  if (rel === '.claude/settings.local.json' && /"hooks"\s*:/.test(allNew)) fail('hooks do not belong in settings.local.json.')
   if (rel === '.claude/settings.json') {
+    // No entry of permissions.deny may disappear.
+    const oldDeny = denyOf(before)
+    if (oldDeny) {
+      let after = before
+      if (d.tool_name === 'Write') after = pairs[0].new
+      else for (const p of pairs) after = p.all ? after.split(p.old).join(p.new) : after.replace(p.old, () => p.new)
+      const newDeny = denyOf(after)
+      if (!newDeny || oldDeny.some((x) => !newDeny.includes(x))) fail('this removes an entry from permissions.deny in settings.json.')
+    }
     for (const re of [/"PreToolUse"/g, /\.claude\/hooks\//g])
       if (count(allNew, re) < count(allOld, re)) fail('this removes or renames a hook in settings.json.')
   }
