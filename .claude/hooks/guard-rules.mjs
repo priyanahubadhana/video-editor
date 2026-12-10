@@ -23,6 +23,13 @@ const readProject = (rel) => {
 }
 
 const isInbox = (x) => /^inbox(\/|$)/.test(N(String(x).replace(/^[a-z-]+=/i, '')))
+// Destination of cp/mv/install/rsync: the -t / --target-directory value, else the last non-option word.
+const destOf = (rest) => {
+  const i = rest.findIndex((x) => x === '-t' || /^--target-directory(=|$)/.test(x))
+  if (i >= 0) return rest[i].includes('=') ? rest[i].split('=').slice(1).join('=') : rest[i + 1] || ''
+  const plain = rest.filter((x) => !x.startsWith('-'))
+  return plain[plain.length - 1] || ''
+}
 const GIT_UNDO = 'this throws away unsaved changes.'
 
 function checkBash(w) {
@@ -83,7 +90,16 @@ function checkBash(w) {
     const m = x.match(/^\d*>>?(.*)$/)
     if (m && isInbox((m[1] || w[i + 1] || '').trim())) fail('this writes into inbox/, the raw footage folder.')
   })
-  // Rule 7: the test script in package.json.
+  // Rule 7: the test script in package.json. A Bash write to package.json is blocked, except a
+  // version bump with sed/perl (s/0.1.0/0.2.0/).
+  const isPkg = (x) => /(^|\/)package\.json$/.test(N(String(x).replace(/^\d*>>?/, '').replace(/^of=/, '')))
+  const VERSION_EXPR = /^s([/|#,])\d+(\.\d+)*\1\d+(\.\d+)*\1g?$/
+  if (/^(sed|perl)$/.test(c0) && has(/^-[a-z]*i/) && rest.some(isPkg)) {
+    const exprs = rest.filter((x) => !x.startsWith('-') && !isPkg(x))
+    if (!exprs.length || !exprs.every((x) => VERSION_EXPR.test(x))) fail('this rewrites package.json (only a version bump is allowed here).')
+  } else if (/^(tee|dd|truncate|mv|move|rm|unlink|del|ren|rename)$/.test(c0) && rest.some(isPkg)) fail('this rewrites package.json.')
+  else if (/^(cp|copy|install|ln|rsync)$/.test(c0) && isPkg(destOf(rest))) fail('this overwrites package.json.')
+  if (w.some((x, i) => /^\d*>>?/.test(x) && isPkg(x.replace(/^\d*>>?/, '') || w[i + 1] || ''))) fail('this redirects into package.json.')
   if (c0 === 'npm' && rest[0] === 'pkg' && /scripts\.(pre|post)?test\b/.test(rest.join(' ')) && /^(set|delete)$/.test(rest[1] || ''))
     fail('this changes the "test" script in package.json.')
 }
