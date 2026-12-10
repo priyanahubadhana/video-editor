@@ -65,4 +65,16 @@ describe('learnStep.parse', () => {
     expect(parseStepArgs(learnStep, [folder, '--name', 'warm', '--out', 'styles']).name).toBe('warm')
     expect(parseStepArgs(learnStep, [folder, '--name', 'warm', '--out', 'styles']).outDir).toBe('styles')
   })
+
+  it.each([
+    ['a built-in name', ['--name', 'punchy'], '"punchy" cannot name a style'],
+    ['a name with spaces', ['--name', 'Ali Like'], '"Ali Like" cannot name a style'],
+    ['an empty --out', ['--name', 'mine', '--out', ''], '--out needs a folder'],
+  ])('refuses %s (exit 1) before anything runs', (_what, flags, message) => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'one.mp4'), 'x')
+
+    expect(() => parseStepArgs(learnStep, [folder, ...flags])).toThrow(message)
+  })
+
 })
