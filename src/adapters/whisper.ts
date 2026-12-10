@@ -50,6 +50,7 @@ export function createTranscriber(env: NodeJS.ProcessEnv): Transcriber {
 
 /** The owner-facing sentence for a Python run that failed; the raw stderr goes to the error's details only. */
 function explainFailure(stderr: string): string {
+  if (/ModuleNotFoundError.*pywhispercpp/.test(stderr)) return 'Whisper is not installed. Install it with: pip install pywhispercpp'
   if (/failed to (load|open)|bad magic|invalid model/i.test(stderr)) {
     return 'The speech model file looks broken or incomplete: download ggml-base.en.bin again into models/.'
   }
