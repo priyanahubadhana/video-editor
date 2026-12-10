@@ -204,6 +204,7 @@ function captionLines(caption: LearnedCaption | undefined, videos: readonly Vide
     ...(caption.landscape === undefined ? [] : [`- Captions${seenIn('landscape')}: ${look(caption.landscape, LAYOUT_HEIGHT.landscape)}`]),
     ...(caption.shorts === undefined ? [] : [`- Shorts captions${seenIn('shorts')}: ${look(caption.shorts, LAYOUT_HEIGHT.shorts)}`]),
     `- Captions, not learned (unsure): the spoken word's colour (set to the text colour, so it stays readable), the bar under it and the longest line in letters come from ${base}.`,
+    '- The spoken word will not be highlighted in your edits; its colour was not learned.',
   ]
 }
 
