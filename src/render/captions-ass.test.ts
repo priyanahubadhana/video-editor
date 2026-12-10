@@ -229,4 +229,13 @@ describe('buildAss', () => {
     const sizes = rows.filter((r) => r.startsWith('Style: ')).map((r) => Number(r.split(',')[2]) / LINE_BOX_EM)
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(0.8 * 96 - 1)
   })
+
+  it('shrinks one word too long for the Shorts band, since it cannot wrap, to stay inside x 110 to 830', () => {
+    const spot = placed(buildAss([line('Supercalifragilistic', 0, 1)], { width: 1080, height: 1920 }))
+
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(110)
+    expect(spot.pillRight).toBeLessThanOrEqual(830)
+    expect(spot.textLeft).toBeGreaterThanOrEqual(110)
+    expect(spot.textRight).toBeLessThanOrEqual(830)
+  })
 })
