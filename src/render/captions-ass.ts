@@ -85,7 +85,7 @@ function wrapLine(line: CaptionLine): [CaptionLine, CaptionLine] | undefined {
 /** Lays a caption line out as one row, or as two stacked rows of one size when one row would shrink below SHRINK_LIMIT. */
 function rowsFor(line: CaptionLine, layout: CaptionLayout, centreY: number, safeArea: SafeArea): Row[] {
   const single = fittedSizePx(line.text, layout.sizePx, safeArea)
-  const halves = single < layout.sizePx * SHRINK_LIMIT ? wrapLine(line) : undefined
+  const halves = layout.wraps && single < layout.sizePx * SHRINK_LIMIT ? wrapLine(line) : undefined
   if (halves === undefined) return [{ line, sizePx: single, centreY }]
   const sizePx = Math.min(...halves.map((half) => fittedSizePx(half.text, layout.sizePx, safeArea)))
   const step = (PILL.height + ROW_GAP) * sizePx

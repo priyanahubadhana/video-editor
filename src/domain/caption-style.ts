@@ -8,6 +8,8 @@ export interface CaptionLayout {
   readonly centerY: number
   /** How many words and characters one caption line may hold. */
   readonly limits: LineLimits
+  /** Whether a line that will not fit at 80% size may be split into two stacked pills (Shorts only; landscape shrinks instead). */
+  readonly wraps: boolean
 }
 
 export const CAPTION_FONT = {
@@ -27,10 +29,10 @@ export const CAPTION_COLOURS = {
 } as const
 
 /** The 16:9 layout: 72 px, centred at 83% of the height. */
-export const LANDSCAPE_LAYOUT: CaptionLayout = { sizePx: 72, centerY: 0.83, limits: LANDSCAPE_LIMITS }
+export const LANDSCAPE_LAYOUT: CaptionLayout = { sizePx: 72, centerY: 0.83, limits: LANDSCAPE_LIMITS, wraps: false }
 
 /** The 9:16 Shorts layout on a 1920-high frame: 96 px, centred at 55% of the height, clear of the buttons. */
-export const SHORTS_LAYOUT: CaptionLayout = { sizePx: 96, centerY: 0.55, limits: SHORTS_LIMITS }
+export const SHORTS_LAYOUT: CaptionLayout = { sizePx: 96, centerY: 0.55, limits: SHORTS_LIMITS, wraps: true }
 /** The Shorts layout's reference frame and the band the pills must stay in on it (x 110 to 830 of 1080). */
 const SHORTS_FRAME = { width: 1080, height: 1920, left: 110, right: 830 } as const
 const LANDSCAPE_FRAME_HEIGHT = 1080
