@@ -24,4 +24,10 @@ describe('readCaption', () => {
   ])('finds no caption in %s', (_what, frame) => {
     expect(readCaption(frame)).toBeUndefined()
   })
+  it('reads two stacked boxes of one colour as one wrapped caption: its middle between them, the words of both', () => {
+    const caption = readCaption(captionFrame({ width: 304, height: 540, centreY: 0.55, capPx: 18, words: 2, letters: 2, stacked: true }))
+
+    expect(caption === undefined ? undefined : { middle: (caption.top + caption.bottom) / 2 / 540, words: caption.words, capPx: caption.capPx })
+      .toEqual({ middle: expect.closeTo(0.55, 2) as number, words: 4, capPx: 18 })
+  })
 })
