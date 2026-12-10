@@ -270,4 +270,12 @@ describe('buildAss', () => {
     expect(spot.pillRight).toBeLessThanOrEqual(1026)
     expect((spot.pillLeft + spot.pillRight) / 2).toBeCloseTo(540, -1) // centred on the frame
   })
+
+  it('scales the Shorts band by the width: 1000x1800 (9:16 within 5%) keeps pills inside x 102 to 769', () => {
+    const spot = placed(buildAss([line('Supercalifragilistic', 0, 1)], { width: 1000, height: 1800 }))
+
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(102) // 110/1080 of 1000
+    expect(spot.pillRight).toBeLessThanOrEqual(769) // 830/1080 of 1000
+    expect((spot.pillLeft + spot.pillRight) / 2).toBeCloseTo(435, -1)
+  })
 })
