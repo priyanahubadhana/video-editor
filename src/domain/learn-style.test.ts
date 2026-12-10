@@ -142,4 +142,10 @@ describe('learnStyle captions', () => {
     expect(report).toContain('- Captions: 3 words at a time, 83% down the screen, dark text on a cream box; text 72 px on a 1080-high frame.')
     expect(report).toContain("- Captions, not learned (unsure): the spoken word's colour (set to the text colour, so it stays readable), the bar under it and the longest line in letters come from normal.")
   })
+  it('says no captions were seen, and keeps the caption look out of the preset', () => {
+    const { preset, report } = learnStyle('mine', [video()])
+
+    expect(preset.caption).toBeUndefined()
+    expect(report).toContain('- Captions: none seen, so the caption look comes from normal (unsure, not learned). Captions without a box around the words are not read yet.')
+  })
 })
