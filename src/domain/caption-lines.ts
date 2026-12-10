@@ -4,6 +4,7 @@ import type { Word } from './words.ts'
 export interface CaptionLine { readonly text: string; readonly start: number; readonly end: number; readonly words: readonly Word[] }
 
 const MAX_WORDS = 3
+const MAX_CHARACTERS = 22
 
 const toLine = (words: readonly Word[]): CaptionLine => ({
   text: words.map((word) => word.text).join(' '),
@@ -12,12 +13,14 @@ const toLine = (words: readonly Word[]): CaptionLine => ({
   words,
 })
 
+const textLength = (words: readonly Word[]): number => words.map((word) => word.text).join(' ').length
+
 /** Groups spoken words into short caption lines. Pure. */
 export function groupLines(words: readonly Word[]): CaptionLine[] {
   const groups: Word[][] = []
   for (const word of words) {
     const current = groups[groups.length - 1]
-    if (current !== undefined && current.length < MAX_WORDS) current.push(word)
+    if (current !== undefined && current.length < MAX_WORDS && textLength([...current, word]) <= MAX_CHARACTERS) current.push(word)
     else groups.push([word])
   }
   return groups.map(toLine)
