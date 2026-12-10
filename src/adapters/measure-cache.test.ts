@@ -47,4 +47,15 @@ describe('fileMeasureCache', () => {
 
     expect([readdirSync(inbox), cache.read(video)]).toEqual([[], undefined])
   })
+
+  it('keeps one file, never overwritten, when two runs keep the same video at once', async () => {
+    const { video, cacheDir } = setup()
+    const first = fileMeasureCache(cacheDir, () => 'ffmpeg 7.1')
+    const second = fileMeasureCache(cacheDir, () => 'ffmpeg 7.1')
+
+    await Promise.all([async () => first.write(video, MEASURES), async () => second.write(video, { ...MEASURES, words: 81 })].map((write) => write()))
+
+    expect([readdirSync(cacheDir).length, first.read(video)]).toEqual([1, MEASURES])
+  })
 })
+
