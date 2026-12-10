@@ -51,3 +51,21 @@ describe('render command lines', () => {
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })
+
+describe('render without libx264', () => {
+  it('says plainly that this ffmpeg cannot encode H.264, before any part is rendered', async () => {
+    const dir = makeTempDir('render-no-x264-')
+    try {
+      const started: string[] = []
+      const ffmpeg = createFfmpeg(
+        (_tool, args) => ({ stdout: args.includes('-encoders') ? ' V....D libopenh264  OpenH264 H.264\n' : '48000\n', stderr: '' }),
+        async (tool) => { started.push(tool) },
+      )
+
+      const render = ffmpeg.render('talk.mp4', planRender([{ start: 0, end: 1 }], { fps: 25 }), join(dir, 'talk.cut.mp4'))
+
+      await expect(render).rejects.toThrow(/libx264.*H\.264/)
+      expect(started).toEqual([])
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+})
