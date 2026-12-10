@@ -1,21 +1,14 @@
-import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { rmSync } from 'node:fs'
-import { afterEach, describe, expect, it } from 'vitest'
-import { makeClip, makeTempDir, probeSeconds, probeStreamSeconds } from '../src/testing/make-clip.ts'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { makeClip, probeSeconds, probeStreamSeconds } from '../src/testing/make-clip.ts'
+import { parseCutList } from '../src/cut-list.ts'
+import { cut, useTempDirs } from '../src/testing/run-cli.ts'
 
-const cli = resolve(import.meta.dirname, '../src/cli.ts')
 const frame = 1 / 25
 
-function cut(cwd: string, clip: string, ...options: string[]) {
-  return spawnSync('node', [cli, 'cut', clip, ...options], { cwd, encoding: 'utf8' })
-}
-
 describe('cut command end to end', () => {
-  const dirs: string[] = []
-  const tempDir = (): string => { const dir = makeTempDir('cut-e2e-'); dirs.push(dir); return dir }
-  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+  const tempDir = useTempDirs('cut-e2e-')
 
   it('removes a 2 s pause: output length is the planned length within one frame, JSON lists the parts', () => {
     const dir = tempDir()
@@ -26,15 +19,15 @@ describe('cut command end to end', () => {
     const result = cut(dir, clip)
 
     expect(result.status, result.stderr).toBe(0)
-    const list = JSON.parse(readFileSync(join(dir, 'out/talk.cut.json'), 'utf8'))
+    const list = parseCutList(readFileSync(join(dir, 'out/talk.cut.json'), 'utf8'))
     expect(list.style).toBe('normal')
     expect(list.noiseDb).toBe(-35)
     expect(list.parts).toHaveLength(2)
-    expect(list.parts[0].start).toBe(0)
-    expect(list.parts[0].end).toBeCloseTo(1.12, 1)
-    expect(list.parts[1].start).toBeCloseTo(2.88, 1)
-    expect(list.parts[1].end).toBeCloseTo(4, 1)
-    const planned = list.parts.reduce((sum: number, p: { start: number; end: number }) => sum + p.end - p.start, 0)
+    expect(list.parts[0]?.start).toBe(0)
+    expect(list.parts[0]?.end).toBeCloseTo(1.12, 1)
+    expect(list.parts[1]?.start).toBeCloseTo(2.88, 1)
+    expect(list.parts[1]?.end).toBeCloseTo(4, 1)
+    const planned = list.parts.reduce((sum, p) => sum + p.end - p.start, 0)
     expect(existsSync(join(dir, 'out/talk.cut.mp4'))).toBe(true)
     expect(Math.abs(probeSeconds(join(dir, 'out/talk.cut.mp4')) - planned)).toBeLessThanOrEqual(frame)
     expect(list.outputSeconds).toBeCloseTo(planned, 2)
@@ -60,7 +53,7 @@ describe('cut command end to end', () => {
     const result = cut(dir, clip)
 
     expect(result.status, result.stderr).toBe(0)
-    const list = JSON.parse(readFileSync(join(dir, 'out/long-audio.cut.json'), 'utf8'))
+    const list = parseCutList(readFileSync(join(dir, 'out/long-audio.cut.json'), 'utf8'))
     const output = join(dir, 'out/long-audio.cut.mp4')
     const video = probeStreamSeconds(output, 'v')
     const audio = probeStreamSeconds(output, 'a')
@@ -79,7 +72,7 @@ describe('cut command end to end', () => {
       const runDir = tempDir()
       const result = cut(runDir, clip, '--style', style)
       expect(result.status, result.stderr).toBe(0)
-      return JSON.parse(readFileSync(join(runDir, 'out/talk.cut.json'), 'utf8')).parts.length
+      return parseCutList(readFileSync(join(runDir, 'out/talk.cut.json'), 'utf8')).parts.length
     }
 
     expect(partCount('calm')).toBe(1)
@@ -105,7 +98,7 @@ describe('cut command end to end', () => {
     const clip = makeClip(dir, 'hum.mp4', [
       { kind: 'tone', seconds: 1 }, { kind: 'tone', seconds: 2, volume: 0.18 }, { kind: 'tone', seconds: 1 },
     ])
-    const readList = (runDir: string) => JSON.parse(readFileSync(join(runDir, 'out/hum.cut.json'), 'utf8'))
+    const readList = (runDir: string) => parseCutList(readFileSync(join(runDir, 'out/hum.cut.json'), 'utf8'))
     const defaultDir = tempDir()
     const noiseDir = tempDir()
 
@@ -137,5 +130,6 @@ describe('cut command end to end', () => {
     it('--noise with an empty value', () => rejected(['--noise', ''], '--noise needs a number'))
     it('--noise with a non-numeric value', () => rejected(['--noise', 'loud'], '--noise needs a number'))
     it('an unknown flag lists the valid flags', () => rejected(['--stlye', 'punchy'], '--style, --noise'))
+    it('a repeated flag is an error', () => rejected(['--style', 'calm', '--style', 'punchy'], '--style given twice'))
   })
 })

@@ -57,3 +57,25 @@ export function makeVideoOnlyClip(dir: string, name: string, seconds: number): s
   ])
   return path
 }
+
+/** Writes a clip with an audio track only (no video); the file type follows `name` (.wav, .mp3). */
+export function makeAudioOnlyClip(dir: string, name: string, seconds: number): string {
+  const path = join(dir, name)
+  execFileSync('ffmpeg', [
+    '-y', '-loglevel', 'error', '-f', 'lavfi', '-t', String(seconds), '-i', 'sine=frequency=440:sample_rate=48000', path,
+  ])
+  return path
+}
+
+/** Writes an .mp3 with a tone and a cover picture attached (an attached picture, not a real video track). */
+export function makeMp3WithCoverArt(dir: string, name: string, seconds: number): string {
+  const path = join(dir, name)
+  execFileSync('ffmpeg', [
+    '-y', '-loglevel', 'error',
+    '-f', 'lavfi', '-t', String(seconds), '-i', 'sine=frequency=440:sample_rate=48000',
+    '-f', 'lavfi', '-i', 'color=c=red:size=64x64:d=1',
+    '-map', '0:a', '-map', '1:v', '-frames:v', '1', '-c:a', 'libmp3lame', '-c:v', 'mjpeg',
+    '-disposition:v', 'attached_pic', path,
+  ])
+  return path
+}

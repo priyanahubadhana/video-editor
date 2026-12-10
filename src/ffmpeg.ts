@@ -1,12 +1,14 @@
 import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { CutError } from './cut-error.ts'
-import type { SpeechPart } from './planner/plan-cuts.ts'
+import type { SpeechPart } from './planner/speech-part.ts'
 import type { CutSettings } from './settings.ts'
 
 export interface ClipInfo { readonly seconds: number; readonly fps: number }
 
 /** The one place that talks to ffmpeg and ffprobe. */
 export interface Ffmpeg {
+  /** Throws a CutError (exit 1) when the file is missing or has no video. */
   probe(clip: string): ClipInfo
   hasAudio(clip: string): boolean
   /** Raw `silencedetect` stderr for the clip. */
@@ -36,11 +38,12 @@ export function buildFilterGraph(parts: readonly SpeechPart[]): string {
 /** Reads ffprobe's JSON at the boundary into a ClipInfo; the length comes from the video stream (the container may be longer). */
 export function parseProbe(json: string, clip: string): ClipInfo {
   const fail = (why: string): never => { throw new Error(`Cannot read ${clip}: ${why}`) }
+  const noVideo = (): never => { throw new CutError(`Cannot read ${clip}: no video in this file (no video stream), so there is nothing to cut.`, 1) }
   let data: unknown
   try { data = JSON.parse(json) } catch { return fail('ffprobe gave unreadable output') }
   const root = isRecord(data) ? data : fail('ffprobe gave unexpected output')
   const stream = Array.isArray(root.streams) ? root.streams[0] : undefined
-  if (stream === undefined) return fail('no video stream')
+  if (stream === undefined) return noVideo()
   if (!isRecord(stream) || typeof stream.r_frame_rate !== 'string') return fail('no frame rate')
   const [num, den] = stream.r_frame_rate.split('/').map(Number)
   const fps = (num ?? NaN) / (den ?? 1)
@@ -59,7 +62,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function run(tool: 'ffmpeg' | 'ffprobe', args: readonly string[]): { stdout: string; stderr: string } {
   const result = spawnSync(tool, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   if (result.error !== undefined) {
-    const missing = (result.error as NodeJS.ErrnoException).code === 'ENOENT'
+    const missing = 'code' in result.error && result.error.code === 'ENOENT'
     throw new CutError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${result.error.message}`, 2)
   }
   if (result.status !== 0) {
@@ -71,8 +74,9 @@ function run(tool: 'ffmpeg' | 'ffprobe', args: readonly string[]): { stdout: str
 
 export const realFfmpeg: Ffmpeg = {
   probe(clip) {
+    if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
     const { stdout } = run('ffprobe', [
-      '-v', 'error', '-select_streams', 'v:0',
+      '-v', 'error', '-select_streams', 'V:0',
       '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
     ])
     return parseProbe(stdout, clip)

@@ -1,26 +1,17 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { makeClip, makeTempDir, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { parseCutList } from '../src/cut-list.ts'
+import { makeRenderFailingBin } from '../src/testing/fake-ffmpeg.ts'
+import { makeAudioOnlyClip, makeClip, makeMp3WithCoverArt, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
+import { cliPath, cut, cutWithEnv, useTempDirs } from '../src/testing/run-cli.ts'
 
-const cli = resolve(import.meta.dirname, '../src/cli.ts')
-
-/** Runs the CLI with an empty PATH, so ffmpeg and ffprobe cannot be found (nothing is uninstalled). */
-function cutWithoutFfmpeg(cwd: string, clip: string, emptyBin: string) {
-  return spawnSync(process.execPath, [cli, 'cut', clip], { cwd, encoding: 'utf8', env: { PATH: emptyBin } })
-}
-
-function cut(cwd: string, clip: string, ...options: string[]) {
-  return spawnSync('node', [cli, 'cut', clip, ...options], { cwd, encoding: 'utf8' })
-}
 const sha = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex')
 
 describe('cut command safety (end to end)', () => {
-  const dirs: string[] = []
-  const tempDir = (): string => { const dir = makeTempDir('cut-safety-'); dirs.push(dir); return dir }
-  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+  const tempDir = useTempDirs('cut-safety-')
   const pause = [{ kind: 'tone', seconds: 1 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 1 }] as const
 
   it('running twice writes .cut.mp4 and .cut-2.mp4 and leaves the first file unchanged', () => {
@@ -41,7 +32,7 @@ describe('cut command safety (end to end)', () => {
     const dir = tempDir()
     const clip = makeClip(dir, 'talk.mp4', pause)
     const run = () => new Promise<number | null>((done) => {
-      spawn('node', [cli, 'cut', clip], { cwd: dir, stdio: 'ignore' }).on('close', done)
+      spawn('node', [cliPath, 'cut', clip], { cwd: dir, stdio: 'ignore' }).on('close', done)
     })
 
     const codes = await Promise.all([run(), run(), run()])
@@ -51,7 +42,7 @@ describe('cut command safety (end to end)', () => {
       'talk.cut-2.json', 'talk.cut-2.mp4', 'talk.cut-3.json', 'talk.cut-3.mp4', 'talk.cut.json', 'talk.cut.mp4',
     ])
     for (const name of ['talk.cut', 'talk.cut-2', 'talk.cut-3']) {
-      expect(JSON.parse(readFileSync(join(dir, `out/${name}.json`), 'utf8')).parts.length).toBeGreaterThan(0)
+      expect(parseCutList(readFileSync(join(dir, `out/${name}.json`), 'utf8')).parts.length).toBeGreaterThan(0)
       expect(probeSeconds(join(dir, `out/${name}.mp4`))).toBeGreaterThan(0)
     }
   })
@@ -80,6 +71,29 @@ describe('cut command safety (end to end)', () => {
     expect(existsSync(join(dir, 'out'))).toBe(false)
   })
 
+  it.each(['talk.wav', 'talk.mp3'])('an audio-only file (%s) exits 1 with "no video in this file" and writes nothing', (name) => {
+    const dir = tempDir()
+    const clip = makeAudioOnlyClip(dir, name, 2)
+
+    const result = cut(dir, clip)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('no video in this file')
+    expect(result.stderr).not.toContain('    at ')
+    expect(existsSync(join(dir, 'out'))).toBe(false)
+  })
+
+  it('an mp3 with cover art counts as audio-only: exits 1 with "no video in this file" and writes nothing', () => {
+    const dir = tempDir()
+    const clip = makeMp3WithCoverArt(dir, 'song.mp3', 2)
+
+    const result = cut(dir, clip)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('no video in this file')
+    expect(existsSync(join(dir, 'out'))).toBe(false)
+  })
+
   it('an all-silent clip exits 1 with a plain message and writes nothing', () => {
     const dir = tempDir()
     const clip = makeClip(dir, 'quiet.mp4', [{ kind: 'silence', seconds: 3 }])
@@ -101,7 +115,7 @@ describe('cut command safety (end to end)', () => {
     expect(result.status, result.stderr).toBe(0)
     expect(result.stdout).toContain('nothing to cut')
     expect(Math.abs(probeSeconds(join(dir, 'out/steady.cut.mp4')) - probeSeconds(clip))).toBeLessThanOrEqual(1 / 25)
-    expect(JSON.parse(readFileSync(join(dir, 'out/steady.cut.json'), 'utf8')).parts).toHaveLength(1)
+    expect(parseCutList(readFileSync(join(dir, 'out/steady.cut.json'), 'utf8')).parts).toHaveLength(1)
   })
 
   it('leaves the raw clip byte for byte unchanged after a normal run, a no-pause run and a failed run', () => {
@@ -224,7 +238,7 @@ describe('cut command safety (end to end)', () => {
     const emptyBin = join(dir, 'empty-bin')
     mkdirSync(emptyBin)
 
-    const result = cutWithoutFfmpeg(dir, clip, emptyBin)
+    const result = cutWithEnv(dir, clip, { PATH: emptyBin })
 
     expect(result.status).toBe(2)
     expect(result.stderr).toContain('ffprobe')
@@ -245,5 +259,18 @@ describe('cut command safety (end to end)', () => {
     expect(result.stderr).toContain('broken.mp4')
     expect(result.stderr).not.toContain('    at ')
     expect(existsSync(join(dir, 'out'))).toBe(false)
+  })
+
+  it('a render failure exits 2 with ffmpeg\'s last lines and leaves no .mp4 or .json behind', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause)
+    const bin = makeRenderFailingBin(dir)
+
+    const result = cutWithEnv(dir, clip, { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` })
+
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('fake render failed')
+    expect(result.stderr).not.toContain('    at ')
+    expect(readdirSync(join(dir, 'out'))).toEqual([])
   })
 })

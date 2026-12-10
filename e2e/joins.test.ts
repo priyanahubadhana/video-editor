@@ -1,23 +1,21 @@
-import { spawnSync } from 'node:child_process'
-import { readFileSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
 import { SAMPLE_RATE, decodeAudio, peakAround } from '../src/testing/decode-audio.ts'
-import { makeClip, makeTempDir, probeStreamSeconds } from '../src/testing/make-clip.ts'
+import { makeClip, probeStreamSeconds } from '../src/testing/make-clip.ts'
+import { parseCutList } from '../src/cut-list.ts'
+import type { SpeechPart } from '../src/planner/speech-part.ts'
+import { cut, useTempDirs } from '../src/testing/run-cli.ts'
 
-const cli = resolve(import.meta.dirname, '../src/cli.ts')
-
-interface Part { start: number; end: number }
-
-function cutClip(dir: string, clip: string, name: string, ...options: string[]): { output: string; parts: Part[] } {
-  const result = spawnSync('node', [cli, 'cut', clip, ...options], { cwd: dir, encoding: 'utf8' })
+function cutClip(dir: string, clip: string, name: string, ...options: string[]): { output: string; parts: readonly SpeechPart[] } {
+  const result = cut(dir, clip, ...options)
   expect(result.status, result.stderr).toBe(0)
-  const parts: Part[] = JSON.parse(readFileSync(join(dir, `out/${name}.cut.json`), 'utf8')).parts
+  const { parts } = parseCutList(readFileSync(join(dir, `out/${name}.cut.json`), 'utf8'))
   return { output: join(dir, `out/${name}.cut.mp4`), parts }
 }
 
 /** Output-clip times of every join, from the cut list. */
-function joinTimes(parts: readonly Part[]): number[] {
+function joinTimes(parts: readonly SpeechPart[]): number[] {
   const times: number[] = []
   let elapsed = 0
   for (const part of parts.slice(0, -1)) { elapsed += part.end - part.start; times.push(elapsed) }
@@ -25,9 +23,7 @@ function joinTimes(parts: readonly Part[]): number[] {
 }
 
 describe('smooth joins', () => {
-  const dirs: string[] = []
-  const tempDir = (): string => { const dir = makeTempDir('joins-e2e-'); dirs.push(dir); return dir }
-  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+  const tempDir = useTempDirs('joins-e2e-')
 
   it('audio within 2 ms of a join is near zero (no click)', () => {
     const dir = tempDir()
