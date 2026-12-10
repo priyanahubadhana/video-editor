@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseCutList } from '../src/cut-list.ts'
 import { makeRenderFailingBin } from '../src/testing/fake-ffmpeg.ts'
-import { makeAudioOnlyClip, makeClip, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
+import { makeAudioOnlyClip, makeClip, makeMp3WithCoverArt, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
 import { cliPath, cut, cutWithEnv, useTempDirs } from '../src/testing/run-cli.ts'
 
 const sha = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex')
@@ -80,6 +80,17 @@ describe('cut command safety (end to end)', () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('no video in this file')
     expect(result.stderr).not.toContain('    at ')
+    expect(existsSync(join(dir, 'out'))).toBe(false)
+  })
+
+  it('an mp3 with cover art counts as audio-only: exits 1 with "no video in this file" and writes nothing', () => {
+    const dir = tempDir()
+    const clip = makeMp3WithCoverArt(dir, 'song.mp3', 2)
+
+    const result = cut(dir, clip)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('no video in this file')
     expect(existsSync(join(dir, 'out'))).toBe(false)
   })
 
