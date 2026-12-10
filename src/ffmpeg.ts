@@ -40,8 +40,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+/** Runs one tool to the end and returns what it printed; throws a CutError when it cannot run or fails. */
+export type RunTool = (tool: 'ffmpeg' | 'ffprobe', args: readonly string[]) => { stdout: string; stderr: string }
+
 /** Runs one tool; a missing tool or a non-zero exit becomes a CutError (exit 2) with the tool's last stderr lines. */
-function run(tool: 'ffmpeg' | 'ffprobe', args: readonly string[]): { stdout: string; stderr: string } {
+const spawnTool: RunTool = (tool, args) => {
   const result = spawnSync(tool, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   if (result.error !== undefined) {
     const missing = 'code' in result.error && result.error.code === 'ENOENT'
@@ -54,44 +57,47 @@ function run(tool: 'ffmpeg' | 'ffprobe', args: readonly string[]): { stdout: str
   return { stdout: result.stdout, stderr: result.stderr }
 }
 
-export const realFfmpeg: Ffmpeg = {
-  probe(clip) {
-    if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
-    const { stdout } = run('ffprobe', [
-      '-v', 'error', '-select_streams', 'V:0',
-      '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
-    ])
-    return parseProbe(stdout, clip)
-  },
-  hasAudio(clip) {
-    const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
-    return stdout.trim() !== ''
-  },
-  detectSilence(clip, settings) {
-    return run('ffmpeg', [
-      '-hide_banner', '-nostats', '-i', clip, '-vn',
-      '-af', `silencedetect=noise=${settings.noiseDb}dB:d=${settings.minSilence}`, '-f', 'null', '-',
-    ]).stderr
-  },
-  render(clip, plan, output) {
-    // Memory stays flat because each segment is its own ffmpeg run, and no command line grows with the number of parts:
-    // the segments are joined through a list file.
-    const work = mkdtempSync(join(dirname(output), `.${basename(output)}.parts-`))
-    try {
-      const names = plan.segments.map((segment, i) => {
-        const name = `part-${String(i + 1).padStart(5, '0')}.mkv`
-        run('ffmpeg', segmentArgs(clip, segment, plan.fps, join(work, name)))
-        return name
-      })
-      writeFileSync(join(work, 'parts.txt'), names.map((name) => `file '${name}'\n`).join(''))
-      run('ffmpeg', [
-        '-n', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(work, 'parts.txt'),
-        '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output,
+/** The ffmpeg adapter over any way of running the tools (tests pass a recorder). */
+export function createFfmpeg(run: RunTool): Ffmpeg {
+  return {
+    probe(clip) {
+      if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
+      const { stdout } = run('ffprobe', [
+        '-v', 'error', '-select_streams', 'V:0',
+        '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
       ])
-    } finally {
-      rmSync(work, { recursive: true, force: true })
-    }
-  },
+      return parseProbe(stdout, clip)
+    },
+    hasAudio(clip) {
+      const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
+      return stdout.trim() !== ''
+    },
+    detectSilence(clip, settings) {
+      return run('ffmpeg', [
+        '-hide_banner', '-nostats', '-i', clip, '-vn',
+        '-af', `silencedetect=noise=${settings.noiseDb}dB:d=${settings.minSilence}`, '-f', 'null', '-',
+      ]).stderr
+    },
+    render(clip, plan, output) {
+      // Memory stays flat because each segment is its own ffmpeg run, and no command line grows with the number of parts:
+      // the segments are joined through a list file.
+      const work = mkdtempSync(join(dirname(output), `.${basename(output)}.parts-`))
+      try {
+        const names = plan.segments.map((segment, i) => {
+          const name = `part-${String(i + 1).padStart(5, '0')}.mkv`
+          run('ffmpeg', segmentArgs(clip, segment, plan.fps, join(work, name)))
+          return name
+        })
+        writeFileSync(join(work, 'parts.txt'), names.map((name) => `file '${name}'\n`).join(''))
+        run('ffmpeg', [
+          '-n', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(work, 'parts.txt'),
+          '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output,
+        ])
+      } finally {
+        rmSync(work, { recursive: true, force: true })
+      }
+    },
+  }
 }
 
 /** One part: accurate seek, whole frames, join fades, lossless PCM audio (so the AAC encode happens once, at the end). */
@@ -108,3 +114,5 @@ function segmentArgs(clip: string, segment: RenderSegment, fps: number, output: 
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', output,
   ]
 }
+
+export const realFfmpeg: Ffmpeg = createFfmpeg(spawnTool)
