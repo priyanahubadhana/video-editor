@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
@@ -77,6 +77,25 @@ describe('runCaption', () => {
     expect(asked).toEqual([{ noiseDb: -35, minSilence: 0.2 }])
     expect(output.saved[0]?.words).toEqual([{ text: 'Product.', start: 1, end: 1.4 }])
     expect(output.saved[0]?.lines[0]?.end).toBe(1.5)
+  })
+})
+
+describe('runCaption work folder', () => {
+  const failures: readonly (readonly [string, Parameters<typeof runCaption>[0]['transcriber'], Partial<Parameters<typeof fakeFfmpeg>[0]>])[] = [
+    ['the transcriber fails', { transcribe: async () => { throw new UserError('Whisper is missing', 2) } }, {}],
+    ['no words are heard', fakeTranscriber([]), {}],
+    ['the silence detection fails', fakeTranscriber(spoken(['Hello'])), { detectSilence: () => { throw new UserError('ffmpeg failed', 2) } }],
+    ['the burn fails', fakeTranscriber(spoken(['Hello'])), { burnSubtitles: async () => { throw new UserError('ffmpeg failed', 2) } }],
+  ]
+
+  it.each(failures)('removes its temp folder when %s', async (_name, transcriber, overrides) => {
+    let wav = ''
+    const ffmpeg = fakeFfmpeg({ extractAudio: async (_clip, path) => { wav = path; writeFileSync(path, 'audio') }, ...overrides })
+
+    await runCaption({ video: 'talk.mp4', output: fakeOutputFolder<WordsFile>(), ffmpeg, transcriber }).catch(() => undefined)
+
+    expect(wav).not.toBe('')
+    expect(existsSync(dirname(wav))).toBe(false)
   })
 })
 
