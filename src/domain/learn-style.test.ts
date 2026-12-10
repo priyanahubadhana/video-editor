@@ -182,6 +182,14 @@ describe('learnStyle captions one video reads oddly', () => {
   })
 })
 
+describe('learnStyle spoken word', () => {
+  it('says plainly that the spoken word will not be highlighted in edits made with captions it learned', () => {
+    const { report } = learnStyle('mine', [video({ captions: captions() })])
+
+    expect(report).toContain('The spoken word will not be highlighted in your edits; its colour was not learned.')
+  })
+})
+
 describe('learnStyle titles', () => {
   it('says which videos showed titles, which are not read as captions', () => {
     const { preset, report } = learnStyle('mine', [video({ name: 'theirs.mp4', titles: true }), video({ name: 'other.mp4' })])
