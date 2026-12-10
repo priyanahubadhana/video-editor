@@ -1,15 +1,17 @@
 import { closeSync, existsSync, fstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
-import type { CutList } from './cut-list.ts'
 import { CutError } from './cut-error.ts'
 
-/** A name in the output folder that only this run owns: `<name>.mp4` (made at the end) and `<name>.json` for the cut list. */
+/** The finished files of a claim. */
+export interface OutputFiles { readonly videoPath: string; readonly jsonPath: string }
+
+/** A name in the output folder that only this run owns: `<name>.mp4` (made at the end) and `<name>.json` for the step's data. */
 export interface OutputClaim {
   /** Where to render: a temporary name next to the final one, so a half-made video never looks finished. */
   readonly videoPath: string
-  /** Renames the finished video to its final name, then saves the cut list; the claim is then final. */
-  commit(list: CutList): void
-  /** Gives the name back: removes the cut list and the partial video. */
+  /** Renames the finished video to its final name, then saves `data` as JSON next to it; the claim is then final. */
+  commit(data: unknown): OutputFiles
+  /** Gives the name back: removes the JSON and the partial video, but only files this run created. */
   abandon(): void
 }
 
@@ -17,8 +19,8 @@ export interface OutputClaim {
 export interface OutputFolder {
   /** Throws a CutError (exit 1) when the folder is, or leads into, `inbox/`. Touches nothing. */
   assertWritable(): void
-  /** Creates the folder if needed and claims a free `<base>.cut`, `<base>.cut-2`, ... name. */
-  claim(base: string): OutputClaim
+  /** Creates the folder if needed and claims a free `<base>.<step>`, `<base>.<step>-2`, ... name. */
+  claim(base: string, step: string): OutputClaim
 }
 
 /** The real path `path` would have: symlinks resolved on the part that exists, the rest appended as written. */
@@ -32,12 +34,12 @@ function realPathEvenIfMissing(path: string): string {
 const isInInbox = (path: string): boolean => path.split(sep).some((segment) => segment.toLowerCase() === 'inbox')
 
 /**
- * Claims `<base>.cut`, or `<base>.cut-2`, `-3`, ... by creating its .json with 'wx': only one process can win a name.
+ * Claims `<base>.<step>`, or `<base>.<step>-2`, `-3`, ... by creating its .json with 'wx': only one process can win a name.
  * A name whose .mp4 or partial .mp4 already exists is skipped, so abandoning never removes a file that was not made by this run.
  */
-function claimName(dir: string, base: string): OutputClaim {
+function claimName(dir: string, base: string, step: string): OutputClaim {
   for (let n = 1; ; n++) {
-    const name = n === 1 ? `${base}.cut` : `${base}.cut-${n}`
+    const name = n === 1 ? `${base}.${step}` : `${base}.${step}-${n}`
     const jsonPath = join(dir, `${name}.json`)
     const finalPath = join(dir, `${name}.mp4`)
     const videoPath = join(dir, `${name}.partial.mp4`)
@@ -54,12 +56,13 @@ function claimName(dir: string, base: string): OutputClaim {
     let settled = false
     return {
       videoPath,
-      commit(list) {
+      commit(data) {
         if (existsSync(finalPath)) throw new Error(`${finalPath} appeared while rendering; refusing to overwrite it`)
         renameSync(videoPath, finalPath)
-        writeFileSync(json, JSON.stringify(list, null, 2))
+        writeFileSync(json, JSON.stringify(data, null, 2))
         closeSync(json)
         settled = true
+        return { videoPath: finalPath, jsonPath }
       },
       abandon() {
         if (settled) return
@@ -86,9 +89,9 @@ export function realOutputFolder(dir: string): OutputFolder {
         throw new CutError(`Refusing to write into inbox/ (${real}): raw footage there is read-only. Use another --out folder.`, 1)
       }
     },
-    claim(base) {
+    claim(base, step) {
       mkdirSync(dir, { recursive: true })
-      return claimName(dir, base)
+      return claimName(dir, base, step)
     },
   }
 }

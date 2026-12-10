@@ -11,7 +11,7 @@ describe('realOutputFolder: giving a name back', () => {
     const dir = tempDir()
     writeFileSync(join(dir, 'talk.cut.partial.mp4'), 'the owner\'s own file')
 
-    const claim = realOutputFolder(dir).claim('talk')
+    const claim = realOutputFolder(dir).claim('talk', 'cut')
     claim.abandon()
 
     expect(readFileSync(join(dir, 'talk.cut.partial.mp4'), 'utf8')).toBe("the owner's own file")
@@ -21,7 +21,7 @@ describe('realOutputFolder: giving a name back', () => {
 
   it('never deletes a cut list that another program put in place of the one it claimed', () => {
     const dir = tempDir()
-    const claim = realOutputFolder(dir).claim('talk')
+    const claim = realOutputFolder(dir).claim('talk', 'cut')
     rmSync(join(dir, 'talk.cut.json'))
     writeFileSync(join(dir, 'talk.cut.json'), 'made by another program')
 
@@ -32,7 +32,7 @@ describe('realOutputFolder: giving a name back', () => {
 
   it('does nothing when asked to abandon a claim that was already committed', () => {
     const dir = tempDir()
-    const claim = realOutputFolder(dir).claim('talk')
+    const claim = realOutputFolder(dir).claim('talk', 'cut')
     writeFileSync(claim.videoPath, 'finished video')
     claim.commit({ source: '/a.mp4', style: 'normal', noiseDb: -35, sourceSeconds: 4, outputSeconds: 2, parts: [{ start: 0, end: 2 }] })
 

@@ -1,12 +1,13 @@
 import { isAbsolute, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import type { CutList } from './cut-list.ts'
 import { CutError, runCut } from './cut-command.ts'
 import { NORMAL_SETTINGS } from './settings.ts'
 import { fakeFfmpeg, fakeOutputFolder } from './testing/fakes.ts'
 
 describe('runCut with fakes', () => {
   it('renders the kept parts to the claimed name and saves the cut list', async () => {
-    const output = fakeOutputFolder()
+    const output = fakeOutputFolder<CutList>()
     const rendered: string[] = []
     const ffmpeg = fakeFfmpeg({ render: async (_clip, _parts, path) => { rendered.push(path) } })
 
@@ -19,7 +20,7 @@ describe('runCut with fakes', () => {
   })
 
   it('saves every setting that made the cuts in the cut list', async () => {
-    const output = fakeOutputFolder()
+    const output = fakeOutputFolder<CutList>()
 
     await runCut({ clip: 'inbox/talk.mp4', output, ffmpeg: fakeFfmpeg(), settings: NORMAL_SETTINGS })
 
@@ -27,7 +28,7 @@ describe('runCut with fakes', () => {
   })
 
   it('saves the source as an absolute path, so the cut list still finds it from another folder', async () => {
-    const output = fakeOutputFolder()
+    const output = fakeOutputFolder<CutList>()
 
     await runCut({ clip: join('inbox', 'talk.mp4'), output, ffmpeg: fakeFfmpeg(), settings: NORMAL_SETTINGS })
 

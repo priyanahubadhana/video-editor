@@ -1,4 +1,3 @@
-import type { CutList } from '../cut-list.ts'
 import type { Ffmpeg } from '../ffmpeg.ts'
 import type { OutputFolder } from '../output-folder.ts'
 
@@ -14,17 +13,18 @@ export function fakeFfmpeg(overrides: Partial<Ffmpeg> = {}): Ffmpeg {
 }
 
 /** A fake OutputFolder that records what happened instead of touching the disk. */
-export function fakeOutputFolder(): OutputFolder & { readonly events: string[]; readonly saved: CutList[] } {
+export function fakeOutputFolder<Saved = unknown>(): OutputFolder & { readonly events: string[]; readonly saved: Saved[] } {
   const events: string[] = []
-  const saved: CutList[] = []
+  const saved: Saved[] = []
   return {
     events, saved,
     assertWritable: () => { events.push('assertWritable') },
-    claim(base) {
+    claim(base, step) {
       events.push(`claim ${base}`)
+      const files = { videoPath: `/fake/${base}.${step}.mp4`, jsonPath: `/fake/${base}.${step}.json` }
       return {
-        videoPath: `/fake/${base}.cut.mp4`,
-        commit: (list) => { events.push('commit'); saved.push(list) },
+        videoPath: files.videoPath,
+        commit: (data) => { events.push('commit'); saved.push(data as Saved); return files },
         abandon: () => { events.push('abandon') },
       }
     },

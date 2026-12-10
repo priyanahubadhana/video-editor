@@ -30,7 +30,7 @@ export async function runCut({ clip, output, ffmpeg, settings, signal, onProgres
   if (parts.length === 0) throw new CutError(`${clip} has only silence, so there is nothing to keep.`, 1)
   const outputSeconds = parts.reduce((sum, part) => sum + part.end - part.start, 0)
 
-  const claim = output.claim(basename(clip, extname(clip)))
+  const claim = output.claim(basename(clip, extname(clip)), 'cut')
   try {
     await ffmpeg.render(clip, planRender(parts, { fps: info.fps }), claim.videoPath, { ...(signal === undefined ? {} : { signal }), ...(onProgress === undefined ? {} : { onProgress }) })
   } catch (error) {
