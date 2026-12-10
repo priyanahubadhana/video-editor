@@ -12,10 +12,24 @@ export function planCuts(clipSeconds: number, silences: readonly Silence[], sett
     speechStart = silence.end
   }
   if (speechStart < clipSeconds) parts.push({ start: speechStart, end: clipSeconds })
-  return parts.map((part) => ({
-    start: part.start === 0 ? 0 : round(part.start - settings.padding),
-    end: part.end === clipSeconds ? clipSeconds : round(part.end + settings.padding),
+  const padded = parts.map((part) => ({
+    start: Math.max(0, round(part.start - settings.padding)),
+    end: Math.min(clipSeconds, round(part.end + settings.padding)),
   }))
+  return mergeTouching(padded)
+}
+
+function mergeTouching(parts: readonly SpeechPart[]): SpeechPart[] {
+  const merged: SpeechPart[] = []
+  for (const part of parts) {
+    const last = merged[merged.length - 1]
+    if (last !== undefined && part.start <= last.end) {
+      merged[merged.length - 1] = { start: last.start, end: Math.max(last.end, part.end) }
+    } else {
+      merged.push(part)
+    }
+  }
+  return merged
 }
 
 function round(seconds: number): number {
