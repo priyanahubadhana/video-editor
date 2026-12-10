@@ -51,7 +51,7 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
     const { videos, skipped } = readVideoFolder(folder)
     return { folder, videos, ...(skipped.length === 0 ? {} : { skipped }), name: checkedName(name), outDir: flags.has('--out') ? outDirFrom(flags) : folder }
   },
-  async run({ videos, skipped = [], name, outDir }, env) {
+  async run({ folder, videos, skipped = [], name, outDir }, env) {
     const say = env.log ?? (() => {})
     const output = env.outputFolder(outDir)
     // refused before any measuring, so a wrong --out costs nothing
@@ -73,6 +73,10 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
       }
       return measured
     })
+    if (measures.length === 0) {
+      const which = videos.length === 1 ? `The one video in ${folder} could not be read` : `None of the ${videos.length} videos in ${folder} could be read`
+      throw new UserError(`${which} (${unreadable.map((video) => video.name).join(', ')}): ${videos.length === 1 ? 'it' : 'they'} may be broken or still downloading, so nothing was learned.`, 1)
+    }
     const { preset, report } = learnStyle(name, measures, [...skipped, ...unreadable])
     const made = await output.produce({ base: name, step: 'style', artifacts: ['md'] }, async (partials) => {
       partials.writeText('md', report)
