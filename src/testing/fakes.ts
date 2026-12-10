@@ -14,6 +14,7 @@ export function fakeFfmpeg(overrides: Partial<Ffmpeg> = {}): Ffmpeg {
     shotChanges: () => [],
     loudness: () => -16,
     greyFrame: (_clip, _seconds, size) => ({ ...size, pixels: new Uint8Array(size.width * size.height) }),
+    colourFrames: () => [],
     extractAudio: async () => {},
     reencode: async () => {},
     render: async () => {},

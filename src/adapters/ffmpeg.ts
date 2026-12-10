@@ -8,6 +8,7 @@ import { UserError } from '../domain/user-error.ts'
 import { evenSize, type VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
 import type { GreyFrame } from '../domain/punch-in.ts'
+import type { RgbFrame } from '../domain/caption-frames.ts'
 import type { Silence } from '../domain/speech-part.ts'
 import { frameAt } from '../render/join-frames.ts'
 import { parseSilences } from './parse-silences.ts'
@@ -30,6 +31,8 @@ export interface Ffmpeg {
   loudness(clip: string): number
   /** The frame showing at `seconds`, scaled to `size`, in shades of grey. */
   greyFrame(clip: string, seconds: number, size: VideoSize): GreyFrame
+  /** The frames from `from` for `seconds` seconds, `fps` a second, scaled to `size`, in colour. */
+  colourFrames(clip: string, span: { readonly from: number; readonly seconds: number; readonly fps: number }, size: VideoSize): RgbFrame[]
   /** Writes the first audio track of `clip` as a 16 kHz mono WAV at `wav` (a path that does not exist yet; never overwrites). */
   extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
   /**
@@ -206,6 +209,9 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       } finally {
         rmSync(work, { recursive: true, force: true })
       }
+    },
+    colourFrames() {
+      return []
     },
     async extractAudio(clip, wav, signal) {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)

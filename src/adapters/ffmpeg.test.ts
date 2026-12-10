@@ -208,3 +208,23 @@ describe('greyFrame', () => {
     expect(existsSync(written)).toBe(false)
   })
 })
+
+describe('colourFrames', () => {
+  it('gives the frames of a stretch, so many a second, as RGB bytes of the asked size, leaving no work file behind', () => {
+    let written = ''
+    let command = ''
+    const ffmpeg = createFfmpeg((_tool, args) => {
+      written = args[args.length - 1] ?? ''
+      command = args.join(' ')
+      writeFileSync(written, Buffer.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))
+      return { stdout: '', stderr: '' }
+    }, async () => {})
+
+    const frames = ffmpeg.colourFrames('talk.mp4', { from: 10, seconds: 10, fps: 2 }, { width: 2, height: 1 })
+
+    expect(frames).toEqual([{ width: 2, height: 1, pixels: new Uint8Array([1, 2, 3, 4, 5, 6]) }, { width: 2, height: 1, pixels: new Uint8Array([7, 8, 9, 10, 11, 12]) }])
+    expect(command).toContain('-ss 10 -t 10 -i talk.mp4')
+    expect(command).toContain('fps=2,scale=2:1:flags=area,format=rgb24')
+    expect(existsSync(written)).toBe(false)
+  })
+})
