@@ -132,4 +132,17 @@ describe('runZoom path attacks', () => {
     expect(readdirSync(join(dir, 'inbox'))).toEqual([])
     expect(result.videoPath).toBe(join(dir, 'out', 'talk.cut.zoom-2.mp4'))
   })
+
+  it.each([
+    ['a symlink that leads into inbox/', (dir: string) => { symlinkSync(join(dir, 'inbox'), join(dir, 'link')); return join(dir, 'link') }],
+    ['an upper-case INBOX folder (Windows names)', (dir: string) => join(dir, 'INBOX')],
+    ['a .. that climbs back into inbox/', (dir: string) => join(dir, 'out', '..', 'inbox')],
+  ])('refuses to write into %s and writes nothing', async (_what, outFolder) => {
+    const dir = setup()
+
+    await expect(runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output: realOutputFolder(outFolder(dir)), ffmpeg })).rejects.toThrow(/inbox/)
+
+    expect(readdirSync(join(dir, 'inbox'))).toEqual([])
+    expect(existsSync(join(dir, 'INBOX'))).toBe(false)
+  })
 })
