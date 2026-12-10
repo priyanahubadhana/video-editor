@@ -31,13 +31,15 @@ export function parseCutList(text: string): CutList {
     return typeof value === 'number' ? { [key]: value } : {}
   }
   return {
-    source, style, noiseDb, sourceSeconds, outputSeconds, parts: parts.map(parsePart).map(checkLength),
+    source, style, noiseDb, sourceSeconds, outputSeconds, parts: parts.map(parsePart).map(checkPart),
     ...optional('minSilence'), ...optional('padding'), ...optional('joinFadeSeconds'),
   }
 }
 
-function checkLength(part: SpeechPart, index: number): SpeechPart {
+function checkPart(part: SpeechPart, index: number, parts: readonly SpeechPart[]): SpeechPart {
   if (!(part.end > part.start)) throw new Error(`Cut list part ${index + 1} does not end after it starts (${part.start} s to ${part.end} s)`)
+  const before = parts[index - 1]
+  if (before !== undefined && part.start < before.end) throw new Error(`Cut list part ${index + 1} starts (${part.start} s) before part ${index} ends (${before.end} s)`)
   return part
 }
 
