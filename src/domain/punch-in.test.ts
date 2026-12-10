@@ -33,5 +33,8 @@ describe('readJoin', () => {
   it('takes a small punch-in in a pause as a join, but not the same change outside a pause', () => {
     expect([true, false].map((inPause) => readJoin(sceneFrame(), sceneFrame(1.03), inPause)?.punch)).toEqual([expect.closeTo(1.03, 2), undefined])
   })
+  it('takes a cut to a new picture as a join anywhere, with no punch-in, and no change at all as none', () => {
+    expect(readJoin(sceneFrame(), otherFrame(), false)).toEqual({ punch: undefined })
+    expect(readJoin(sceneFrame(), sceneFrame(), true)).toBeUndefined()
+  })
 })
-
