@@ -45,6 +45,7 @@ function captionRows(seen: LearnedCaption | undefined, style: Style): CompareRow
   return [
     // 3% of the frame, whatever its size
     row('caption height', wanted.centerY, video?.centerY, 1, 0.03, percentDown, { more: ['captions lower', 'captions much lower'], less: ['captions higher', 'captions much higher'] }),
+    row('caption size', wanted.sizePx, video?.sizePx, wanted.sizePx, 0.2, (value) => `${Math.round(value)} px`, { more: ['captions a bit big', 'captions much bigger'], less: ['captions a bit small', 'captions much smaller'] }),
   ]
 }
 
