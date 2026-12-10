@@ -7,6 +7,7 @@ import { calmReference } from '../../testing/calm-reference.ts'
 import { fakeOutputFolder, fakeTranscriber } from '../../testing/fakes.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { spoken } from '../../testing/words.ts'
+import { otherFrame, sceneFrame } from '../../testing/punch-frames.ts'
 import { parseStepArgs, type StepEnv } from '../step.ts'
 import { compareStep } from './compare-step.ts'
 
@@ -83,6 +84,15 @@ describe('compareStep.run', () => {
     const { comparison } = await compareStep.run(parseStepArgs(compareStep, [video, '--style', 'calm']), env)
 
     expect(comparison.rows.find((row) => row.what === 'caption height')).toMatchObject({ video: 'no captions', verdict: 'add captions' })
+  })
+
+  it('scores a video whose cuts are all hard cuts (no punch-in) as "no zoom"', async () => {
+    const { video, env } = setup()
+    const hardCuts: StepEnv = { ...env, ffmpeg: calmReference({ greyFrame: (_clip, seconds) => ([5.2, 10.1, 20.04].some((cut) => seconds > cut - 1 / 25 && seconds <= cut) ? otherFrame() : sceneFrame()) }) }
+
+    const { comparison } = await compareStep.run(parseStepArgs(compareStep, [video, '--style', 'calm']), hardCuts)
+
+    expect(comparison.rows.find((row) => row.what === 'punch-in zoom')).toMatchObject({ video: 'no zoom', verdict: 'add punch-in zooms' })
   })
 
   it('gives two compares running at once different report names', async () => {
