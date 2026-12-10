@@ -25,4 +25,15 @@ describe('fileMeasureCache', () => {
 
     expect(fileMeasureCache(cacheDir, () => 'ffmpeg 7.1').read(video)).toEqual(MEASURES)
   })
+
+  it('measures again a video that changed (other size or time) or was measured by another ffmpeg', () => {
+    const { video, cacheDir } = setup()
+    fileMeasureCache(cacheDir, () => 'ffmpeg 7.1').write(video, MEASURES)
+    const otherTool = fileMeasureCache(cacheDir, () => 'ffmpeg 8.0').read(video)
+    writeFileSync(video, 'other video bytes')
+    utimesSync(video, 1_700_000_000, 1_700_000_000)
+
+    expect([otherTool, fileMeasureCache(cacheDir, () => 'ffmpeg 7.1').read(video)]).toEqual([undefined, undefined])
+  })
 })
+
