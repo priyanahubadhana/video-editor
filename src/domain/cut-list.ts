@@ -1,5 +1,5 @@
-import { isRecord } from './domain/is-record.ts'
-import type { SpeechPart } from './planner/speech-part.ts'
+import { isRecord } from './is-record.ts'
+import type { SpeechPart } from './speech-part.ts'
 
 /** What is saved in `<name>.cut.json`: the speech parts to keep, plus the settings that made them. */
 export interface CutList {

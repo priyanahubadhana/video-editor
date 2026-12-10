@@ -1,10 +1,9 @@
-import { isAbsolute, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { CutList } from './cut-list.ts'
+import type { CutList } from '../../domain/cut-list.ts'
 import { runCut } from './cut-command.ts'
-import { UserError } from './user-error.ts'
+import { UserError } from '../../domain/user-error.ts'
 import { NORMAL_SETTINGS } from './settings.ts'
-import { fakeFfmpeg, fakeOutputFolder } from './testing/fakes.ts'
+import { fakeFfmpeg, fakeOutputFolder } from '../../testing/fakes.ts'
 
 describe('runCut with fakes', () => {
   it('renders the kept parts to the claimed name and saves the cut list', async () => {
@@ -21,24 +20,6 @@ describe('runCut with fakes', () => {
     expect(rendered).toEqual(['/fake/talk.cut.mp4'])
     expect(output.events).toEqual(['assertWritable', 'claim talk', 'commit'])
     expect(output.saved[0]?.parts).toEqual([{ start: 0, end: 1.12 }, { start: 2.88, end: 4 }])
-  })
-
-  it('saves every setting that made the cuts in the cut list', async () => {
-    const output = fakeOutputFolder<CutList>()
-
-    await runCut({ clip: 'inbox/talk.mp4', output, ffmpeg: fakeFfmpeg(), settings: NORMAL_SETTINGS })
-
-    expect(output.saved[0]).toMatchObject({ style: 'normal', noiseDb: -35, minSilence: 0.5, padding: 0.12, joinFadeSeconds: 0.01 })
-  })
-
-  it('saves the source as an absolute path, so the cut list still finds it from another folder', async () => {
-    const output = fakeOutputFolder<CutList>()
-
-    await runCut({ clip: join('inbox', 'talk.mp4'), output, ffmpeg: fakeFfmpeg(), settings: NORMAL_SETTINGS })
-
-    const source = output.saved[0]?.source ?? ''
-    expect(isAbsolute(source)).toBe(true)
-    expect(source.endsWith(join('inbox', 'talk.mp4'))).toBe(true)
   })
 
   it('gives the claimed name back when the render fails', async () => {

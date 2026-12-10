@@ -1,5 +1,5 @@
-import type { CutSettings } from '../settings.ts'
-import { mergeTouching, type Silence, type SpeechPart } from './speech-part.ts'
+import type { CutSettings } from './settings.ts'
+import { mergeTouching, type Silence, type SpeechPart } from '../../domain/speech-part.ts'
 
 /** Bumps and clicks shorter than this are not speech. */
 const MIN_SPEECH_SECONDS = 0.15

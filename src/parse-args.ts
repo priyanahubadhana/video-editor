@@ -1,5 +1,5 @@
-import { UserError } from './user-error.ts'
-import { CUT_STYLES, type CutSettings } from './settings.ts'
+import { UserError } from './domain/user-error.ts'
+import { CUT_STYLES, type CutSettings } from './steps/cut/settings.ts'
 
 /** What the owner asked for, already checked: the CLI only has to run it. */
 export interface CutInvocation {

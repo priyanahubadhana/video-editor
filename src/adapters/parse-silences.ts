@@ -1,4 +1,4 @@
-import type { Silence } from '../planner/speech-part.ts'
+import type { Silence } from '../domain/speech-part.ts'
 
 /** Parses ffmpeg `silencedetect` stderr into silences. An open silence runs to the clip end. */
 export function parseSilences(stderr: string, clipSeconds: number): Silence[] {

@@ -1,11 +1,11 @@
-import { isRecord } from './domain/is-record.ts'
+import { isRecord } from '../domain/is-record.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { UserError } from './user-error.ts'
-import type { RenderPlan, RenderSegment } from './planner/plan-render.ts'
-import type { Silence } from './planner/speech-part.ts'
-import { parseSilences } from './silence/parse-silences.ts'
+import { UserError } from '../domain/user-error.ts'
+import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
+import type { Silence } from '../domain/speech-part.ts'
+import { parseSilences } from './parse-silences.ts'
 
 export interface ClipInfo { readonly seconds: number; readonly fps: number }
 

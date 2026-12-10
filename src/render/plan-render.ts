@@ -1,4 +1,4 @@
-import type { SpeechPart } from './speech-part.ts'
+import type { SpeechPart } from '../domain/speech-part.ts'
 
 /** One speech part as the renderer cuts it: where it sits in the raw clip and how long its audio fades at each edge (0 = no fade). */
 export interface RenderSegment {

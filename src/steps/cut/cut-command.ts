@@ -1,11 +1,11 @@
 import { basename, extname, resolve } from 'node:path'
-import type { CutList } from './cut-list.ts'
-import { UserError } from './user-error.ts'
-import type { Ffmpeg, RenderOptions } from './ffmpeg.ts'
-import type { OutputFolder } from './output-folder.ts'
-import { JOIN_FADE_SECONDS, planRender } from './planner/plan-render.ts'
-import { planCuts } from './planner/plan-cuts.ts'
-import { snapToFrames } from './planner/snap-to-frames.ts'
+import type { CutList } from '../../domain/cut-list.ts'
+import { UserError } from '../../domain/user-error.ts'
+import type { Ffmpeg, RenderOptions } from '../../adapters/ffmpeg.ts'
+import type { OutputFolder } from '../../adapters/output-folder.ts'
+import { JOIN_FADE_SECONDS, planRender } from '../../render/plan-render.ts'
+import { planCuts } from './plan-cuts.ts'
+import { snapToFrames } from './snap-to-frames.ts'
 import type { CutSettings } from './settings.ts'
 
 

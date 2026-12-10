@@ -1,5 +1,5 @@
-import type { Ffmpeg } from '../ffmpeg.ts'
-import type { OutputFolder } from '../output-folder.ts'
+import type { Ffmpeg } from '../adapters/ffmpeg.ts'
+import type { OutputFolder } from '../adapters/output-folder.ts'
 
 /** A fake Ffmpeg: a 4 s, 25 fps clip with a 2 s silence in the middle, unless overridden. */
 export function fakeFfmpeg(overrides: Partial<Ffmpeg> = {}): Ffmpeg {

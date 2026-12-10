@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { makeClip, probeSeconds, probeStreamSeconds } from '../src/testing/make-clip.ts'
-import { parseCutList } from '../src/cut-list.ts'
+import { parseCutList } from '../src/domain/cut-list.ts'
 import { cut, useTempDirs } from '../src/testing/run-cli.ts'
 
 const frame = 1 / 25

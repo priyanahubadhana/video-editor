@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { planCuts } from './plan-cuts.ts'
-import { NORMAL_SETTINGS, PUNCHY_SETTINGS } from '../settings.ts'
+import { NORMAL_SETTINGS, PUNCHY_SETTINGS } from './settings.ts'
 
 describe('planCuts', () => {
   it('keeps the whole clip as one speech part when there are no silences', () => {

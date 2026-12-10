@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realOutputFolder } from './output-folder.ts'
-import { useTempDirs } from './testing/run-cli.ts'
+import { useTempDirs } from '../testing/run-cli.ts'
 
 describe('realOutputFolder: giving a name back', () => {
   const tempDir = useTempDirs('output-folder-')

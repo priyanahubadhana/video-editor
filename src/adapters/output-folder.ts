@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
-import { UserError } from './user-error.ts'
+import { UserError } from '../domain/user-error.ts'
 
 /** The finished files of a claim. */
 export interface OutputFiles { readonly videoPath: string; readonly jsonPath: string }

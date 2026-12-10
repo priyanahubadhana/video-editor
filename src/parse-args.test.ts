@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { UserError } from './user-error.ts'
+import { UserError } from './domain/user-error.ts'
 import { parseArgs } from './parse-args.ts'
-import { CALM_SETTINGS, NORMAL_SETTINGS } from './settings.ts'
+import { CALM_SETTINGS, NORMAL_SETTINGS } from './steps/cut/settings.ts'
 
 const rejected = (argv: string[]): UserError => {
   try { parseArgs(argv) } catch (error) { if (error instanceof UserError) return error; throw error }

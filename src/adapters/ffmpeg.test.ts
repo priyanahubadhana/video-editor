@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createFfmpeg, parseProbe } from './ffmpeg.ts'
-import { planRender } from './planner/plan-render.ts'
-import { makeTempDir } from './testing/make-clip.ts'
+import { planRender } from '../render/plan-render.ts'
+import { makeTempDir } from '../testing/make-clip.ts'
 
 describe('parseProbe', () => {
   it('takes the length from the video stream, not the container', () => {

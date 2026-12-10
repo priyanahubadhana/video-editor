@@ -1,8 +1,8 @@
-import { runCut } from './cut-command.ts'
-import { explainFailure } from './user-error.ts'
-import { formatCutSummary } from './cut-summary.ts'
-import { realFfmpeg } from './ffmpeg.ts'
-import { realOutputFolder } from './output-folder.ts'
+import { runCut } from './steps/cut/cut-command.ts'
+import { explainFailure } from './domain/user-error.ts'
+import { formatCutSummary } from './steps/cut/cut-summary.ts'
+import { realFfmpeg } from './adapters/ffmpeg.ts'
+import { realOutputFolder } from './adapters/output-folder.ts'
 import { parseArgs } from './parse-args.ts'
 
 const stop = new AbortController()
