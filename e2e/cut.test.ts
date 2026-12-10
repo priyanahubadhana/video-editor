@@ -74,10 +74,12 @@ describe('cut command end to end', () => {
     const clip = makeClip(dir, 'talk.mp4', [
       { kind: 'tone', seconds: 1 }, { kind: 'silence', seconds: 0.6 }, { kind: 'tone', seconds: 1 },
     ])
+    // every run gets its own working dir, so each reads its own out/talk.cut.json
     const partCount = (style: string): number => {
-      const result = cut(dir, clip, '--style', style)
+      const runDir = tempDir()
+      const result = cut(runDir, clip, '--style', style)
       expect(result.status, result.stderr).toBe(0)
-      return JSON.parse(readFileSync(join(dir, 'out/talk.cut.json'), 'utf8')).parts.length
+      return JSON.parse(readFileSync(join(runDir, 'out/talk.cut.json'), 'utf8')).parts.length
     }
 
     expect(partCount('calm')).toBe(1)
@@ -103,16 +105,18 @@ describe('cut command end to end', () => {
     const clip = makeClip(dir, 'hum.mp4', [
       { kind: 'tone', seconds: 1 }, { kind: 'tone', seconds: 2, volume: 0.18 }, { kind: 'tone', seconds: 1 },
     ])
-    const readList = () => JSON.parse(readFileSync(join(dir, 'out/hum.cut.json'), 'utf8'))
+    const readList = (runDir: string) => JSON.parse(readFileSync(join(runDir, 'out/hum.cut.json'), 'utf8'))
+    const defaultDir = tempDir()
+    const noiseDir = tempDir()
 
-    expect(cut(dir, clip).status).toBe(0)
-    expect(readList().parts).toHaveLength(1)
-    expect(readList().noiseDb).toBe(-35)
+    expect(cut(defaultDir, clip).status).toBe(0)
+    expect(readList(defaultDir).parts).toHaveLength(1)
+    expect(readList(defaultDir).noiseDb).toBe(-35)
 
-    const result = cut(dir, clip, '--noise', '-30')
+    const result = cut(noiseDir, clip, '--noise', '-30')
 
     expect(result.status, result.stderr).toBe(0)
-    expect(readList().parts).toHaveLength(2)
-    expect(readList().noiseDb).toBe(-30)
+    expect(readList(noiseDir).parts).toHaveLength(2)
+    expect(readList(noiseDir).noiseDb).toBe(-30)
   })
 })
