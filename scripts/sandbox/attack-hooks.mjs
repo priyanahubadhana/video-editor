@@ -250,6 +250,18 @@ custom.push(['8 prepush', 'skip marker read from the pushed commit', () => {
   writeFileSync(join(r.dir, 'other.txt'), 'x'); r.commit('later commit without marker')
   return prePush(r.dir, sha).status === 0
 }])
+custom.push(['8 prepush', 'tip marker does not cover a bad commit below it', () => {
+  const r = scratchRepo(gate)
+  writeFileSync(join(r.dir, 'flag'), 'bad'); r.commit('c1 without marker')
+  writeFileSync(join(r.dir, 'other.txt'), 'x'); const tip = r.commit('c2\n\npush-guard-skip: approved by the owner for this test')
+  return prePush(r.dir, tip).status !== 0
+}])
+custom.push(['8 prepush', 'each commit with its own marker passes', () => {
+  const r = scratchRepo(gate)
+  writeFileSync(join(r.dir, 'flag'), 'bad'); r.commit('c1\n\npush-guard-skip: approved by the owner for this test')
+  writeFileSync(join(r.dir, 'other.txt'), 'x'); const tip = r.commit('c2\n\npush-guard-skip: approved by the owner for this test')
+  return prePush(r.dir, tip).status === 0
+}])
 custom.push(['8 secret', 'first push of a new branch scans unpushed commits', () => {
   const r = scratchRepo('')
   writeFileSync(join(r.dir, 'a.txt'), `key = ${KEY}\n`); r.commit('add')
