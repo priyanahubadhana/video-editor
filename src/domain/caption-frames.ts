@@ -120,9 +120,9 @@ function readBox(frame: RgbFrame, region: Region, colour: Rgb, inRegion: Uint8Ar
   while (baseline > top && (rows[baseline - region.top] ?? 0) < 0.3 * peak) baseline--
   const capPx = baseline - top + 1
 
-  // words: runs of columns with ink, split where the gap is a space wide
+  // words: runs of columns with letters, split where the gap is a space wide (specks of noise and dots are not letters)
   const columns = new Uint8Array(boxWidth)
-  for (const glyph of glyphs) for (const i of glyph.pixels) columns[(i % width) - region.left] = 1
+  for (const glyph of letters) for (const i of glyph.pixels) columns[(i % width) - region.left] = 1
   const gap = (WORD_GAP_EM * capPx) / CAP_EM
   let words = 0; let empty = Infinity
   for (const inked of columns) {
