@@ -149,4 +149,13 @@ describe('edit', () => {
     expect(zoomed).toBe(false)
     expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4'])
   })
+
+  it('refuses an unknown style with exit 1 before anything runs, listing the styles', () => {
+    let error: unknown
+    try { command(editStep).prepare(['talk.mov', '--style', 'turbo']) } catch (caught) { error = caught }
+
+    expect(error).toBeInstanceOf(UserError)
+    expect((error as UserError).exitCode).toBe(1)
+    expect((error as UserError).message).toContain('calm, normal, punchy')
+  })
 })
