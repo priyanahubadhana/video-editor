@@ -34,8 +34,12 @@ describe('edit', () => {
   it('runs cut, then zoom, then caption, telling each step as it starts and what it made, then names the finished file', async () => {
     const { dir, lines, final } = await runEdit()
 
-    expect(lines.map((line) => line.slice(0, 12))).toEqual(['Step 1 of 3: ', 'Cut: 4.00 s -', 'Step 2 of 3: ', 'Zoomed in on ', 'Step 3 of 3: ', 'Captioned 2 '])
-    expect(lines[0]).toBe('Step 1 of 3: cut')
+    expect(lines).toHaveLength(6)
+    expect(lines.slice(0, 2)).toEqual(['Step 1 of 3: cut', 'Cut: 4.00 s -> 4.00 s (0% removed), style normal, noise floor -35 dB - nothing to cut, re-encoded copy written'])
+    expect(lines[2]).toBe('Step 2 of 3: zoom')
+    expect(lines[3]).toMatch(/^Zoomed in on 0 stretches: .*talk\.cut\.zoom\.mp4/)
+    expect(lines[4]).toBe('Step 3 of 3: caption')
+    expect(lines[5]).toMatch(/^Captioned 2 words in 1 lines: .*talk\.cut\.zoom\.captioned\.mp4/)
     expect(final).toBe(`Finished: ${join(dir, 'out', 'talk.edited.mp4')}`)
     expect(readFileSync(join(dir, 'out', 'talk.edited.mp4'), 'utf8')).toBe('captioned video')
     expect(readdirSync(join(dir, 'out')).sort()).toEqual([
