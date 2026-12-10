@@ -12,7 +12,7 @@ export interface VideoFolder { readonly videos: string[]; readonly skipped: Skip
 function problemWith(path: string): string | 'folder' | undefined {
   try { return statSync(path).isFile() ? undefined : 'folder' } catch (error) {
     const code = error instanceof Error && 'code' in error ? error.code : undefined
-    return code === 'ENOENT' ? 'a link to a file that is not there' : 'I am not allowed to read it'
+    return code === 'ENOENT' ? 'a link to a file that is not there' : code === 'ELOOP' ? 'a link that points back to itself' : 'I am not allowed to read it'
   }
 }
 
