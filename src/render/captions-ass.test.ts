@@ -208,4 +208,25 @@ describe('buildAss', () => {
     const text = ass.split('\n').find((row) => row.startsWith('Dialogue: 1,')) ?? ''
     expect(text).toContain('\\pos(470,1056)') // middle of 110..830, 55% of 1920
   })
+
+  it('wraps a long Shorts line at a word boundary into two stacked pills, each inside x 110 to 830, at 80% size or more', () => {
+    const words = ['Prompt', 'to', 'Product,', 'AI'].map((text, i) => ({ text, start: i * 0.3, end: i * 0.3 + 0.3 }))
+    const ass = buildAss([{ text: 'Prompt to Product, AI', start: 0, end: 1.2, words }], { width: 1080, height: 1920 })
+
+    const rows = ass.split('\n')
+    const pills = rows.filter((r) => r.startsWith('Dialogue: 0,') && r.includes('\\1c&HE1F0F7&'))
+    expect(pills).toHaveLength(2)
+    const tops = pills.map((r) => Number(/\\pos\(-?\d+,(-?\d+)\)/.exec(r)?.[1]))
+    expect(tops[1]).toBeGreaterThan(tops[0] ?? Infinity) // stacked, not side by side
+    const shown = rows.filter((r) => r.startsWith('Dialogue: 1,') && r.startsWith('Dialogue: 1,0:00:00.00')).map((r) => r.slice(r.indexOf('}') + 1))
+    expect(shown.join(' ')).toBe('Prompt to Product, AI')
+    for (const pill of pills) {
+      const [x = 0] = /\\pos\((-?\d+),/.exec(pill)?.slice(1).map(Number) ?? []
+      const xs = [...pill.slice(pill.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
+      expect(x + Math.min(...xs)).toBeGreaterThanOrEqual(110)
+      expect(x + Math.max(...xs)).toBeLessThanOrEqual(830)
+    }
+    const sizes = rows.filter((r) => r.startsWith('Style: ')).map((r) => Number(r.split(',')[2]) / LINE_BOX_EM)
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(0.8 * 96 - 1)
+  })
 })

@@ -1,5 +1,5 @@
-/** How captions look. Values copied from the brand kit (brand.json, "captions"); nothing is read from outside the repo at run time. */
 import type { VideoSize } from './video-size.ts'
+/** How captions look. Values copied from the brand kit (brand.json, "captions"); nothing is read from outside the repo at run time. */
 export interface CaptionLayout {
   /** Text size, pixels (the font's em). */
   readonly sizePx: number
