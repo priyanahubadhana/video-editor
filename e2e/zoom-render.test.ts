@@ -53,6 +53,19 @@ describe('zoom render with real ffmpeg', () => {
     expect(places[25]).toMatchObject({ left: 52, top: 26 })
   })
 
+  it('keeps the crop inside the picture when the focus is the bottom-right corner: the picture grows away from that corner', async () => {
+    const dir = tempDir()
+    const clip = makeBoxClip(dir, 'talk.cut.mp4', 2, { x: 280, y: 160 })
+    const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 1, y: 1 } })
+
+    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+
+    // the box starts at (280, 160); zoomed 1.3 times about the bottom-right corner it sits at (280 * 1.3 - 96, 160 * 1.3 - 54) = (268, 154)
+    const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
+    expect(places[24]).toMatchObject({ left: 280, top: 160 })
+    expect(places[25]).toMatchObject({ left: 268, top: 154 })
+  })
+
   it('copies the sound untouched and keeps picture and sound the same length', async () => {
     const dir = tempDir()
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 3)

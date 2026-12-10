@@ -6,18 +6,24 @@ export const BOX_SIZE = 20
 const WIDTH = 320
 const HEIGHT = 180
 
-/** The lavfi source of the box clip's picture: 320x180 at 25 fps. */
-export const BOX_SOURCE = `color=black:size=${WIDTH}x${HEIGHT}:rate=25,drawbox=x=40:y=20:w=${BOX_SIZE}:h=${BOX_SIZE}:color=white:t=fill`
+/** Where the box's top-left corner is unless a clip asks for another place. */
+export interface BoxAt { readonly x: number; readonly y: number }
+
+/** The lavfi source of a box clip's picture: 320x180 at 25 fps, the box's top-left corner at `at`. */
+export const boxSource = ({ x, y }: BoxAt): string => `color=black:size=${WIDTH}x${HEIGHT}:rate=25,drawbox=x=${x}:y=${y}:w=${BOX_SIZE}:h=${BOX_SIZE}:color=white:t=fill`
+
+/** The lavfi source of the box clip's picture with the box at (40, 20). */
+export const BOX_SOURCE = boxSource({ x: 40, y: 20 })
 
 /**
  * Writes a 25 fps clip of a white 20 px box on black, with a tone, and returns its path.
  * The box is the same in every frame, so how wide it looks in a frame of a later render says how far that frame is zoomed.
  */
-export function makeBoxClip(dir: string, name: string, seconds: number): string {
+export function makeBoxClip(dir: string, name: string, seconds: number, at?: BoxAt): string {
   const path = join(dir, name)
   execFileSync('ffmpeg', [
     '-y', '-loglevel', 'error',
-    '-f', 'lavfi', '-t', String(seconds), '-i', BOX_SOURCE,
+    '-f', 'lavfi', '-t', String(seconds), '-i', at === undefined ? BOX_SOURCE : boxSource(at),
     '-f', 'lavfi', '-t', String(seconds), '-i', 'sine=frequency=440:sample_rate=48000',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path,
   ])
