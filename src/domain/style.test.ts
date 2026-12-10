@@ -44,6 +44,7 @@ describe('parseStyle refusals', () => {
     ['a caption below the picture', sampleWith('caption.landscape.centerY', 1.2), 'warm.json: caption.landscape.centerY must be a number above 0, up to 1'],
     ['wraps as text', sampleWith('caption.landscape.wraps', 'no'), 'warm.json: caption.landscape.wraps must be true or false'],
     ['no channel words', sampleWith('terms', []), 'warm.json: terms must be a list of 1 to 100'],
+    ['the same channel word twice, in other case and Unicode form', sampleWith('terms', ['Café', 'AI', 'CAFE\u0301']), 'warm.json: terms[2] repeats terms[0]'],
     ['a channel word with a line break (it would reach the Whisper prompt)', sampleWith('terms', ['AI', 'two\nlines']), 'warm.json: terms[1] must be a word or phrase on one line'],
   ])('refuses %s with exit 1, naming the file and the field', (_what, text, message) => {
     let error: unknown
