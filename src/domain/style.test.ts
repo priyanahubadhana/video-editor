@@ -48,6 +48,7 @@ describe('parseStyle refusals', () => {
 
   it.each([
     ['a preset of a version this editor does not know', sampleWith('version', 2), 'warm.json: version 2 is not one this editor reads (it reads version 1)'],
+    ['a preset that does not say its version', '{ "id": "mine", "zoom": { "strength": 1.2 } }', 'warm.json: version is missing; add "version": 1'],
     ['text that is not JSON', '{ "id": ', 'warm.json: the file is not valid JSON'],
     ['a list instead of an object', '[]', 'warm.json: the preset must be an object'],
     ['a missing id (sections may be left out; the id may not)', sampleWith('id', undefined), 'warm.json: id is missing'],
