@@ -16,3 +16,8 @@ export function trimNote(size: VideoSize): string {
   const even = evenSize(size)
   return even.width === size.width && even.height === size.height ? '' : TRIMMED_NOTE
 }
+
+/** `{ trimmed: true }` for a picture that needed a trim, nothing for one that did not (to spread into a step's result). */
+export function trimmedIf(size: VideoSize): { readonly trimmed?: true } {
+  return trimNote(size) === '' ? {} : { trimmed: true }
+}

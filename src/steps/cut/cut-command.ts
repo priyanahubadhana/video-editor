@@ -3,7 +3,7 @@ import type { CutList } from '../../domain/cut-list.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { Ffmpeg, RenderOptions } from '../../adapters/ffmpeg.ts'
 import type { OutputFolder } from '../../adapters/output-folder.ts'
-import { trimNote } from '../../domain/video-size.ts'
+import { trimmedIf } from '../../domain/video-size.ts'
 import { JOIN_FADE_SECONDS, planRender } from '../../render/plan-render.ts'
 import { planCuts } from './plan-cuts.ts'
 import { snapToFrames } from './snap-to-frames.ts'
@@ -57,5 +57,5 @@ export async function runCut({ clip, output, ffmpeg, settings, signal, onProgres
 
   const videoPath = files.artifacts['mp4']
   if (videoPath === undefined) throw new Error('The render finished but left no video to commit')
-  return { list, videoPath, listPath: files.jsonPath, nothingToCut: info.seconds - outputSeconds < 1 / info.fps, trimmed: trimNote(ffmpeg.videoSize(clip)) !== '' }
+  return { list, videoPath, listPath: files.jsonPath, nothingToCut: info.seconds - outputSeconds < 1 / info.fps, ...trimmedIf(ffmpeg.videoSize(clip)) }
 }

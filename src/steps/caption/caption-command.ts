@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { trimNote } from '../../domain/video-size.ts'
+import { trimmedIf } from '../../domain/video-size.ts'
 import { basename, extname, join, resolve } from 'node:path'
 import type { Ffmpeg, SilenceOptions } from '../../adapters/ffmpeg.ts'
 import type { OutputFolder } from '../../adapters/output-folder.ts'
@@ -77,7 +77,7 @@ export async function runCaption({ video, output, ffmpeg, transcriber, signal, f
     const videoPath = files.artifacts['mp4']
     const srtPath = files.artifacts['srt']
     if (videoPath === undefined || srtPath === undefined) throw new Error('The render finished but left no video or subtitles to commit')
-    return { videoPath, srtPath, wordsPath: files.jsonPath, wordCount: spoken.length, lineCount: lines.length, trimmed: trimNote(size) !== '' }
+    return { videoPath, srtPath, wordsPath: files.jsonPath, wordCount: spoken.length, lineCount: lines.length, ...trimmedIf(size) }
   } finally {
     rmSync(work, { recursive: true, force: true })
   }

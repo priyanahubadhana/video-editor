@@ -1,4 +1,4 @@
-import { trimNote } from '../../domain/video-size.ts'
+import { trimmedIf } from '../../domain/video-size.ts'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import type { OutputFolder } from '../../adapters/output-folder.ts'
@@ -69,5 +69,5 @@ export async function runZoom({ video, cutList, strength, focus, output, ffmpeg,
   const files = claim.commit({ source: resolve(video), cutList: resolve(listPath), fps: info.fps, ...plan } satisfies ZoomFile)
   const videoPath = files.artifacts['mp4']
   if (videoPath === undefined) throw new Error('The render finished but left no video to commit')
-  return { plan, videoPath, planPath: files.jsonPath, trimmed: trimNote(ffmpeg.videoSize(video)) !== '' }
+  return { plan, videoPath, planPath: files.jsonPath, ...trimmedIf(ffmpeg.videoSize(video)) }
 }
