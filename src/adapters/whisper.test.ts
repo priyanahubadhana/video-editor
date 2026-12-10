@@ -72,6 +72,14 @@ describe('createTranscriber', () => {
     expect((failure as UserError).details).toContain('EACCES')
   })
 
+  it('on Windows with VE_PYTHON unset looks for the py launcher, and its install advice says py -m pip', async () => {
+    const model = writeFakeModel(tempDir())
+
+    const failure = await createTranscriber({ VE_WHISPER_MODEL: model }, 'win32').transcribe('/work/audio.wav').catch((error: unknown) => error)
+
+    expect((failure as UserError).message).toBe('Python was not found (py). Install Python 3 and then run: py -m pip install pywhispercpp. Or set VE_PYTHON to the Python that has it.')
+  })
+
   it('gives pip advice, with no Python error name, only when pywhispercpp is not installed', async () => {
     const dir = tempDir()
     const model = writeFakeModel(dir)

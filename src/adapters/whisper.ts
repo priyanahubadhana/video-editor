@@ -16,7 +16,7 @@ const REPO = resolve(import.meta.dirname, '../..')
 const SCRIPT = resolve(REPO, 'scripts/transcribe.py')
 
 /** Whisper through the Python script; the interpreter (VE_PYTHON) and model file (VE_WHISPER_MODEL) come from `env`. */
-export function createTranscriber(env: NodeJS.ProcessEnv): Transcriber {
+export function createTranscriber(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): Transcriber {
   const python = env.VE_PYTHON ?? 'python3'
   const model = resolve(REPO, env.VE_WHISPER_MODEL ?? 'models/ggml-base.en.bin')
   return {
