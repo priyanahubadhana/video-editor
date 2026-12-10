@@ -64,6 +64,16 @@ describe('learnStyle across videos', () => {
     expect(preset.cut?.padding).toBe(0.2)
     expect(report).toContain('Unsure (the videos disagree by more than 25%): pauses kept at cuts (0.38 s to 0.6 s).')
   })
+
+  it('judges punch-ins by how much closer they go, not by the strength number (10% and 14% closer disagree by a third)', () => {
+    const { report } = learnStyle('mine', [
+      video({ name: 'a.mp4', cutPauses: [0.4], shotChanges: 30, punches: [1.1] }),
+      video({ name: 'b.mp4', cutPauses: [0.4], shotChanges: 30, punches: [1.12] }),
+      video({ name: 'c.mp4', cutPauses: [0.4], shotChanges: 30, punches: [1.14] }),
+    ])
+
+    expect(report).toContain('Unsure (the videos disagree by more than 25%): punch-in zoom (1.1 to 1.14).')
+  })
 })
 
 describe('learnStyle with little to go on', () => {
