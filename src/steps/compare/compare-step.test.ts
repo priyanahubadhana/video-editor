@@ -66,4 +66,13 @@ describe('compareStep.run', () => {
 
     expect([first.reportPath, second.reportPath]).toEqual([join(dir, 'reports', 'mine.compare.md'), join(dir, 'reports', 'mine.compare-2.md')])
   })
+
+  it('gives two compares running at once different report names', async () => {
+    const { dir, video, env } = setup()
+    const args = parseStepArgs(compareStep, [video, '--style', 'calm', '--out', join(dir, 'reports')])
+
+    const both = await Promise.all([compareStep.run(args, env), compareStep.run(args, env)])
+
+    expect(both.map((result) => result.reportPath).sort()).toEqual([join(dir, 'reports', 'mine.compare-2.md'), join(dir, 'reports', 'mine.compare.md')])
+  })
 })
