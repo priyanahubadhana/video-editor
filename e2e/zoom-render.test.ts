@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { realFfmpeg } from '../src/adapters/ffmpeg.ts'
 import { planZoom } from '../src/domain/zoom-plan.ts'
 import { BOX_SIZE, boxPlaces, makeBoxClip, type BoxPlace } from '../src/testing/box-clip.ts'
+import { scaledSizes } from '../src/testing/scaled-sizes.ts'
 import { decodeAudio } from '../src/testing/decode-audio.ts'
 import { probeStreamSeconds } from '../src/testing/make-clip.ts'
 import { useTempDirs } from '../src/testing/run-cli.ts'
@@ -108,6 +109,17 @@ describe('zoom render with real ffmpeg', () => {
     const pushed = boxPlaces(join(dir, 'talk.cut.zoom.mp4')).slice(25).map(centre)
     expect(Math.max(...pushed.map((c) => Math.abs(c.x - 79.5)))).toBeLessThanOrEqual(1.5)
     expect(Math.max(...pushed.map((c) => Math.abs(c.y - 71.5)))).toBeLessThanOrEqual(1.5)
+  })
+
+  it('changes the zoom by at most 0.1% between neighbouring frames inside a push, on a 1280x720 picture', () => {
+    const plan = planZoom(partsOf(2, 12), { strength: 1.12, focus: { x: 0.5, y: 0.4 } })
+
+    const sizes = scaledSizes(plan, { width: 1280, height: 720 }, 25, 14)
+
+    const push = sizes.slice(51) // the push starts on frame 50 (the join); compare frames inside it
+    expect(push).toHaveLength(299)
+    const steps = push.slice(1).flatMap((size, i) => [Math.abs(size.width / (push[i]?.width ?? NaN) - 1), Math.abs(size.height / (push[i]?.height ?? NaN) - 1)])
+    expect(Math.max(...steps)).toBeLessThanOrEqual(0.001)
   })
 
   it('copies the sound untouched and keeps picture and sound the same length', async () => {
