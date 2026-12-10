@@ -3,7 +3,7 @@ import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import type { OutputFolder } from '../../adapters/output-folder.ts'
 import { readUserFile } from '../../adapters/user-file.ts'
 import { UserError } from '../../domain/user-error.ts'
-import { parseCutList } from '../../domain/cut-list.ts'
+import { parseCutList, type CutList } from '../../domain/cut-list.ts'
 import { planZoom, ZOOM_STRENGTHS, type Focus, type ZoomPlan } from '../../domain/zoom-plan.ts'
 
 /** The strength for a cut list whose style is not one of the built-in ones. */
@@ -33,11 +33,19 @@ export interface ZoomResult {
 /** Where the cut step saved the list for `video`: the same name with `.json` in place of the video's extension (talk.cut.mp4 -> talk.cut.json). */
 const listNextTo = (video: string): string => join(dirname(video), `${basename(video, extname(video))}.json`)
 
+/** Reads and checks a saved cut list; a file that is not one is the owner's mistake (exit 1), not a crash. */
+function readCutList(path: string): CutList {
+  const text = readUserFile(path, '--cut-list')
+  try { return parseCutList(text) } catch (error) {
+    throw new UserError(`${path} is not a cut list: ${error instanceof Error ? error.message : String(error)}. Use --cut-list to name the .cut.json the cut step saved.`, 1)
+  }
+}
+
 /** Zooms into the cut video at each join, writes <name>.zoom.mp4 and .zoom.json into the output folder, returns what was made. */
 export async function runZoom({ video, cutList, strength, focus, output, ffmpeg, signal }: ZoomRequest): Promise<ZoomResult> {
   output.assertWritable()
   const listPath = cutList ?? listNextTo(video)
-  const list = parseCutList(readUserFile(listPath, '--cut-list'))
+  const list = readCutList(listPath)
   const info = ffmpeg.probe(video)
   if (Math.abs(info.seconds - list.outputSeconds) > 1 / info.fps) {
     throw new UserError(`${video} is ${info.seconds} s long, but its cut list ${listPath} adds up to ${list.outputSeconds} s. Is this the video that list was made for? Use --cut-list to name the right one.`, 1)
