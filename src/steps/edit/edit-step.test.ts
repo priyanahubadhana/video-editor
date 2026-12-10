@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
@@ -72,5 +72,18 @@ describe('edit', () => {
     await expect(failure).rejects.toThrow(UserError)
     await expect(failure).rejects.toThrow(/no speech I could hear/)
     expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4', 'talk.cut.zoom.json', 'talk.cut.zoom.mp4'])
+  })
+
+  it('never overwrites: a file already called <base>.edited.mp4 stays as it was and the new one gets the next name', async () => {
+    const dir = tempDir()
+    mkdirSync(join(dir, 'out'))
+    writeFileSync(join(dir, 'out', 'talk.edited.mp4'), "the owner's own file")
+
+    const prepared = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out')])
+    const final = await prepared.run({ ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello'])) })
+
+    expect(final).toBe(`Finished: ${join(dir, 'out', 'talk.edited-2.mp4')}`)
+    expect(readFileSync(join(dir, 'out', 'talk.edited.mp4'), 'utf8')).toBe("the owner's own file")
+    expect(readFileSync(join(dir, 'out', 'talk.edited-2.mp4'), 'utf8')).toBe('captioned video')
   })
 })
