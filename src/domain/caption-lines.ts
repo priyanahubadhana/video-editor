@@ -1,4 +1,4 @@
-import { endsSentence as wordEndsSentence, type Word } from './words.ts'
+import { breaksBetween, edges, type Word } from './words.ts'
 
 /** One caption on screen: its words and when it is shown (seconds). */
 export interface CaptionLine { readonly text: string; readonly start: number; readonly end: number; readonly words: readonly Word[] }
@@ -9,8 +9,6 @@ const MAX_CHARACTERS = 22
 const MIN_SHOWN = 0.5
 /** ...but never past this long after its last word is spoken (seconds). */
 const MAX_LINGER = 0.3
-/** A silence this long between two words starts a new line (seconds; the small slack absorbs float rounding). */
-const PAUSE = 0.3 - 1e-9
 
 const toLine = (words: readonly Word[]): CaptionLine => ({
   text: words.map((word) => word.text).join(' '),
@@ -21,18 +19,31 @@ const toLine = (words: readonly Word[]): CaptionLine => ({
 
 const textLength = (words: readonly Word[]): number => words.map((word) => word.text).join(' ').length
 
-const endsSentence = (words: readonly Word[]): boolean => {
-  const last = words[words.length - 1]
-  return last !== undefined && wordEndsSentence(last)
+const unbroken = (words: readonly Word[]): boolean => words.every((word, k) => { const next = words[k + 1]; return next === undefined || !breaksBetween(word, next) })
+
+const fits = (words: readonly Word[]): boolean => words.length <= MAX_WORDS && textLength(words) <= MAX_CHARACTERS
+
+/** Cuts the words into units that must not be split: each stretch of words that spells one of the phrases (when it fits on a line), and every other word alone. */
+function units(words: readonly Word[], phrases: readonly string[]): Word[][] {
+  const wanted = phrases.map((phrase) => phrase.toLowerCase().split(/\s+/)).filter((tokens) => tokens.length > 1)
+  const result: Word[][] = []
+  for (let at = 0; at < words.length;) {
+    const length = wanted.find((tokens) => tokens.every((token, k) => edges(words[at + k]?.text ?? '').core.toLowerCase() === token))?.length ?? 1
+    const unit = words.slice(at, at + length)
+    result.push(fits(unit) && unbroken(unit) ? unit : words.slice(at, at + 1))
+    at += result[result.length - 1]?.length ?? 1
+  }
+  return result
 }
 
-/** Groups spoken words into short caption lines. Pure. */
-export function groupLines(words: readonly Word[]): CaptionLine[] {
+/** Groups spoken words into short caption lines; a vocabulary phrase stays on one line when it fits. Pure. */
+export function groupLines(words: readonly Word[], phrases: readonly string[] = []): CaptionLine[] {
   const groups: Word[][] = []
-  for (const word of words) {
+  for (const unit of units(words, phrases)) {
     const current = groups[groups.length - 1]
-    if (current !== undefined && !endsSentence(current) && word.start - (current[current.length - 1]?.end ?? 0) < PAUSE && current.length < MAX_WORDS && textLength([...current, word]) <= MAX_CHARACTERS) current.push(word)
-    else groups.push([word])
+    const first = unit[0]
+    if (current !== undefined && first !== undefined && !breaksBetween(current[current.length - 1] as Word, first) && fits([...current, ...unit])) current.push(...unit)
+    else groups.push([...unit])
   }
   const lines = groups.map(toLine)
   return lines.map((line, i) => {

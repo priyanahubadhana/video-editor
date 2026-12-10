@@ -23,6 +23,19 @@ describe('createTranscriber', () => {
     expect(args.slice(1, 3)).toEqual([model, '/work/audio.wav'])
   })
 
+  it('gives Whisper the channel words, and the owner\'s extra words after them', async () => {
+    const dir = tempDir()
+    const python = writeFakeTranscriber(dir, [])
+    const env = { VE_PYTHON: python, VE_WHISPER_MODEL: writeFakeModel(dir) }
+    const promptOf = (): string => (JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8')) as string[])[3] ?? ''
+
+    await createTranscriber(env).transcribe('/work/audio.wav')
+    expect(promptOf()).toBe('Prompt to Product. AI, Claude, prompts.')
+
+    await createTranscriber(env).transcribe('/work/audio.wav', undefined, ['Matt Pocock', 'Pydantic'])
+    expect(promptOf()).toBe('Prompt to Product. AI, Claude, prompts. Matt Pocock, Pydantic.')
+  })
+
   it('says in one plain sentence (exit 2) that the Whisper model is missing, before running anything', async () => {
     const dir = tempDir()
     const python = writeFakeTranscriber(dir, [])

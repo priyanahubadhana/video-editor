@@ -51,3 +51,24 @@ describe('groupLines', () => {
   })
 })
 
+
+describe('groupLines with phrases to keep together', () => {
+  it('starts a new line before a phrase that would be split, ignoring case and punctuation', () => {
+    const words = spoken(['back', 'to', 'Prompt', 'to', 'Product.', 'Thanks'])
+
+    expect(groupLines(words).map((line) => line.text)).toEqual(['back to Prompt', 'to Product.', 'Thanks'])
+    expect(groupLines(words, ['prompt to product']).map((line) => line.text)).toEqual(['back to', 'Prompt to Product.', 'Thanks'])
+  })
+
+  it('does not keep a phrase together across a sentence end', () => {
+    const words = spoken(['Prompt.', 'To', 'product'])
+
+    expect(groupLines(words, ['prompt to product']).map((line) => line.text)).toEqual(['Prompt.', 'To product'])
+  })
+
+  it('does not keep a phrase together across a pause of 0.30 s or more', () => {
+    const words = [...spoken(['Prompt']), ...spoken(['to', 'product'], { start: 3.1 })]
+
+    expect(groupLines(words, ['prompt to product']).map((line) => line.text)).toEqual(['Prompt', 'to product'])
+  })
+})

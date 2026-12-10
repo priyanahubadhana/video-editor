@@ -5,6 +5,7 @@ import { UserError } from '../../domain/user-error.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { fakeFfmpeg, fakeOutputFolder, fakeTranscriber } from '../../testing/fakes.ts'
+import { parseFixes } from '../../domain/fixes.ts'
 import { spoken } from '../../testing/words.ts'
 import { runCaption, type WordsFile } from './caption-command.ts'
 
@@ -77,6 +78,63 @@ describe('runCaption', () => {
     expect(asked).toEqual([{ noiseDb: -35, minSilence: 0.2 }])
     expect(output.saved[0]?.words).toEqual([{ text: 'Product.', start: 1, end: 1.4 }])
     expect(output.saved[0]?.lines[0]?.end).toBe(1.5)
+  })
+})
+
+describe('runCaption fillers', () => {
+  it('leaves um and uh out of the lines and the srt but keeps them in words.json, marked filler', async () => {
+    const output = fakeOutputFolder<WordsFile>()
+    const heard = [
+      { text: 'So', start: 0, end: 0.2 }, { text: 'Umm.', start: 0.2, end: 0.3 }, { text: 'we', start: 0.3, end: 0.5 },
+      { text: 'uh', start: 0.5, end: 0.6 }, { text: 'begin.', start: 0.6, end: 1 },
+    ]
+
+    const result = await runCaption({ video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber: fakeTranscriber(heard) })
+
+    expect(output.saved[0]?.lines.map((line) => line.text)).toEqual(['So we begin.'])
+    expect(output.saved[0]?.words.map((word) => [word.text, word.filler === true])).toEqual([['So', false], ['Umm.', true], ['we', false], ['uh', true], ['begin.', false]])
+    expect(result.wordCount).toBe(3)
+  })
+})
+
+describe('runCaption fixes', () => {
+  it('applies the fixes after fitting the words and before the lines, and saves the fixed words in words.json', async () => {
+    const output = fakeOutputFolder<WordsFile>()
+    const fixes = parseFixes('a prompt => the prompt\ni => AI', 'fixes.txt')
+
+    await runCaption({
+      video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), fixes,
+      transcriber: fakeTranscriber(spoken(['Use', 'a', 'prompt', 'for', 'i.'])),
+    })
+
+    expect(output.saved[0]?.lines.map((line) => line.text)).toEqual(['Use the prompt', 'for AI.'])
+    expect(output.saved[0]?.words.map((word) => word.text)).toEqual(['Use', 'the', 'prompt', 'for', 'AI.'])
+  })
+})
+
+describe('runCaption fixes that produce a filler-like word', () => {
+  it('shows the word in the captions: the owner asked for it', async () => {
+    const output = fakeOutputFolder<WordsFile>()
+
+    await runCaption({
+      video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), fixes: parseFixes('hum => Hmm', 'fixes.txt'),
+      transcriber: fakeTranscriber(spoken(['So', 'hum', 'we', 'begin.'])),
+    })
+
+    expect(output.saved[0]?.words.map((word) => [word.text, word.filler === true])).toEqual([['So', false], ['Hmm', false], ['we', false], ['begin.', false]])
+  })
+})
+
+describe('runCaption vocabulary', () => {
+  it('tells the transcriber the extra words and keeps the channel name and the extra phrases on one line', async () => {
+    const output = fakeOutputFolder<WordsFile>()
+    const asked: (readonly string[] | undefined)[] = []
+    const transcriber = { transcribe: async (_wav: string, _signal?: AbortSignal, extra?: readonly string[]) => { asked.push(extra); return spoken(['back', 'to', 'Prompt', 'to', 'Product.', 'Matt', 'Pocock', 'said']) } }
+
+    await runCaption({ video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber, extraWords: ['Matt Pocock'] })
+
+    expect(asked).toEqual([['Matt Pocock']])
+    expect(output.saved[0]?.lines.map((line) => line.text)).toEqual(['back to', 'Prompt to Product.', 'Matt Pocock said'])
   })
 })
 

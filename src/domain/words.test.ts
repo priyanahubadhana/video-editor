@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { UserError } from './user-error.ts'
-import { parseWords } from './words.ts'
+import { markFillers, parseWords } from './words.ts'
 
 describe('parseWords', () => {
   it('reads the transcriber JSON into words with times in seconds', () => {
@@ -26,5 +26,14 @@ describe('parseWords', () => {
       expect((error as UserError).exitCode).toBe(2)
       expect((error as UserError).message).toMatch(/^The transcriber gave an answer I cannot read/)
     }
+  })
+})
+
+describe('markFillers', () => {
+  it('marks um, uh, umm, erm and hmm (any case, with punctuation) as filler and leaves real words alone', () => {
+    const words = ['Umm.', 'so', 'uh,', 'Erm', 'HMM?', 'um', 'human', 'summer', 'Ahem'].map((text, i) => ({ text, start: i, end: i + 0.5 }))
+
+    expect(markFillers(words).map((word) => word.filler === true)).toEqual([true, false, true, true, true, true, false, false, false])
+    expect(markFillers(words).map((word) => word.text)).toEqual(words.map((word) => word.text))
   })
 })
