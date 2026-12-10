@@ -93,4 +93,17 @@ describe('cut command safety (end to end)', () => {
 
     expect([talk, steady, quiet].map(sha)).toEqual(before)
   })
+
+  it('--out pointing inside inbox/ is refused with exit 1 and nothing is written', () => {
+    const dir = tempDir()
+    const inbox = join(dir, 'inbox')
+    mkdirSync(inbox)
+    const clip = makeClip(inbox, 'talk.mp4', pause)
+
+    const result = cut(dir, clip, '--out', join(inbox, 'edits'))
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('inbox')
+    expect(readdirSync(inbox)).toEqual(['talk.mp4'])
+  })
 })
