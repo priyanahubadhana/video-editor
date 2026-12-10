@@ -33,14 +33,11 @@ const windowOf = ({ width, height }: VideoSize, from: number, to: number): { x: 
   x: Math.round(width * from), y: Math.round(height * 0.1), w: Math.round(width * (to - from)), h: Math.round(height * 0.6),
 })
 
-/** How far past the marker's hard edge the middle still counts soft edges (chroma blurs a few pixels). */
-const EDGE_MARGIN = 8
-
 /**
  * The weighted middle of the marker in a window, in two passes: the pixels clearly different from the window's corner find the marker,
- * then every pixel within a margin of it counts by how different it is, so soft edges move the middle smoothly instead of a threshold flipping on and off.
+ * then every pixel within a margin of it (wide enough that the soft edge's tail is all inside, or the tail flickering in and out would move the middle) counts by how different it is, so soft edges move the middle smoothly instead of a threshold flipping on and off.
  */
-function middle(plane: Buffer, offset: number, w: number, h: number, origin: Spot): Spot {
+function middle(plane: Buffer, offset: number, w: number, h: number, origin: Spot, margin: number): Spot {
   const base = plane[offset] ?? 0
   const weightAt = (x: number, y: number): number => Math.abs((plane[offset + y * w + x] ?? 0) - base)
   let left = w, right = -1, top = h, bottom = -1
@@ -51,8 +48,8 @@ function middle(plane: Buffer, offset: number, w: number, h: number, origin: Spo
     }
   }
   let sum = 0, sx = 0, sy = 0
-  for (let y = Math.max(0, top - EDGE_MARGIN); y <= Math.min(h - 1, bottom + EDGE_MARGIN); y++) {
-    for (let x = Math.max(0, left - EDGE_MARGIN); x <= Math.min(w - 1, right + EDGE_MARGIN); x++) {
+  for (let y = Math.max(0, top - margin); y <= Math.min(h - 1, bottom + margin); y++) {
+    for (let x = Math.max(0, left - margin); x <= Math.min(w - 1, right + margin); x++) {
       const weight = weightAt(x, y)
       sum += weight; sx += weight * (x + 0.5); sy += weight * (y + 0.5)
     }
@@ -74,13 +71,14 @@ export function trackMarkers(path: string, size: VideoSize): MarkerFrame[] {
   const half = { x: left.x / 2, y: left.y / 2, w: left.w / 2, h: left.h / 2 }
   const colour = decode(`format=yuv420p,extractplanes=v,${crop(half)}`)
   const frameBytes = half.w * half.h
+  const margin = Math.round(size.height / 25)
   const lumaBytes = left.w * left.h
   const frames: MarkerFrame[] = []
   for (let n = 0; n * frameBytes < colour.length; n++) {
     frames.push({
-      left: middle(luma, n * 2 * lumaBytes, left.w, left.h, left),
-      right: middle(luma, (n * 2 + 1) * lumaBytes, right.w, right.h, right),
-      leftColour: doubled(middle(colour, n * frameBytes, half.w, half.h, half)),
+      left: middle(luma, n * 2 * lumaBytes, left.w, left.h, left, margin),
+      right: middle(luma, (n * 2 + 1) * lumaBytes, right.w, right.h, right, margin),
+      leftColour: doubled(middle(colour, n * frameBytes, half.w, half.h, half, Math.round(margin / 2))),
     })
   }
   return frames
