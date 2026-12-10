@@ -11,3 +11,8 @@
 - [ ] A clip with no pauses writes an output of the same length and says "nothing to cut"
 - [ ] The raw clip's bytes are unchanged after every run (checksum before and after)
 - [ ] `--out` pointing inside inbox/ is refused with exit 1
+
+## Comments
+- Review of 01 (10 Dec): the output folder is `out/` under the current folder, so running from inside `inbox/` writes `inbox/out/`; outputs and the JSON are overwritten (`-y`, writeFileSync). Cover both here.
+- Review of 01: silence detection ignores ffmpeg's exit status; a missing ffmpeg or a clip with no audio crashes with a raw trace. Cover with the exit codes here.
+- Added acceptance: [ ] running from inside inbox/ is refused; [ ] ffmpeg missing → exit 2 with a plain message.

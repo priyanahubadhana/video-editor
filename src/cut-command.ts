@@ -20,7 +20,7 @@ export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg): string {
   const settings = NORMAL_SETTINGS
   const info = ffmpeg.probe(clip)
   const silences = parseSilences(ffmpeg.detectSilence(clip, settings), info.seconds)
-  const parts = snapToFrames(planCuts(info.seconds, silences, settings), info.fps)
+  const parts = snapToFrames(planCuts(info.seconds, silences, settings), info.fps, info.seconds)
   const outputSeconds = parts.reduce((sum, part) => sum + part.end - part.start, 0)
 
   mkdirSync(outDir, { recursive: true })
