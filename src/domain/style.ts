@@ -47,12 +47,12 @@ const HEX_COLOUR = /^#[0-9A-Fa-f]{6}$/
 const INVISIBLE = /\p{Cf}/u
 
 /**
- * Reads a style preset file (JSON) at the boundary. A preset names its id and gives only the fields it changes; every field it leaves out comes from the normal style, section by section (a preset that sets zoom.strength keeps normal's cut, caption and terms), so a new Style field never breaks an old preset.
+ * Reads a style preset file (JSON) at the boundary. A preset names its id and gives only the fields it changes; every field it leaves out comes from the built-in style it `extends` (normal when it names none), section by section (a preset that sets zoom.strength keeps normal's cut, caption and terms), so a new Style field never breaks an old preset.
  * Every field it gives is checked; a field that is not a style field is refused, so a typo never silently falls back to a default.
  * Throws a UserError (exit 1) naming the file and the field that is wrong.
  */
 export function parseStyle(text: string, fileName: string): Style {
-  const fail = (field: string, why: string): never => { throw new UserError(`${fileName}: ${field} ${why}. A style preset is JSON with an id and any of cut, zoom, caption and terms.`, 1) }
+  const fail = (field: string, why: string): never => { throw new UserError(`${fileName}: ${field} ${why}. A style preset is JSON with an id, a version and any of extends, cut, zoom, caption and terms.`, 1) }
   let data: unknown
   try { data = JSON.parse(text.replace(/^\uFEFF/, '')) } catch { return fail('the file', 'is not valid JSON') }
 
@@ -97,11 +97,12 @@ export function parseStyle(text: string, fileName: string): Style {
     return list
   }
 
-  const root = object(data, 'the preset', ['id', 'version', 'cut', 'zoom', 'caption', 'terms'])
+  const root = object(data, 'the preset', ['id', 'version', 'extends', 'cut', 'zoom', 'caption', 'terms'])
+  const builtIns = [...STYLES.keys()].join(', ').replace(/, ([^,]*)$/, ' or $1')
   if (!Object.hasOwn(root, 'id')) return fail('id', 'is missing')
-  if (typeof root.id === 'string' && STYLES.has(root.id.toLowerCase())) return fail('id', `must not be ${[...STYLES.keys()].join(', ').replace(/, ([^,]*)$/, ' or $1')} (those are the built-in styles; name yours, like warm-studio)`)
+  if (typeof root.id === 'string' && STYLES.has(root.id.toLowerCase())) return fail('id', `must not be ${builtIns} (those are the built-in styles; name yours, like warm-studio)`)
   if (typeof root.id !== 'string' || !STYLE_ID.test(root.id)) return fail('id', 'must be a short name of lower-case letters, digits and dashes, like warm-studio')
-  const base = NORMAL_STYLE
+  const base = given(root, 'extends', DEFAULT_STYLE, (value) => (typeof value === 'string' ? STYLES.get(value) : undefined) ?? fail('extends', `must be ${builtIns}`))
   return {
     id: root.id,
     cut: given(root, 'cut', base.cut, (value) => {
