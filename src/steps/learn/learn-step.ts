@@ -53,6 +53,8 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
     const output = env.outputFolder(outDir)
     // refused before any measuring, so a wrong --out costs nothing
     output.assertWritable()
+    // and so is a missing Whisper, before hours of measuring
+    await env.transcriber.check?.(env.signal)
     const unreadable: SkippedVideo[] = []
     const measures = await output.withWorkFolder(async (work) => {
       const measured: VideoMeasures[] = []
