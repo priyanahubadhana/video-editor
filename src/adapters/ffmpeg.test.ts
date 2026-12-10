@@ -182,3 +182,11 @@ describe('shotChanges', () => {
     expect(calls[0]?.join(' ')).toContain('scdet=threshold=2')
   })
 })
+
+describe('loudness', () => {
+  it('reads the integrated loudness from the ebur128 summary', () => {
+    const ffmpeg = createFfmpeg(() => ({ stdout: '', stderr: '[Parsed_ebur128_0 @ 0x1] t: 1.0 TARGET:-23 LUFS M: -20.1 S:-120.7 I: -19.1 LUFS\n[Parsed_ebur128_0 @ 0x1] Summary:\n\n  Integrated loudness:\n    I:         -15.8 LUFS\n    Threshold: -26.0 LUFS\n' }), async () => {})
+
+    expect(ffmpeg.loudness('talk.mp4')).toBe(-15.8)
+  })
+})
