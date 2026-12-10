@@ -25,7 +25,7 @@ export const LANDSCAPE_LAYOUT: CaptionLayout = { sizePx: 72, centerY: 0.83 }
 export const LINE_BOX_EM = 1.24
 
 /** The pill's padding around the text, in em, and its corner radius, in em. */
-export const PILL = { padX: 0.55, height: 1.45, radius: 0.5 } as const
+export const PILL = { padX: 0.55, height: 1.65, radius: 0.5 } as const
 
 /** Atkinson Hyperlegible Bold: advance width of printable ASCII (codes 32..126) in 1/1000 em, measured from the font file. */
 const ADVANCE_ASCII = [320, 283, 410, 783, 619, 977, 702, 222, 366, 366, 434, 618, 243, 374, 243, 442, 652, 448, 586, 605, 626, 612, 632, 543, 625, 561, 243, 243, 573, 618, 573, 614, 754, 690, 639, 673, 686, 580, 544, 719, 679, 458, 560, 659, 537, 842, 700, 764, 626, 781, 654, 619, 617, 663, 656, 883, 699, 687, 621, 333, 442, 333, 589, 430, 314, 553, 596, 520, 596, 566, 367, 597, 572, 315, 259, 567, 314, 886, 572, 573, 596, 601, 372, 534, 379, 570, 526, 723, 533, 518, 516, 370, 234, 370, 533] as const

@@ -49,4 +49,16 @@ describe('how a rendered caption looks (real ffmpeg and libass)', () => {
     expect((ink.left + ink.right) / 2).toBeCloseTo(WIDTH / 2, -1)
     expect(Math.abs((ink.top + ink.bottom) / 2 - 0.83 * HEIGHT)).toBeLessThan(10)
   })
+
+  it('the cream pill reaches at least 20 px past the text on every side and stays inside the picture', () => {
+    const frame = renderFrame(tempDir(), 'Hey everyone, welcome')
+
+    const ink = boxOf(frame, (grey) => grey < 60)
+    const pill = boxOf(frame, (grey) => grey > 200) // cream #F7F0E1 is about 240; the picture is 128
+    expect(ink.left - pill.left).toBeGreaterThanOrEqual(20)
+    expect(pill.right - ink.right).toBeGreaterThanOrEqual(20)
+    expect(ink.top - pill.top).toBeGreaterThanOrEqual(20)
+    expect(pill.bottom - ink.bottom).toBeGreaterThanOrEqual(20)
+    expect(pill.bottom).toBeLessThan(HEIGHT)
+  })
 })
