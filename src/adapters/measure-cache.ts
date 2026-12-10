@@ -7,3 +7,8 @@ export interface MeasureCache {
   /** Keeps `measures` for `video`; a cache that cannot write keeps nothing and says nothing (it only saves time). */
   write(video: string, measures: VideoMeasures): void
 }
+
+/** The measure cache in the folder `dir` (made when first written), one JSON file per video, keyed also by `toolVersion` (asked once, when first needed). */
+export function fileMeasureCache(_dir: string, _toolVersion: () => string): MeasureCache {
+  return { read: () => undefined, write: () => {} }
+}

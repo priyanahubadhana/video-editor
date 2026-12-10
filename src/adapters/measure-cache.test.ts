@@ -1,0 +1,28 @@
+import { utimesSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import type { VideoMeasures } from '../domain/learn-style.ts'
+import { useTempDirs } from '../testing/run-cli.ts'
+import { fileMeasureCache } from './measure-cache.ts'
+
+const MEASURES: VideoMeasures = { name: 'a.mp4', seconds: 30, cutPauses: [0.4, 0.4], shotChanges: 3, punches: [1.06], words: 80, lufs: -14, absent: ['captions'] }
+
+describe('fileMeasureCache', () => {
+  const tempDir = useTempDirs('measure-cache-')
+
+  /** A folder with a.mp4 in it, and a cache folder beside it. */
+  function setup(): { readonly video: string; readonly cacheDir: string } {
+    const dir = tempDir()
+    const video = join(dir, 'a.mp4')
+    writeFileSync(video, 'video bytes')
+    utimesSync(video, 1_700_000_000, 1_700_000_000)
+    return { video, cacheDir: join(dir, 'cache') }
+  }
+
+  it('gives back, in a later run, the measures kept for a video that has not changed', () => {
+    const { video, cacheDir } = setup()
+    fileMeasureCache(cacheDir, () => 'ffmpeg 7.1').write(video, MEASURES)
+
+    expect(fileMeasureCache(cacheDir, () => 'ffmpeg 7.1').read(video)).toEqual(MEASURES)
+  })
+})
