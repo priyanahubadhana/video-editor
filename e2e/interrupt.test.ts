@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, watch, type FSWatcher } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { makeHangingJoinBin } from '../src/testing/fake-ffmpeg.ts'
@@ -24,6 +24,12 @@ describe('a render that is still running', () => {
     const bin = makeHangingJoinBin(dir, secondsToStop === undefined ? {} : { secondsToStop })
     const pidFile = join(bin, 'hanging.pid')
     strays.push(pidFile)
+    // watch before the CLI starts, so the pid file cannot appear unseen; the fake writes it whole (rename), so the event means it is complete
+    const watcher: FSWatcher = watch(bin)
+    const pidFileAppeared = new Promise<void>((seen) => {
+      watcher.on('change', (_event, name) => { if (name === 'hanging.pid') seen() })
+      if (existsSync(pidFile)) seen()
+    })
     const child = spawn(process.execPath, [cliPath, 'cut', clip], {
       cwd: dir, stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` },
     })
@@ -31,10 +37,11 @@ describe('a render that is still running', () => {
     let stderr = ''
     child.stderr?.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
     const exited = new Promise<{ status: number | null; stderr: string }>((done) => child.on('close', (status) => done({ status, stderr })))
-    for (let waited = 0; !existsSync(pidFile); waited += 50) {
-      if (waited > 20_000) throw new Error(`the render never reached the final join: ${stderr}`)
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    }
+    await Promise.race([
+      pidFileAppeared,
+      exited.then(({ status }) => { throw new Error(`the CLI exited (${status}) before the render reached the final join: ${stderr}`) }),
+    ])
+    watcher.close()
     return { child, exited }
   }
 
