@@ -53,4 +53,15 @@ describe('learn captions we did not make (end to end, fake transcriber)', () => 
     expect(Math.abs((preset.caption?.landscape?.sizePx ?? NaN) / 72 - 1), report).toBeLessThanOrEqual(0.1)
     expect(report).toContain('most captions in theirs.mp4 are two lines')
   }, 120_000)
+
+  it('reads three centred chapter titles, 4 s each, as titles, not captions', () => {
+    const dir = tempDir()
+    const titles = ['Chapter one: why', 'Chapter two: how it works', 'Chapter three: next'].map((text, i) => ({ text, from: 4 * i, to: 4 * i + 4 }))
+
+    const { preset, report } = learnFrom(dir, captionedClip(dir, titles, { fontPx: 48, centreY: 0.5 }))
+
+    expect(preset.caption, report).toBeUndefined()
+    expect(report).toContain('- Captions: none seen, so the caption look comes from normal')
+    expect(report).toContain('Titles seen in theirs.mp4 (text that stays more than 3 s is a title, not a caption).')
+  }, 120_000)
 })
