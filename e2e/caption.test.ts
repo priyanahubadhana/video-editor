@@ -1,12 +1,11 @@
-import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { probeSeconds, makeClip } from '../src/testing/make-clip.ts'
+import { probeSeconds, makeClip, makeVideoOnlyClip } from '../src/testing/make-clip.ts'
 import { writeFakeModel, writeFakePython, writeFakeTranscriber } from '../src/testing/fake-transcriber.ts'
 import { spoken } from '../src/testing/words.ts'
-import { caption, cliPath, useTempDirs } from '../src/testing/run-cli.ts'
+import { caption, startCli, useTempDirs } from '../src/testing/run-cli.ts'
 
 describe('caption command end to end (fake transcriber)', () => {
   const tempDir = useTempDirs('caption-e2e-')
@@ -114,9 +113,7 @@ describe('caption command end to end (fake transcriber)', () => {
 
   it('two runs at once each get their own names and both finish', async () => {
     const { dir, video, env } = setup()
-    const run = (): Promise<number | null> => new Promise((done) => {
-      spawn(process.execPath, [cliPath, 'caption', video], { cwd: dir, env: { ...process.env, ...env }, stdio: 'ignore' }).on('close', done)
-    })
+    const run = (): Promise<number | null> => startCli(['caption', video], { cwd: dir, env: { ...process.env, ...env } })
 
     const statuses = await Promise.all([run(), run()])
 
@@ -127,9 +124,21 @@ describe('caption command end to end (fake transcriber)', () => {
     ])
   })
 
+  it('exits 1 with one plain sentence and no files for a video with no audio', () => {
+    const { dir, env } = setup()
+    const video = makeVideoOnlyClip(dir, 'silent.mp4', 1)
+
+    const result = caption(dir, video, env)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toBe(`${video} has no audio track, so there is nothing to caption.\n`)
+    expect(existsSync(join(dir, 'out'))).toBe(false)
+  })
+
   it.each([
     ['the model is missing', (dir: string) => ({ VE_PYTHON: writeFakeTranscriber(dir, []), VE_WHISPER_MODEL: join(dir, 'nope.bin') }), 'The Whisper model file is missing'],
     ['Python is missing', (dir: string) => ({ VE_PYTHON: join(dir, 'no-python'), VE_WHISPER_MODEL: writeFakeModel(dir) }), 'Python was not found'],
+    ['pywhispercpp is not installed', (dir: string) => ({ VE_PYTHON: writeFakePython(dir, { output: '', exitCode: 1, stderr: "Traceback (most recent call last):\nModuleNotFoundError: No module named 'pywhispercpp'\n" }), VE_WHISPER_MODEL: writeFakeModel(dir) }), 'Whisper is not installed. Install it with: pip install pywhispercpp'],
     ['Whisper prints something that is not words', (dir: string) => ({ VE_PYTHON: writeFakePython(dir, { output: 'oops' }), VE_WHISPER_MODEL: writeFakeModel(dir) }), 'The transcriber gave an answer I cannot read'],
   ])('exits 2 with one plain sentence, no stack trace and no files, when %s', (_what, makeEnv, sentence) => {
     const dir = tempDir()

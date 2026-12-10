@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 import { whisperPrompt } from '../domain/vocabulary.ts'
 import { parseWords, type Word } from '../domain/words.ts'
+import { watchForStop } from './stop-aware.ts'
 
 /** The one place that listens to speech. */
 export interface Transcriber {
@@ -14,9 +15,10 @@ export interface Transcriber {
 const REPO = resolve(import.meta.dirname, '../..')
 const SCRIPT = resolve(REPO, 'scripts/transcribe.py')
 
-/** Whisper through the Python script; the interpreter (VE_PYTHON) and model file (VE_WHISPER_MODEL) come from `env`. */
-export function createTranscriber(env: NodeJS.ProcessEnv): Transcriber {
-  const python = env.VE_PYTHON ?? 'python3'
+/** Whisper through the Python script; on Windows the default interpreter is `py` (python3 there is often the Store placeholder); the interpreter (VE_PYTHON) and model file (VE_WHISPER_MODEL) come from `env`. */
+export function createTranscriber(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): Transcriber {
+  const python = env.VE_PYTHON ?? (platform === 'win32' ? 'py' : 'python3')
+  const pipInstall = platform === 'win32' && env.VE_PYTHON === undefined ? 'py -m pip install pywhispercpp' : 'pip install pywhispercpp'
   const model = resolve(REPO, env.VE_WHISPER_MODEL ?? 'models/ggml-base.en.bin')
   return {
     transcribe: (wav, signal, extraWords) => new Promise((done, fail) => {
@@ -24,23 +26,34 @@ export function createTranscriber(env: NodeJS.ProcessEnv): Transcriber {
         return fail(new UserError(`The Whisper model file is missing (${model}). Download ggml-base.en.bin into the models folder, or set VE_WHISPER_MODEL to where it is.`, 2))
       }
       const child = spawn(python, [SCRIPT, model, wav, whisperPrompt(extraWords)], { stdio: ['ignore', 'pipe', 'pipe'], ...(signal === undefined ? {} : { signal }) })
+      const stop = watchForStop(child)
       let stdout = ''
       let stderr = ''
       child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
       child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-4000) })
       child.on('error', (error) => {
+        if (stop.handleError(error)) return
         const missing = 'code' in error && error.code === 'ENOENT'
         fail(new UserError(missing
-          ? `Python was not found (${python}). Install Python 3 and then run: pip install pywhispercpp. Or set VE_PYTHON to the Python that has it.`
-          : `Python could not run (${python}): ${error.message}`, 2))
+          ? `Python was not found (${python}). Install Python 3 and then run: ${pipInstall}. Or set VE_PYTHON to the Python that has it.`
+          : `Python could not be started from ${python}; set VE_PYTHON to your Python program.`, 2, error.message))
       })
       child.on('close', (status) => {
+        if (stop.wasStopped()) return fail(new UserError('Whisper was stopped before it finished.', 2))
         if (status !== 0) {
-          const lastLine = stderr.trim().split('\n').pop() ?? ''
-          return fail(new UserError(`Whisper could not listen to the video: ${lastLine}. Install it with: pip install pywhispercpp`, 2))
+          return fail(new UserError(explainFailure(stderr, pipInstall), 2, stderr))
         }
         try { done(parseWords(stdout)) } catch (error) { fail(error) }
       })
     }),
   }
+}
+
+/** The owner-facing sentence for a Python run that failed; the raw stderr goes to the error's details only. */
+function explainFailure(stderr: string, pipInstall: string): string {
+  if (/ModuleNotFoundError.*pywhispercpp/.test(stderr)) return `Whisper is not installed. Install it with: ${pipInstall}`
+  if (/failed to (load|open)|bad magic|invalid model/i.test(stderr)) {
+    return 'The speech model file looks broken or incomplete: download ggml-base.en.bin again into models/.'
+  }
+  return 'Whisper could not listen to the video.'
 }

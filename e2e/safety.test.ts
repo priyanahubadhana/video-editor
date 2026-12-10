@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
@@ -6,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { parseCutList } from '../src/domain/cut-list.ts'
 import { makeRenderFailingBin } from '../src/testing/fake-ffmpeg.ts'
 import { makeAudioOnlyClip, makeClip, makeMp3WithCoverArt, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
-import { cliPath, cut, cutWithEnv, useTempDirs } from '../src/testing/run-cli.ts'
+import { cut, cutWithEnv, startCli, useTempDirs } from '../src/testing/run-cli.ts'
 
 const sha = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex')
 
@@ -31,9 +30,7 @@ describe('cut command safety (end to end)', () => {
   it('three concurrent runs each succeed and leave three distinct mp4 + json pairs', async () => {
     const dir = tempDir()
     const clip = makeClip(dir, 'talk.mp4', pause)
-    const run = () => new Promise<number | null>((done) => {
-      spawn('node', [cliPath, 'cut', clip], { cwd: dir, stdio: 'ignore' }).on('close', done)
-    })
+    const run = (): Promise<number | null> => startCli(['cut', clip], { cwd: dir })
 
     const codes = await Promise.all([run(), run(), run()])
 
