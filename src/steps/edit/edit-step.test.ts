@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { UserError } from '../../domain/user-error.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
@@ -59,5 +60,17 @@ describe('edit', () => {
 
     expect(strengths).toEqual([1.18])
     expect(JSON.parse(readFileSync(join(dir, 'out', 'talk.cut.json'), 'utf8')).style).toBe('punchy')
+  })
+
+  it('stops at a failing step with that step\'s plain error, keeping the finished steps\' files and making no edited file', async () => {
+    const dir = tempDir()
+    const deaf = fakeTranscriber([])
+    const failure = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out')]).run({
+      ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: deaf,
+    })
+
+    await expect(failure).rejects.toThrow(UserError)
+    await expect(failure).rejects.toThrow(/no speech I could hear/)
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4', 'talk.cut.zoom.json', 'talk.cut.zoom.mp4'])
   })
 })
