@@ -181,7 +181,11 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       ])
       return parseSilences(stderr, info.seconds)
     },
-    shotChanges() { return [] },
+    shotChanges(clip, threshold) {
+      // a small picture is enough to see a cut, and much quicker to read than a full-size one
+      const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', clip, '-an', '-map', '0:v:0', '-vf', `scale=320:-2,scdet=threshold=${threshold}`, '-f', 'null', '-'])
+      return [...stderr.matchAll(/lavfi\.scd\.time: ([0-9.]+)/g)].map((match) => Number(match[1]))
+    },
     loudness() { return 0 },
     greyFrame(_clip, _seconds, size) { return { ...size, pixels: new Uint8Array(size.width * size.height) } },
     async extractAudio(clip, wav, signal) {
