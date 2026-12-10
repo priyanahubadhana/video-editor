@@ -33,6 +33,17 @@ describe('parseFixes with a bad line', () => {
   })
 })
 
+describe('parseFixes with punctuation on the left', () => {
+  it('refuses a left side that keeps punctuation the words are compared without, naming the line', () => {
+    expect.assertions(3)
+    try { parseFixes('ok => fine\nc++ => C++', 'my-fixes.txt') } catch (error) {
+      expect(error).toBeInstanceOf(UserError)
+      expect((error as UserError).exitCode).toBe(1)
+      expect((error as UserError).message).toContain('my-fixes.txt line 2')
+    }
+  })
+})
+
 describe('applyFixes', () => {
   it('replaces a heard word with the right one, whole words only, any case, keeping the punctuation around it and its time', () => {
     const words = [
