@@ -30,6 +30,12 @@ export function parseWords(json: string): Word[] {
 /** True when the word ends a sentence (. ? ! , possibly followed by a closing quote or bracket). */
 export const endsSentence = (word: Word): boolean => /[.?!]["')\]]*$/.test(word.text)
 
+/** A silence this long between two words is a break (seconds; the small slack absorbs float rounding). */
+export const PAUSE = 0.3 - 1e-9
+
+/** True when `next` must not share a caption line or a fix with `previous`: a sentence ends after it, or a pause lies between them. */
+export const breaksBetween = (previous: Word, next: Word): boolean => endsSentence(previous) || next.start - previous.end >= PAUSE
+
 const FILLER = /^(?:u+m+|u+h+|e+r+m+|h+m+)[.,?!]*$/i
 
 /** Marks the filler sounds (um, uh, umm, erm, hmm) so captions can leave them out; the words stay in the list. */

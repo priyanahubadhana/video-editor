@@ -1,5 +1,5 @@
 import { badLine, contentLines, unfit } from './user-lines.ts'
-import { edges, type Word } from './words.ts'
+import { breaksBetween, edges, type Word } from './words.ts'
 
 const SHAPE = 'wrong => right'
 
@@ -23,7 +23,11 @@ export function parseFixes(text: string, fileName: string): Fix[] {
 const round = (seconds: number): number => Math.round(seconds * 1e6) / 1e6
 
 const matchesAt = (words: readonly Word[], at: number, fix: Fix): boolean =>
-  fix.wrong.every((token, k) => { const word = words[at + k]; return word !== undefined && edges(word.text).core.toLowerCase() === token })
+  fix.wrong.every((token, k) => {
+    const word = words[at + k]
+    const next = words[at + k + 1]
+    return word !== undefined && edges(word.text).core.toLowerCase() === token && (k === fix.wrong.length - 1 || (next !== undefined && !breaksBetween(word, next)))
+  })
 
 /** Applies the fixes to the words: case-insensitive, whole words, wrong may be several words. At each place the first fix in the list that fits wins. Pure. */
 export function applyFixes(words: readonly Word[], fixes: readonly Fix[]): Word[] {
