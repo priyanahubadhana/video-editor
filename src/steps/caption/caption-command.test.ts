@@ -10,7 +10,7 @@ describe('runCaption', () => {
 
     const result = await runCaption({ video: 'edits/talk.cut.mp4', output, ffmpeg: fakeFfmpeg(), transcriber: fakeTranscriber(words) })
 
-    expect(output.events).toEqual(['assertWritable', 'claim talk.cut', 'commit'])
+    expect(output.events).toEqual(['assertWritable', 'claim talk.cut', 'writeText srt', 'commit'])
     expect(output.saved).toHaveLength(1)
     expect(output.saved[0]?.words).toEqual(words)
     expect(output.saved[0]?.lines.map((line) => line.text)).toEqual(['Hey everyone, welcome', 'back.'])
