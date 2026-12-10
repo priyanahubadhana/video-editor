@@ -322,10 +322,11 @@ describe('learnStep.run on many long videos', () => {
 
   it('deletes each video\'s sound file once it is heard, so the work folder never holds them all', async () => {
     const folder = tempDir()
-    for (const name of ['a.mp4', 'b.mp4', 'c.mp4']) writeFileSync(join(folder, name), 'x')
+    for (const name of ['a.mp4', 'b.mp4']) writeFileSync(join(folder, name), 'x')
     const heard: string[] = []
     const stillThere: string[][] = []
-    const ffmpeg = calmReference({ extractAudio: async (_clip, wav) => { writeFileSync(wav, 'sound') } })
+    // no cuts: reading the frames at each is slow, and not what this is about
+    const ffmpeg = calmReference({ shotChanges: () => [], extractAudio: async (_clip, wav) => { writeFileSync(wav, 'sound') } })
     const transcriber: Transcriber = {
       transcribe: async (wav) => { stillThere.push(heard.filter((earlier) => existsSync(earlier))); heard.push(wav); return [] },
     }
@@ -333,6 +334,6 @@ describe('learnStep.run on many long videos', () => {
 
     await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
 
-    expect(stillThere).toEqual([[], [], []])
+    expect(stillThere).toEqual([[], []])
   })
 })

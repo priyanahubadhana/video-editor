@@ -110,8 +110,16 @@ export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, tra
   if (!audio) return { ...measures, cutPauses: [] }
 
   const cutPauses = pausesAtCuts(silences, cuts, info)
-  const wav = work.path(`audio-${basename(clip)}.wav`)
-  await ffmpeg.extractAudio(clip, wav, signal)
-  const words = markFillers(await transcriber.transcribe(wav, signal)).filter((word) => word.filler !== true).length
+  const wavName = `audio-${basename(clip)}.wav`
+  const wav = work.path(wavName)
+  let heard
+  try {
+    await ffmpeg.extractAudio(clip, wav, signal)
+    heard = await transcriber.transcribe(wav, signal)
+  } finally {
+    // an hour of sound is about 115 MB: never keep one past its video
+    work.remove(wavName)
+  }
+  const words = markFillers(heard).filter((word) => word.filler !== true).length
   return { ...measures, cutPauses, words, lufs: ffmpeg.loudness(clip) }
 }

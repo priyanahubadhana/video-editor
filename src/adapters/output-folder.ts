@@ -52,6 +52,8 @@ export interface WorkFolder {
   path(name: string): string
   /** Writes `text` as the work file `name` (never overwrites) and returns its path. */
   writeText(name: string, text: string): string
+  /** Deletes the work file `name` when it is there, so a long job does not keep what it no longer needs. */
+  remove(name: string): void
 }
 
 /** The one place that writes to the output folder. */
@@ -180,6 +182,7 @@ export async function inTempWorkFolder<T>(use: (work: WorkFolder) => Promise<T>)
         writeFileSync(path, text, { flag: 'wx' })
         return path
       },
+      remove: (name) => rmSync(join(dir, name), { force: true }),
     })
   } finally {
     rmSync(dir, { recursive: true, force: true })
