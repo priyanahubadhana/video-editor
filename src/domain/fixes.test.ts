@@ -89,3 +89,11 @@ describe('applyFixes will not join words across a break', () => {
     expect(applyFixes(quick, fixes).map((word) => word.text)).toEqual(['the', 'prompt'])
   })
 })
+
+describe('applyFixes with accents', () => {
+  it('matches a word spelled with a combining accent against a fix typed with a single accented letter', () => {
+    const words = [{ text: 'cafe\u0301,', start: 0, end: 0.5 }]
+
+    expect(applyFixes(words, parseFixes('caf\u00e9 => Caf\u00e9', 'f.txt')).map((word) => word.text)).toEqual(['Caf\u00e9,'])
+  })
+})
