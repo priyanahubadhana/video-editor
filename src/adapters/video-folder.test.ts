@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { UserError } from '../domain/user-error.ts'
 import { useTempDirs } from '../testing/run-cli.ts'
 import { listVideos } from './video-folder.ts'
 
@@ -13,5 +14,21 @@ describe('listVideos', () => {
     mkdirSync(join(dir, 'f.mp4'))
 
     expect(listVideos(dir)).toEqual([join(dir, 'a.mp4'), join(dir, 'b.MOV'), join(dir, 'c.mkv')])
+  })
+
+  it('says plainly (exit 1) when the folder is missing, is a file, or holds no video', () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'clip.mp4'), 'x')
+    mkdirSync(join(dir, 'empty'))
+    const messages = [join(dir, 'nope'), join(dir, 'clip.mp4'), join(dir, 'empty')].map((folder) => {
+      try { listVideos(folder) } catch (error) { return error instanceof UserError ? [error.exitCode, error.message] : String(error) }
+      return 'no error'
+    })
+
+    expect(messages).toEqual([
+      [1, `I cannot read the folder ${join(dir, 'nope')}. Check the path.`],
+      [1, `I cannot read the folder ${join(dir, 'clip.mp4')}. Check the path.`],
+      [1, `${join(dir, 'empty')} has no videos to learn from (.mp4, .mov, .m4v, .mkv, .webm or .avi).`],
+    ])
   })
 })
