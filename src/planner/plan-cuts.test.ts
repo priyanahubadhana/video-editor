@@ -26,4 +26,13 @@ describe('planCuts', () => {
     // 0.2 s silence: padding 0.12 each side overlaps, so one part remains
     expect(planCuts(4, [{ start: 1, end: 1.2 }], NORMAL_SETTINGS)).toEqual([{ start: 0, end: 4 }])
   })
+
+  it('drops a 0.1 s bump between two silences', () => {
+    // speech 0-1, silence 1-2, bump 2-2.1, silence 2.1-3, speech 3-4
+    const silences = [{ start: 1, end: 2 }, { start: 2.1, end: 3 }]
+    expect(planCuts(4, silences, NORMAL_SETTINGS)).toEqual([
+      { start: 0, end: 1.12 },
+      { start: 2.88, end: 4 },
+    ])
+  })
 })
