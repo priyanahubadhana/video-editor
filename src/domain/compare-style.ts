@@ -21,10 +21,10 @@ const MUCH = 3
  * One number against the style's: `size` is how far apart they are, `tolerance` how far is still close (same unit).
  * Closeness is 1 inside the tolerance and falls to 0 at four tolerances.
  */
-function row(what: string, style: number, video: number | undefined, size: number, tolerance: number, show: (value: number) => string, words: { readonly more: string; readonly less: string }): CompareRow {
+function row(what: string, style: number, video: number | undefined, size: number, tolerance: number, show: (value: number) => string, words: Words): CompareRow {
   if (video === undefined) return { what, style: show(style), video: 'not seen', verdict: 'not seen' }
   const off = size / tolerance
-  const verdict = Math.abs(off) <= 1 ? 'close' : (off > 0 ? words.more : words.less).replace('{how}', Math.abs(off) > MUCH ? 'much' : 'a bit')
+  const verdict = Math.abs(off) <= 1 ? 'close' : (off > 0 ? words.more : words.less)[Math.abs(off) > MUCH ? 1 : 0]
   return { what, style: show(style), video: show(video), verdict, closeness: Math.max(0, Math.min(1, 1 - (Math.abs(off) - 1) / MUCH)) }
 }
 
@@ -37,7 +37,7 @@ export function compare(measures: VideoMeasures, style: Style): Comparison {
   const stylePause = style.cut.padding * 2
   const videoPause = seen.cut === undefined ? undefined : seen.cut.padding * 2
   const rows = [
-    row('pause kept at a cut', stylePause, videoPause, (videoPause ?? 0) / stylePause - 1, 0.15, secondsText, { more: 'pauses {how} long', less: 'pauses {how} short' }),
+    row('pause kept at a cut', stylePause, videoPause, (videoPause ?? 0) / stylePause - 1, 0.15, secondsText, { more: ['pauses a bit long', 'pauses much longer'], less: ['pauses a bit short', 'pauses much shorter'] }),
   ]
   return { rows }
 }
