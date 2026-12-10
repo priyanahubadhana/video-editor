@@ -219,7 +219,7 @@ describe('buildAss', () => {
     const tops = pills.map((r) => Number(/\\pos\(-?\d+,(-?\d+)\)/.exec(r)?.[1]))
     expect(tops[1]).toBeGreaterThan(tops[0] ?? Infinity) // stacked, not side by side
     const shown = rows.filter((r) => r.startsWith('Dialogue: 1,') && r.startsWith('Dialogue: 1,0:00:00.00')).map((r) => r.slice(r.indexOf('}') + 1))
-    expect(shown.join(' ')).toBe('Prompt to Product, AI')
+    expect(shown.join(' ').replace(/\{[^}]*\}/g, '')).toBe('Prompt to Product, AI')
     for (const pill of pills) {
       const [x = 0] = /\\pos\((-?\d+),/.exec(pill)?.slice(1).map(Number) ?? []
       const xs = [...pill.slice(pill.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))

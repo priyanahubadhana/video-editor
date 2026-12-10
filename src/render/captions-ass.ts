@@ -1,6 +1,6 @@
 import type { CaptionLine } from '../domain/caption-lines.ts'
 import type { VideoSize } from '../domain/video-size.ts'
-import { CAPTION_COLOURS, CAPTION_FONT, LINE_BOX_EM, captionPlacementFor, PILL, UNDERLINE, textWidthPx } from '../domain/caption-style.ts'
+import { CAPTION_COLOURS, CAPTION_FONT, LINE_BOX_EM, PILL, UNDERLINE, captionPlacementFor, textWidthPx, type CaptionLayout } from '../domain/caption-style.ts'
 
 /** ASS writes colours as &HAABBGGRR (alpha 00 = solid). */
 function assColour(rgbHex: string): string {
@@ -60,10 +60,42 @@ function fittedSizePx(text: string, sizePx: number, safeArea: SafeArea): number 
   return perPx * sizePx <= available ? sizePx : Math.max(1, Math.floor(available / perPx))
 }
 
+/** A line is wrapped rather than shrunk when shrinking would take it below this share of the layout's size. */
+const SHRINK_LIMIT = 0.8
+/** The gap between two stacked pills, in em. */
+const ROW_GAP = 0.1
+
+/** One pill's worth of a caption: a line, or half of one that was wrapped. */
+interface Row { readonly line: CaptionLine; readonly sizePx: number; readonly centreY: number }
+
+/** Splits a line in two at the word boundary that makes the halves' widths most alike. A line of one word can't be split. */
+function wrapLine(line: CaptionLine): [CaptionLine, CaptionLine] | undefined {
+  const tokens = line.words.length > 1 ? line.words.map((word) => word.text) : line.text.split(' ')
+  if (tokens.length < 2) return undefined
+  const widthAt = (at: number): number => Math.max(textWidthPx(tokens.slice(0, at).join(' '), 1), textWidthPx(tokens.slice(at).join(' '), 1))
+  let best = 1
+  for (let at = 2; at < tokens.length; at++) if (widthAt(at) < widthAt(best)) best = at
+  const half = (from: number, to: number): CaptionLine => {
+    const words = line.words.length > 1 ? line.words.slice(from, to) : []
+    return { text: tokens.slice(from, to).join(' '), start: line.start, end: line.end, words }
+  }
+  return [half(0, best), half(best, tokens.length)]
+}
+
+/** Lays a caption line out as one row, or as two stacked rows of one size when one row would shrink below SHRINK_LIMIT. */
+function rowsFor(line: CaptionLine, layout: CaptionLayout, centreY: number, safeArea: SafeArea): Row[] {
+  const single = fittedSizePx(line.text, layout.sizePx, safeArea)
+  const halves = single < layout.sizePx * SHRINK_LIMIT ? wrapLine(line) : undefined
+  if (halves === undefined) return [{ line, sizePx: single, centreY }]
+  const sizePx = Math.min(...halves.map((half) => fittedSizePx(half.text, layout.sizePx, safeArea)))
+  const step = (PILL.height + ROW_GAP) * sizePx
+  return halves.map((half, i) => ({ line: half, sizePx, centreY: Math.round(centreY + (i - 0.5) * step) }))
+}
+
 /** The captions as an ASS subtitle file for ffmpeg's `ass` filter. Pure. */
 export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeArea: SafeArea = captionPlacementFor(size).safeArea): string {
   const layout = captionPlacementFor(size).layout
-  const sizes = lines.map((line) => fittedSizePx(line.text, layout.sizePx, safeArea))
+  const rows = lines.flatMap((line) => rowsFor(line, layout, Math.round(size.height * layout.centerY), safeArea))
   const styleFor = (sizePx: number): string => (sizePx === layout.sizePx ? 'Caption' : `Caption${sizePx}`)
   const styleRow = (sizePx: number): string => `Style: ${styleFor(sizePx)},${CAPTION_FONT.family},${Math.round(sizePx * LINE_BOX_EM)},${assColour(CAPTION_COLOURS.ink)},${assColour(CAPTION_COLOURS.ink)},&H00000000,&H00000000,${CAPTION_FONT.bold ? -1 : 0},0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`
   return [
@@ -76,15 +108,13 @@ export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeAre
     '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    ...[...new Set([layout.sizePx, ...sizes])].map(styleRow),
+    ...[...new Set([layout.sizePx, ...rows.map((row) => row.sizePx)])].map(styleRow),
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
-    ...lines.flatMap((line, lineIndex) => {
-      const sizePx = sizes[lineIndex] ?? layout.sizePx
+    ...rows.flatMap(({ line, sizePx, centreY }) => {
       const style = styleFor(sizePx)
       const centreX = Math.round((safeArea.left + safeArea.right) / 2)
-      const centreY = Math.round(size.height * layout.centerY)
       const when = `${assTime(line.start)},${assTime(line.end)}`
       const pillWidth = Math.round(textWidthPx(line.text, sizePx) + 2 * PILL.padX * sizePx)
       const pillHeight = Math.round(PILL.height * sizePx)
