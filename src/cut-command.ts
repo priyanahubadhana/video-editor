@@ -36,6 +36,7 @@ export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: C
   if (!ffmpeg.hasAudio(clip)) throw new CutError(`${clip} has no audio track, so there are no pauses to cut.`, 1)
   const silences = parseSilences(ffmpeg.detectSilence(clip, settings), info.seconds)
   const parts = snapToFrames(planCuts(info.seconds, silences, settings), info.fps, info.seconds)
+  if (parts.length === 0) throw new CutError(`${clip} has only silence, so there is nothing to keep.`, 1)
   const outputSeconds = parts.reduce((sum, part) => sum + part.end - part.start, 0)
 
   mkdirSync(outDir, { recursive: true })
