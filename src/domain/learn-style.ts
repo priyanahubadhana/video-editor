@@ -71,6 +71,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
     `# Learned style: ${id}`,
     '',
     `Learned from ${videos.length} ${videos.length === 1 ? 'video' : 'videos'}: ${names.join(', ')}.`,
+    ...(videos.length === 1 ? ['Learned from one video only: treat these numbers as a first guess.'] : []),
     ...(skipped.length === 0 ? [] : [`Skipped: ${skipped.map(({ name, reason }) => `${name} (${reason})`).join(', ')}.`]),
     '',
     cut === undefined || pause === undefined
