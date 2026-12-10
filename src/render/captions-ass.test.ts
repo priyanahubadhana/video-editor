@@ -319,4 +319,10 @@ describe('buildAss', () => {
 
     expect(pillRows(ass)).toHaveLength(1)
   })
+
+  it('wraps into two stacked pills a Shorts line that would fit only at about 79% of the size', () => {
+    const ass = buildAss([shortsLineNeeding(0.79)], SHORTS)
+
+    expect(pillRows(ass)).toHaveLength(2)
+  })
 })
