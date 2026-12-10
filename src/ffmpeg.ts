@@ -76,7 +76,7 @@ export const realFfmpeg: Ffmpeg = {
   probe(clip) {
     if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
     const { stdout } = run('ffprobe', [
-      '-v', 'error', '-select_streams', 'v:0',
+      '-v', 'error', '-select_streams', 'V:0',
       '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
     ])
     return parseProbe(stdout, clip)
