@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { UserError } from './user-error.ts'
 import { SAMPLE_STYLE, sampleStyleText } from '../testing/sample-style.ts'
-import { NORMAL_STYLE, parseStyle, STYLES } from './style.ts'
+import { NORMAL_STYLE, parseStyle, PUNCHY_STYLE, STYLES } from './style.ts'
 
 describe('parseStyle', () => {
   it('reads a preset file into a Style: cut numbers, zoom strength, caption look and the channel words', () => {
@@ -12,6 +12,19 @@ describe('parseStyle', () => {
 describe('parseStyle of a partial preset', () => {
   it('fills every field a preset leaves out from the normal style, so a one-number preset works', () => {
     expect(parseStyle('{ "id": "mine", "version": 1, "zoom": { "strength": 1.2 } }', 'mine.json')).toEqual({ ...NORMAL_STYLE, id: 'mine', zoom: { strength: 1.2 } })
+  })
+
+  it('starts from the built-in style named in extends, and merges inside a section field by field', () => {
+    const preset = '{ "id": "mine", "version": 1, "extends": "punchy", "caption": { "colours": { "ink": "#000000" }, "shorts": { "limits": { "maxWords": 3 } } } }'
+
+    expect(parseStyle(preset, 'mine.json')).toEqual({
+      ...PUNCHY_STYLE, id: 'mine',
+      caption: {
+        ...PUNCHY_STYLE.caption,
+        colours: { ...PUNCHY_STYLE.caption.colours, ink: '#000000' },
+        shorts: { ...PUNCHY_STYLE.caption.shorts, limits: { ...PUNCHY_STYLE.caption.shorts.limits, maxWords: 3 } },
+      },
+    })
   })
 })
 
