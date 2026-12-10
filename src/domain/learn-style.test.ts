@@ -161,3 +161,12 @@ describe('learnStyle captions', () => {
     expect(report).toContain('Unsure (the videos disagree by more than 25%): caption height (60% to 90%), caption size (50 px to 90 px).')
   })
 })
+
+describe('learnStyle captions one video reads oddly', () => {
+  it('marks size and words unsure when most of a video\'s captions are two lines', () => {
+    const { report } = learnStyle('mine', [video({ name: 'theirs.mp4', captions: captions({ doubts: ['two lines'] }) })])
+
+    expect(report).toContain('Unsure in theirs.mp4: caption size and words at a time (most captions in theirs.mp4 are two lines; your edits show one line).')
+    expect(report).not.toContain('Unsure: none')
+  })
+})
