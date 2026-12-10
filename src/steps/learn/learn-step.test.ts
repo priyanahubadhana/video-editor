@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import { parseStyle } from '../../domain/style.ts'
+import { UserError } from '../../domain/user-error.ts'
 import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
 import { sceneFrame } from '../../testing/punch-frames.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
@@ -65,6 +66,27 @@ describe('learnStep.run with videos it cannot use', () => {
     const result = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
 
     expect(readFileSync(result.reportPath, 'utf8')).toContain('Skipped: gone.mp4 (a link to a file that is not there).')
+  })
+
+  it('skips a video ffprobe cannot read, names it plainly, and still learns from the rest', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a-broken.mp4'), 'x')
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    const real = calmReference()
+    const ffmpeg = calmReference({
+      probe: (clip) => {
+        if (clip.endsWith('a-broken.mp4')) throw new UserError('ffprobe failed (exit 1):\na-broken.mp4: Invalid data found when processing input', 2)
+        return real.probe(clip)
+      },
+    })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    const result = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect({ videoCount: result.videoCount, zoom: result.preset.zoom }).toEqual({ videoCount: 1, zoom: { strength: 1.06 } })
+    const report = readFileSync(result.reportPath, 'utf8')
+    expect(report).toContain('Skipped: a-broken.mp4 (not a video I can read: it may be broken or still downloading).')
+    expect(report).not.toContain('ffprobe')
   })
 })
 
