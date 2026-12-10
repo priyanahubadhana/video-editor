@@ -36,6 +36,17 @@ describe('createTranscriber', () => {
     expect(promptOf()).toBe('Prompt to Product. AI, Claude, prompts. Matt Pocock, Pydantic.')
   })
 
+  it('hands Whisper its prompt on standard input, never on the command line (a long prompt would pass the Windows limit)', async () => {
+    const dir = tempDir()
+    const python = writeFakeTranscriber(dir, [])
+    const env = { VE_PYTHON: python, VE_WHISPER_MODEL: writeFakeModel(dir) }
+
+    await createTranscriber(env).transcribe('/work/audio.wav', undefined, ['Matt Pocock'])
+
+    expect(JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8'))).toHaveLength(3)
+    expect(readFileSync(join(dir, 'fake-python.stdin'), 'utf8')).toBe('Prompt to Product. AI, Claude, prompts. Matt Pocock.')
+  })
+
   it('says in one plain sentence (exit 2) that the Whisper model is missing, before running anything', async () => {
     const dir = tempDir()
     const python = writeFakeTranscriber(dir, [])

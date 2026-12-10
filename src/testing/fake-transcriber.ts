@@ -3,13 +3,14 @@ import { join } from 'node:path'
 import type { Word } from '../domain/words.ts'
 
 /**
- * Writes a stand-in for the Python interpreter: an executable that ignores its arguments, notes them in `<dir>/fake-python.args`
+ * Writes a stand-in for the Python interpreter: an executable that ignores its arguments, notes them in `<dir>/fake-python.args` and what was written to its standard input in `<dir>/fake-python.stdin`
  * and prints `output` on stdout (and exits with `exitCode`, with `stderr` on stderr). Returns its path, to use as VE_PYTHON.
  */
 export function writeFakePython(dir: string, options: { readonly output: string; readonly exitCode?: number; readonly stderr?: string }): string {
   const script = join(dir, 'fake-python')
   writeFileSync(script, `#!${process.execPath}
 require('node:fs').writeFileSync(__dirname + '/fake-python.args', JSON.stringify(process.argv.slice(2)))
+require('node:fs').writeFileSync(__dirname + '/fake-python.stdin', require('node:fs').readFileSync(0))
 process.stderr.write(${JSON.stringify(options.stderr ?? '')})
 process.stdout.write(${JSON.stringify(options.output)})
 process.exit(${options.exitCode ?? 0})
