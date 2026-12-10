@@ -151,8 +151,8 @@ function unsureLines(
 const DOUBT_WORDS: Readonly<Record<CaptionDoubt, (name: string, captions: CaptionsSeen) => string>> = {
   'two lines': (name) => `caption size and words at a time (most captions in ${name} are two lines; your edits show one line)`,
   'unusual position': (_name, { centerY }) => `caption height (unusual position: ${Math.round(centerY * 100)}% down, above the middle of the screen)`,
-  'unsteady band': () => 'caption look',
-  'uneven size': () => 'caption size',
+  'unsteady band': () => 'caption look (low confidence: the box was often away from where captions sit)',
+  'uneven size': () => 'caption size (low confidence: the letters changed size a lot)',
 }
 
 /** The report line for one video whose caption reading looks odd; none when it does not. */
