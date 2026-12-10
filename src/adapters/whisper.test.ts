@@ -139,5 +139,15 @@ describe('createTranscriber check', () => {
     expect(failure instanceof SetupError ? failure.message : failure).toBe(`The Whisper model file is missing (${model}). Download ggml-base.en.bin into the models folder, or set VE_WHISPER_MODEL to where it is.`)
     expect(existsSync(join(dir, 'fake-python.args'))).toBe(false)
   })
+
+  it('runs the script with --check only, and rejects with a SetupError when Whisper is not installed', async () => {
+    const dir = tempDir()
+    const python = writeFakePython(dir, { output: '', exitCode: 1, stderr: "ModuleNotFoundError: No module named 'pywhispercpp'" })
+
+    const failure = await createTranscriber({ VE_PYTHON: python, VE_WHISPER_MODEL: writeFakeModel(dir) }, 'linux').check?.().then(() => 'no error', (error: unknown) => error)
+
+    expect(failure instanceof SetupError ? failure.message : failure).toBe('Whisper is not installed. Install it with: pip install pywhispercpp')
+    expect((JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8')) as string[]).slice(1)).toEqual(['--check'])
+  })
 })
 
