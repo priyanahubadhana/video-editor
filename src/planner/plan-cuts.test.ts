@@ -43,4 +43,12 @@ describe('planCuts', () => {
       { start: 2.94, end: 4 },
     ])
   })
+
+  it.each([
+    ['everything is silent', 3, [{ start: 0, end: 3 }], []],
+    ['there is silence at the very start', 4, [{ start: 0, end: 1 }], [{ start: 0.88, end: 4 }]],
+    ['there is silence at the very end', 4, [{ start: 3, end: 4 }], [{ start: 0, end: 3.12 }]],
+  ])('when %s, keeps only the padded speech', (_name, clipSeconds, silences, expected) => {
+    expect(planCuts(clipSeconds, silences, NORMAL_SETTINGS)).toEqual(expected)
+  })
 })
