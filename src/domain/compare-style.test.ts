@@ -69,4 +69,17 @@ describe('compare', () => {
     expect(rows.map((row) => row.verdict)).toEqual(['close', 'close', 'close', 'close', 'close', 'close'])
     expect(score).toBe(100)
   })
+
+  it('shows fields that could not be measured as "not seen" and leaves them out of the score', () => {
+    const { rows, score } = compare({ ...video([]), punches: [1.06] }, CALM_STYLE)
+
+    expect(rows.map((row) => [row.what, row.video])).toEqual([
+      ['pause kept at a cut', 'not seen'], ['punch-in zoom', '6% closer'], ['caption height', 'not seen'], ['caption size', 'not seen'], ['caption box colour', 'not seen'], ['caption text colour', 'not seen'],
+    ])
+    expect(score).toBe(100)
+  })
+
+  it('gives no score when nothing could be measured', () => {
+    expect(compare(video([]), CALM_STYLE).score).toBeUndefined()
+  })
 })
