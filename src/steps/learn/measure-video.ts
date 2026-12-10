@@ -9,6 +9,7 @@ import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import { readJoin } from '../../domain/punch-in.ts'
 import { markFillers } from '../../domain/words.ts'
 import type { StepEnv } from '../step.ts'
+import { SetupError } from '../../domain/user-error.ts'
 
 /**
  * A change from one frame to the next scoring over this (scdet, 0 to 100) may be a join. Low on purpose: a 3% punch-in on a smooth picture scores
@@ -56,6 +57,19 @@ const MOST_STRETCHED = 4
 export class UnusableVideo extends Error {
   readonly reason: string
   constructor(reason: string) { super(reason); this.reason = reason }
+}
+
+/** Why a video that could not be measured is skipped, when nothing more is known. */
+export const UNREADABLE = 'not a video I can read: it may be broken or still downloading'
+
+/**
+ * Why measuring one video failed, in plain words, when the fault is that video's and the next one may still be measured.
+ * Throws instead when going on would only fail again or must not happen: a stop (the signal's own error), or a SetupError (a tool missing, the disk full).
+ */
+export function skipReason(error: unknown, signal: AbortSignal | undefined): string {
+  signal?.throwIfAborted()
+  if (error instanceof SetupError) throw error
+  return error instanceof UnusableVideo ? error.reason : UNREADABLE
 }
 
 /** Measures one reference video (only reading it): the joins (new shots, and punch-ins in pauses), the pause kept at each, the punch-in at each, the caption look, words heard and loudness. */

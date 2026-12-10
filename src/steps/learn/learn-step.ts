@@ -5,7 +5,7 @@ import { STYLES, STYLE_PRESET_VERSION, parseStyle } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { Step } from '../step.ts'
 import { FLAG_HELP, outDirFrom } from '../flags.ts'
-import { UnusableVideo, measureVideo } from './measure-video.ts'
+import { measureVideo, skipReason } from './measure-video.ts'
 
 /** What the owner asked for, already checked: the reference videos (only read), the style's name and where its files go. */
 export interface LearnArgs {
@@ -37,9 +37,6 @@ function checkedName(name: string): string {
   return name
 }
 
-/** Why a video that could not be measured is skipped, in the report. */
-const UNREADABLE = 'not a video I can read: it may be broken or still downloading'
-
 /** The learn step: measures every video in a folder and writes a style preset and a plain-words report. */
 export const learnStep: Step<LearnArgs, LearnResult> = {
   positionals: 1,
@@ -64,9 +61,8 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
         try {
           measured.push(await measureVideo(video, work, env))
         } catch (error) {
-          // a stop is not a broken video
-          env.signal?.throwIfAborted()
-          const reason = error instanceof UnusableVideo ? error.reason : UNREADABLE
+          // a stop, a missing tool or a full disk is not a broken video: those are thrown on
+          const reason = skipReason(error, env.signal)
           say(`Skipping ${basename(video)}: ${reason}`)
           unreadable.push({ name: basename(video), reason })
         }
