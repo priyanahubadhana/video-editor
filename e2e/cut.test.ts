@@ -130,5 +130,6 @@ describe('cut command end to end', () => {
     it('--noise with an empty value', () => rejected(['--noise', ''], '--noise needs a number'))
     it('--noise with a non-numeric value', () => rejected(['--noise', 'loud'], '--noise needs a number'))
     it('an unknown flag lists the valid flags', () => rejected(['--stlye', 'punchy'], '--style, --noise'))
+    it('a repeated flag is an error', () => rejected(['--style', 'calm', '--style', 'punchy'], '--style given twice'))
   })
 })
