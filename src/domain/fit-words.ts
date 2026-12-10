@@ -23,6 +23,8 @@ const TOUCH = 0.1
 /** How long a word that lost its time is given, per letter, at least. */
 const SECONDS_PER_LETTER = 0.07
 const SHORTEST_WORD = 0.12
+/** A pause longer than this (seconds) is never inside one word: speech after it belongs to the next word. */
+const LONGEST_PAUSE_IN_WORD = 0.3
 
 /**
  * Fits one word into the speech. A word in speech is cut to the edges of the speech it overlaps. A word that only lies in silence
@@ -32,7 +34,7 @@ const SHORTEST_WORD = 0.12
 function fitWord(word: Word, parts: readonly SpeechPart[], previous: Word | undefined): Word {
   const inside = parts.filter((part) => overlap(word, part) >= Math.min(TOUCH, (word.end - word.start) / 2))
   const first = inside[0]
-  const last = inside[inside.length - 1]
+  const last = inside.find((part, i) => i + 1 >= inside.length || (inside[i + 1]?.start ?? 0) - part.end > LONGEST_PAUSE_IN_WORD)
   if (first !== undefined && last !== undefined) return { ...word, start: Math.max(word.start, first.start), end: Math.min(word.end, last.end) }
   const before = parts.filter((part) => part.start <= word.start).pop()
   const after = parts.find((part) => part.start > word.start)
