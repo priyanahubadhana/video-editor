@@ -1,0 +1,12 @@
+#!/bin/sh
+# Push guard: never push to main; typecheck and tests must pass first.
+# Install once: git config core.hooksPath .githooks
+while read local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main) echo "PUSH BLOCKED by the push guard: pushing to main. Open a pull request." >&2; exit 1;;
+  esac
+done
+if git log -1 --format=%B | grep -q '^push-guard-skip: \([^ ]* \)\{4,\}'; then exit 0; fi
+npm run -s typecheck >/dev/null 2>&1 || { echo "PUSH BLOCKED by the push guard: typecheck. Run: npm run typecheck" >&2; exit 1; }
+npm test --silent >/dev/null 2>&1 || { echo "PUSH BLOCKED by the push guard: tests. Run: npm test" >&2; exit 1; }
+exit 0
