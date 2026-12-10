@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -33,5 +34,12 @@ describe('readUserFile', () => {
 
   it('fails with a plain sentence (exit 1) for /dev/zero, which has no end, instead of reading it', () => {
     expect(() => readUserFile('/dev/zero', '--fix')).toThrow(new UserError('--fix: I cannot read /dev/zero. Check the path.', 1))
+  })
+
+  it('fails with a plain sentence (exit 1) for a named pipe, which would wait forever for a writer', () => {
+    const pipe = join(tempDir(), 'fixes.pipe')
+    execFileSync('mkfifo', [pipe])
+
+    expect(() => readUserFile(pipe, '--fix')).toThrow(new UserError(`--fix: I cannot read ${pipe}. Check the path.`, 1))
   })
 })
