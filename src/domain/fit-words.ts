@@ -32,8 +32,32 @@ function fitWord(word: Word, parts: readonly SpeechPart[]): Word {
     : { ...word, start: nearest.start, end: round(nearest.start + length) }
 }
 
+/** Words that landed on top of each other (squeezed into the same speech) share their joint stretch in order, by the length of their text. */
+function separateOverlaps(words: readonly Word[]): Word[] {
+  const result: Word[] = []
+  for (let from = 0; from < words.length;) {
+    let to = from + 1
+    let end = words[from]?.end ?? 0
+    while (to < words.length && (words[to]?.start ?? Infinity) < end - 1e-9) { end = Math.max(end, words[to]?.end ?? 0); to++ }
+    const run = words.slice(from, to)
+    const start = run[0]?.start ?? 0
+    if (run.length === 1) result.push(...run)
+    else {
+      const total = run.reduce((sum, word) => sum + word.text.length, 0)
+      let at = start
+      for (const [i, word] of run.entries()) {
+        const next = i === run.length - 1 ? end : at + (end - start) * word.text.length / total
+        result.push({ ...word, start: round(at), end: round(next) })
+        at = next
+      }
+    }
+    from = to
+  }
+  return result
+}
+
 /** Makes word times hug the speech: Whisper's times are stretched over silence, so each word is clamped to the audio that is not silent. Pure. */
 export function fitWordsToSpeech(words: readonly Word[], silences: readonly Silence[], clipSeconds: number): Word[] {
   const parts = speechParts(silences, clipSeconds)
-  return words.map((word) => fitWord(word, parts))
+  return separateOverlaps(words.map((word) => fitWord(word, parts)))
 }
