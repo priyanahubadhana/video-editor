@@ -3,6 +3,7 @@ import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { CutError } from './cut-error.ts'
 import type { Ffmpeg } from './ffmpeg.ts'
 import { planCuts } from './planner/plan-cuts.ts'
+import type { SpeechPart } from './planner/speech-part.ts'
 import { snapToFrames } from './planner/snap-to-frames.ts'
 import { parseSilences } from './silence/parse-silences.ts'
 import type { CutSettings, CutStyleName } from './settings.ts'
@@ -15,7 +16,7 @@ export interface CutList {
   readonly noiseDb: number
   readonly sourceSeconds: number
   readonly outputSeconds: number
-  readonly parts: readonly { readonly start: number; readonly end: number }[]
+  readonly parts: readonly SpeechPart[]
 }
 
 /**

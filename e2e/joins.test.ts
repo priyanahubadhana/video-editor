@@ -3,19 +3,18 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_RATE, decodeAudio, peakAround } from '../src/testing/decode-audio.ts'
 import { makeClip, probeStreamSeconds } from '../src/testing/make-clip.ts'
+import type { SpeechPart } from '../src/planner/speech-part.ts'
 import { cut, useTempDirs } from '../src/testing/run-cli.ts'
 
-interface Part { start: number; end: number }
-
-function cutClip(dir: string, clip: string, name: string, ...options: string[]): { output: string; parts: Part[] } {
+function cutClip(dir: string, clip: string, name: string, ...options: string[]): { output: string; parts: SpeechPart[] } {
   const result = cut(dir, clip, ...options)
   expect(result.status, result.stderr).toBe(0)
-  const parts: Part[] = JSON.parse(readFileSync(join(dir, `out/${name}.cut.json`), 'utf8')).parts
+  const parts: SpeechPart[] = JSON.parse(readFileSync(join(dir, `out/${name}.cut.json`), 'utf8')).parts
   return { output: join(dir, `out/${name}.cut.mp4`), parts }
 }
 
 /** Output-clip times of every join, from the cut list. */
-function joinTimes(parts: readonly Part[]): number[] {
+function joinTimes(parts: readonly SpeechPart[]): number[] {
   const times: number[] = []
   let elapsed = 0
   for (const part of parts.slice(0, -1)) { elapsed += part.end - part.start; times.push(elapsed) }

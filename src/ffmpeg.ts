@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { CutError } from './cut-error.ts'
-import type { SpeechPart } from './planner/plan-cuts.ts'
+import type { SpeechPart } from './planner/speech-part.ts'
 import type { CutSettings } from './settings.ts'
 
 export interface ClipInfo { readonly seconds: number; readonly fps: number }

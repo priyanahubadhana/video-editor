@@ -1,4 +1,4 @@
-import type { SpeechPart } from './plan-cuts.ts'
+import { mergeTouching, type SpeechPart } from './speech-part.ts'
 
 /**
  * Moves every speech part edge to the nearest frame boundary so cuts land on exact frames,
@@ -6,16 +6,6 @@ import type { SpeechPart } from './plan-cuts.ts'
  */
 export function snapToFrames(parts: readonly SpeechPart[], fps: number, clipSeconds: number): SpeechPart[] {
   const snap = (seconds: number): number => Math.round(seconds * fps) / fps
-  const merged: SpeechPart[] = []
-  for (const part of parts) {
-    const snapped = { start: snap(part.start), end: Math.min(snap(part.end), clipSeconds) }
-    if (snapped.end <= snapped.start) continue
-    const last = merged[merged.length - 1]
-    if (last !== undefined && snapped.start <= last.end) {
-      merged[merged.length - 1] = { start: last.start, end: Math.max(last.end, snapped.end) }
-    } else {
-      merged.push(snapped)
-    }
-  }
-  return merged
+  const snapped = parts.map((part) => ({ start: snap(part.start), end: Math.min(snap(part.end), clipSeconds) }))
+  return mergeTouching(snapped.filter((part) => part.end > part.start))
 }

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { makeClip, probeSeconds, probeStreamSeconds } from '../src/testing/make-clip.ts'
+import type { SpeechPart } from '../src/planner/speech-part.ts'
 import { cut, useTempDirs } from '../src/testing/run-cli.ts'
 
 const frame = 1 / 25
@@ -26,7 +27,7 @@ describe('cut command end to end', () => {
     expect(list.parts[0].end).toBeCloseTo(1.12, 1)
     expect(list.parts[1].start).toBeCloseTo(2.88, 1)
     expect(list.parts[1].end).toBeCloseTo(4, 1)
-    const planned = list.parts.reduce((sum: number, p: { start: number; end: number }) => sum + p.end - p.start, 0)
+    const planned = list.parts.reduce((sum: number, p: SpeechPart) => sum + p.end - p.start, 0)
     expect(existsSync(join(dir, 'out/talk.cut.mp4'))).toBe(true)
     expect(Math.abs(probeSeconds(join(dir, 'out/talk.cut.mp4')) - planned)).toBeLessThanOrEqual(frame)
     expect(list.outputSeconds).toBeCloseTo(planned, 2)
