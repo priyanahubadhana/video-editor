@@ -32,14 +32,28 @@ export const SHORTS_LAYOUT: CaptionLayout = { sizePx: 96, centerY: 0.55 }
 const SHORTS_FRAME = { width: 1080, height: 1920, left: 110, right: 830 } as const
 const LANDSCAPE_FRAME_HEIGHT = 1080
 
-/** Where captions go on a video of this size: the layout in pixels and the horizontal band the pills must stay inside. Everything scales with the height. */
+/** A portrait frame counts as 9:16 Shorts when its width/height is within this share of 9/16. */
+const SHORTS_ASPECT_TOLERANCE = 0.05
+
+/** The sideways margin of every layout that is not the Shorts band, as a share of the width. */
+const SIDE_MARGIN = 0.05
+
+/**
+ * Where captions go on a video of this size: the layout in pixels and the horizontal band the pills must stay inside.
+ * Sizes scale with the height. The Shorts band (x 110 to 830 of 1080) is used only on a frame within 5% of 9:16 and scales with the width;
+ * every other frame, portrait or not, gets a centred band with 5% margins.
+ */
 export function captionPlacementFor(size: VideoSize): { readonly layout: CaptionLayout; readonly safeArea: { readonly left: number; readonly right: number } } {
+  const centred = { left: Math.round(size.width * SIDE_MARGIN), right: Math.round(size.width * (1 - SIDE_MARGIN)) }
   if (size.height > size.width) {
     const scale = size.height / SHORTS_FRAME.height
-    return { layout: { ...SHORTS_LAYOUT, sizePx: Math.round(SHORTS_LAYOUT.sizePx * scale) }, safeArea: { left: Math.round(SHORTS_FRAME.left * scale), right: Math.round(SHORTS_FRAME.right * scale) } }
+    const layout = { ...SHORTS_LAYOUT, sizePx: Math.round(SHORTS_LAYOUT.sizePx * scale) }
+    const isShorts = Math.abs(size.width / size.height / (SHORTS_FRAME.width / SHORTS_FRAME.height) - 1) <= SHORTS_ASPECT_TOLERANCE
+    const wide = size.width / SHORTS_FRAME.width
+    return { layout, safeArea: isShorts ? { left: Math.round(SHORTS_FRAME.left * wide), right: Math.round(SHORTS_FRAME.right * wide) } : centred }
   }
   const scale = size.height / LANDSCAPE_FRAME_HEIGHT
-  return { layout: { ...LANDSCAPE_LAYOUT, sizePx: Math.round(LANDSCAPE_LAYOUT.sizePx * scale) }, safeArea: { left: Math.round(size.width * 0.05), right: Math.round(size.width * 0.95) } }
+  return { layout: { ...LANDSCAPE_LAYOUT, sizePx: Math.round(LANDSCAPE_LAYOUT.sizePx * scale) }, safeArea: centred }
 }
 
 /** The font's line box (ascent 0.95 + descent 0.29) in em. ASS and libass size text by this box, so the ASS font size for an em of N px is N times this. */
