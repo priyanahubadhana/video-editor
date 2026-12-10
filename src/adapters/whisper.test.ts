@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { UserError } from '../domain/user-error.ts'
 import { writeFakeModel, writeFakeTranscriber } from '../testing/fake-transcriber.ts'
 import { useTempDirs } from '../testing/run-cli.ts'
 import { createTranscriber } from './whisper.ts'
@@ -20,5 +21,18 @@ describe('createTranscriber', () => {
     const args = JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8')) as string[]
     expect(args[0]).toMatch(/scripts[\\/]transcribe\.py$/)
     expect(args.slice(1, 3)).toEqual([model, '/work/audio.wav'])
+  })
+
+  it('says in one plain sentence (exit 2) that the Whisper model is missing, before running anything', async () => {
+    const dir = tempDir()
+    const python = writeFakeTranscriber(dir, [])
+    const model = join(dir, 'ggml-base.en.bin')
+
+    const failure = await createTranscriber({ VE_PYTHON: python, VE_WHISPER_MODEL: model }).transcribe('/work/audio.wav').catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(UserError)
+    expect((failure as UserError).exitCode).toBe(2)
+    expect((failure as UserError).message).toBe(`The Whisper model file is missing (${model}). Download ggml-base.en.bin into the models folder, or set VE_WHISPER_MODEL to where it is.`)
+    expect(existsSync(join(dir, 'fake-python.args'))).toBe(false)
   })
 })
