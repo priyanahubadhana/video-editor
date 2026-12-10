@@ -18,4 +18,8 @@ describe('parseCutList', () => {
     expect(parseCutList(JSON.stringify(full))).toEqual(full)
     expect(parseCutList(JSON.stringify(valid))).toEqual(valid)
   })
+
+  it('reads a cut list made with a style this version does not know', () => {
+    expect(parseCutList(JSON.stringify({ ...valid, style: 'dan-martell' })).style).toBe('dan-martell')
+  })
 })
