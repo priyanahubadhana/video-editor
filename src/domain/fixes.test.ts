@@ -97,3 +97,11 @@ describe('applyFixes with accents', () => {
     expect(applyFixes(words, parseFixes('caf\u00e9 => Caf\u00e9', 'f.txt')).map((word) => word.text)).toEqual(['Caf\u00e9,'])
   })
 })
+
+describe('applyFixes with an ending in the right side', () => {
+  it('does not double the end punctuation when the right side already ends with it', () => {
+    const words = [{ text: 'It', start: 0, end: 0.2 }, { text: 'is', start: 0.2, end: 0.4 }, { text: 'ai.', start: 0.4, end: 1 }]
+
+    expect(applyFixes(words, parseFixes('ai => A.I.', 'f.txt')).map((word) => word.text)).toEqual(['It', 'is', 'A.I.'])
+  })
+})
