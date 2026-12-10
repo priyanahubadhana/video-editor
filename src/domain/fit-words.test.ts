@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { groupLines } from './caption-lines.ts'
 import { fitWordsToSpeech } from './fit-words.ts'
 
 describe('fitWordsToSpeech', () => {
@@ -49,5 +50,17 @@ describe('fitWordsToSpeech', () => {
     expect(fitted[2]?.start).toBe(fitted[1]?.end)
     expect(fitted[1]?.end).toBeGreaterThan(2.6)
     expect(fitted[2]?.start).toBeLessThan(3.1)
+  })
+
+  it('lets the caption lines break at a pause and leave the screen when the speech stops (gapless whisper-style input)', () => {
+    const gapless = [
+      { text: 'so', start: 0, end: 0.5 }, { text: 'yes', start: 0.5, end: 3 },
+      { text: 'and', start: 3, end: 3.5 }, { text: 'then', start: 3.5, end: 4 },
+    ]
+
+    const lines = groupLines(fitWordsToSpeech(gapless, [{ start: 1, end: 3 }], 4))
+
+    expect(lines.map((line) => line.text)).toEqual(['so yes', 'and then'])
+    expect(lines[0]?.end).toBe(1)
   })
 })
