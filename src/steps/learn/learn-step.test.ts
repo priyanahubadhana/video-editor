@@ -7,6 +7,7 @@ import { parseStyle } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
 import { sceneFrame } from '../../testing/punch-frames.ts'
+import { captionFrame } from '../../testing/caption-frames.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { spoken } from '../../testing/words.ts'
 import type { StepEnv } from '../step.ts'
@@ -210,5 +211,27 @@ describe('learnStep.format', () => {
     const line = learnStep.format({ presetPath: 'styles/mine.style.json', reportPath: 'styles/mine.style.md', preset: { id: 'mine', version: 1, extends: 'calm' }, videoCount: 3 })
 
     expect(line).toBe('Learned "mine" from 3 videos: styles/mine.style.json (report: styles/mine.style.md). Use it with: edit <clip> --style styles/mine.style.json')
+  })
+})
+
+describe('learnStep.run learns the caption look', () => {
+  const tempDir = useTempDirs('learn-captions-')
+
+  it('samples the frames of every stretch and puts the captions it sees in the preset', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    const asked: number[] = []
+    const ffmpeg = calmReference({
+      colourFrames: (_clip, { from, seconds, fps }, size) => {
+        asked.push(from)
+        return Array.from({ length: seconds * fps }, (_, i) => captionFrame({ ...size, centreY: 0.7, capPx: 25, words: 2 + (i % 2) }))
+      },
+    })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    const { preset } = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(asked).toEqual([0, 10, 20])
+    expect(preset.caption).toEqual({ colours: { pill: '#F7F0E1', ink: '#1B1F2E', active: '#1B1F2E' }, landscape: { sizePx: 71, centerY: 0.7, limits: { maxWords: 3 } } })
   })
 })
