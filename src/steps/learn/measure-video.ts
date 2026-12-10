@@ -55,7 +55,8 @@ export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, tra
   const cuts = joins.map((join) => join.time)
   const punches = joins.flatMap((join) => (join.punch === undefined ? [] : [join.punch]))
   const reading = measureCaptions(ffmpeg, clip, info.seconds, size, signal)
-  const absent: Absence[] = reading.kind === 'captions' ? [] : ['captions']
+  // cuts seen, none of them a punch-in: the video does not zoom (with no cut at all, there was nothing to tell by)
+  const absent: Absence[] = [...(reading.kind === 'captions' ? [] : ['captions' as const]), ...(joins.length > 0 && punches.length === 0 ? ['zoom' as const] : [])]
   const measures = {
     name: basename(clip), seconds: info.seconds, shotChanges: cuts.length, punches,
     ...(reading.kind === 'captions' ? { captions: reading.captions } : {}), ...(reading.kind === 'titles' ? { titles: true } : {}),
