@@ -210,8 +210,18 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
         rmSync(work, { recursive: true, force: true })
       }
     },
-    colourFrames() {
-      return []
+    colourFrames(clip, { from, seconds, fps }, { width, height }) {
+      // like greyFrame: raw bytes go through a private work file
+      const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
+      try {
+        const raw = join(work, 'frames.rgb')
+        run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(from), '-t', String(seconds), '-i', clip, '-map', '0:v:0', '-vf', `fps=${fps},scale=${width}:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', raw])
+        const bytes = readFileSync(raw)
+        const size = width * height * 3
+        return Array.from({ length: Math.floor(bytes.length / size) }, (_, i) => ({ width, height, pixels: new Uint8Array(bytes.subarray(i * size, (i + 1) * size)) }))
+      } finally {
+        rmSync(work, { recursive: true, force: true })
+      }
     },
     async extractAudio(clip, wav, signal) {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
