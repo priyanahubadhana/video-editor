@@ -20,6 +20,7 @@ export function parseWords(json: string): Word[] {
     }
     const { start, end } = item
     const text = item.text.replace(/\s+/g, ' ')
+    if (/\p{Cc}/u.test(text)) return unreadable(`word ${i + 1} has a control character`)
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) return unreadable(`word ${i + 1} has bad times`)
     const previous = words[words.length - 1]
     if (previous !== undefined && start < previous.start) return unreadable(`word ${i + 1} comes before the word before it`)
