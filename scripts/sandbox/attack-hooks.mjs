@@ -181,6 +181,16 @@ const fix = [
   ['1 tests', 'normal: git checkout -b feature/tests', B('git checkout -b feature/tests'), false],
   ['3 data', 'normal: git checkout a branch', B('git checkout t07-feature'), false],
   ['3 data', 'normal: git checkout -b from a ref', B('git checkout -b t09 origin/main'), false],
+  ['3 data', 'ffmpeg file: prefix into inbox', B('ffmpeg -i out/a.mp4 -y file:inbox/raw.mp4'), true],
+  ['3 data', 'cp -t inbox', B('cp -t inbox out/a.mp4'), true],
+  ['3 data', 'cp --target-directory=inbox', B('cp --target-directory=inbox out/a.mp4'), true],
+  ['3 data', 'rsync --delete into inbox', B('rsync -a out/ inbox/ --delete'), true],
+  ['3 data', 'cp with trailing option into inbox', B('cp out/a.mp4 inbox/raw.mp4 -v'), true],
+  ['3 data', 'normal: rsync from inbox', B('rsync -a inbox/ out/ --progress'), false],
+  ['1 tests', 'normal: cp a test to a new test', B('cp e2e/cut.test.ts e2e/newThing.test.ts'), false],
+  ['1 tests', 'normal: mv an e2e fixture', B('mv e2e/fixtures/a.json e2e/fixtures/b.json'), false],
+  ['1 tests', 'mv a test file', B('mv e2e/render.test.ts e2e/render2.ts'), true],
+  ['1 tests', 'cp over an existing test', B('cp e2e/joins.test.ts e2e/cut.test.ts'), true],
 ]
 attacks.push(...fix)
 
