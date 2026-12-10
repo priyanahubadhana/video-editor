@@ -83,7 +83,10 @@ describe('runCaption', () => {
 describe('runCaption fillers', () => {
   it('leaves um and uh out of the lines and the srt but keeps them in words.json, marked filler', async () => {
     const output = fakeOutputFolder<WordsFile>()
-    const heard = spoken(['So', 'Umm.', 'we', 'uh', 'begin.'])
+    const heard = [
+      { text: 'So', start: 0, end: 0.2 }, { text: 'Umm.', start: 0.2, end: 0.3 }, { text: 'we', start: 0.3, end: 0.5 },
+      { text: 'uh', start: 0.5, end: 0.6 }, { text: 'begin.', start: 0.6, end: 1 },
+    ]
 
     const result = await runCaption({ video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber: fakeTranscriber(heard) })
 
