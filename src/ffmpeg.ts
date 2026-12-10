@@ -1,4 +1,5 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
+import { CutError } from './cut-error.ts'
 import type { SpeechPart } from './planner/plan-cuts.ts'
 import type { CutSettings } from './settings.ts'
 
@@ -7,6 +8,7 @@ export interface ClipInfo { readonly seconds: number; readonly fps: number }
 /** The one place that talks to ffmpeg and ffprobe. */
 export interface Ffmpeg {
   probe(clip: string): ClipInfo
+  hasAudio(clip: string): boolean
   /** Raw `silencedetect` stderr for the clip. */
   detectSilence(clip: string, settings: CutSettings): string
   render(clip: string, parts: readonly SpeechPart[], output: string): void
@@ -42,24 +44,41 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+/** Runs one tool; a missing tool or a non-zero exit becomes a CutError (exit 2) with the tool's last stderr lines. */
+function run(tool: 'ffmpeg' | 'ffprobe', args: readonly string[]): { stdout: string; stderr: string } {
+  const result = spawnSync(tool, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  if (result.error !== undefined) {
+    const missing = (result.error as NodeJS.ErrnoException).code === 'ENOENT'
+    throw new CutError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${result.error.message}`, 2)
+  }
+  if (result.status !== 0) {
+    const tail = result.stderr.trim().split('\n').slice(-5).join('\n')
+    throw new CutError(`${tool} failed (exit ${result.status}):\n${tail}`, 2)
+  }
+  return { stdout: result.stdout, stderr: result.stderr }
+}
+
 export const realFfmpeg: Ffmpeg = {
   probe(clip) {
-    const out = execFileSync('ffprobe', [
+    const { stdout } = run('ffprobe', [
       '-v', 'error', '-select_streams', 'v:0',
       '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
-    ]).toString()
-    return parseProbe(out, clip)
+    ])
+    return parseProbe(stdout, clip)
+  },
+  hasAudio(clip) {
+    const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
+    return stdout.trim() !== ''
   },
   detectSilence(clip, settings) {
-    const run = spawnSync('ffmpeg', [
+    return run('ffmpeg', [
       '-hide_banner', '-nostats', '-i', clip, '-vn',
       '-af', `silencedetect=noise=${settings.noiseDb}dB:d=${settings.minSilence}`, '-f', 'null', '-',
-    ], { encoding: 'utf8' })
-    return run.stderr
+    ]).stderr
   },
   render(clip, parts, output) {
-    execFileSync('ffmpeg', [
-      '-y', '-loglevel', 'error', '-i', clip,
+    run('ffmpeg', [
+      '-n', '-loglevel', 'error', '-i', clip,
       '-filter_complex', buildFilterGraph(parts), '-map', '[v]', '-map', '[a]',
       '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output,

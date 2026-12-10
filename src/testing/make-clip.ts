@@ -47,3 +47,13 @@ export function probeStreamSeconds(path: string, stream: 'v' | 'a'): number {
   ])
   return Number(out.toString().trim())
 }
+
+/** Writes a 25 fps test clip with a video track and no audio track at all, and returns its path. */
+export function makeVideoOnlyClip(dir: string, name: string, seconds: number): string {
+  const path = join(dir, name)
+  execFileSync('ffmpeg', [
+    '-y', '-loglevel', 'error', '-f', 'lavfi', '-t', String(seconds), '-i', 'testsrc=size=320x180:rate=25',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', path,
+  ])
+  return path
+}
