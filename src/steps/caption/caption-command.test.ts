@@ -52,4 +52,14 @@ describe('runCaption', () => {
     expect(burned[0]?.target).toBe('/fake/talk.captioned.mp4')
     expect(existsSync(burned[0]?.assPath ?? '')).toBe(false)
   })
+
+  it('gives the claimed name back and passes the error on when the burn fails', async () => {
+    const output = fakeOutputFolder<WordsFile>()
+    const ffmpeg = fakeFfmpeg({ burnSubtitles: async () => { throw new UserError('ffmpeg failed (exit 1)', 2) } })
+
+    const failure = await runCaption({ video: 'talk.mp4', output, ffmpeg, transcriber: fakeTranscriber(spoken(['Hello'])) }).catch((error: unknown) => error)
+
+    expect((failure as UserError).message).toBe('ffmpeg failed (exit 1)')
+    expect(output.events).toEqual(['assertWritable', 'claim talk', 'abandon'])
+  })
 })
