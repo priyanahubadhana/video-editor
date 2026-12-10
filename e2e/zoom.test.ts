@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -6,6 +7,7 @@ import { BOX_SIZE, BOX_SOURCE, boxPlaces } from '../src/testing/box-clip.ts'
 import { makeClip, probeStreamSeconds } from '../src/testing/make-clip.ts'
 import { cut, useTempDirs, zoom } from '../src/testing/run-cli.ts'
 
+const sha = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex')
 const pause = [{ kind: 'tone', seconds: 2 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 2 }] as const
 
 describe('zoom command (end to end)', () => {
@@ -47,5 +49,22 @@ describe('zoom command (end to end)', () => {
     const zoomEnd = frames(parts.slice(0, 2))
     const zoomed = boxPlaces(join(dir, 'out/talk.cut.zoom.mp4')).map((box) => box.width > BOX_SIZE * 1.15)
     expect(zoomed).toEqual(Array.from({ length: frames(parts) }, (_, frame) => frame >= zoomStart && frame < zoomEnd))
+  })
+
+  it('running twice writes .zoom.mp4 and .zoom-2.mp4 and leaves the first file unchanged', () => {
+    const dir = tempDir()
+    expect(cut(dir, makeClip(dir, 'talk.mp4', pause)).status).toBe(0)
+    const video = join(dir, 'out/talk.cut.mp4')
+
+    expect(zoom(dir, video).status).toBe(0)
+    const firstHash = sha(join(dir, 'out/talk.cut.zoom.mp4'))
+    const firstJson = readFileSync(join(dir, 'out/talk.cut.zoom.json'), 'utf8')
+    expect(zoom(dir, video).status).toBe(0)
+
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual([
+      'talk.cut.json', 'talk.cut.mp4', 'talk.cut.zoom-2.json', 'talk.cut.zoom-2.mp4', 'talk.cut.zoom.json', 'talk.cut.zoom.mp4',
+    ])
+    expect(sha(join(dir, 'out/talk.cut.zoom.mp4'))).toBe(firstHash)
+    expect(readFileSync(join(dir, 'out/talk.cut.zoom.json'), 'utf8')).toBe(firstJson)
   })
 })
