@@ -22,7 +22,12 @@ export interface VideoMeasures {
   readonly captions?: CaptionsSeen
   /** Boxed text that stayed on screen too long to be captions (chapter titles) was seen. */
   readonly titles?: boolean
+  /** What the video was looked at for and seen not to have: no captions in its frames, or cuts with no punch-in at any; absent when it was not looked for. */
+  readonly absent?: readonly Absence[]
 }
+
+/** Something a video can be seen not to have, which is not the same as not measured. */
+export type Absence = 'captions' | 'zoom'
 
 /** A reference video that was left out, and why, in plain words. */
 export interface SkippedVideo { readonly name: string; readonly reason: string }

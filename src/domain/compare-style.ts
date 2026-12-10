@@ -35,6 +35,14 @@ function row(what: string, style: number, video: number | undefined, scale: numb
 /** 1 inside the tolerance (an `off` of 1 or less, in tolerances), falling to 0 at four tolerances. */
 const closeness = (off: number): number => Math.max(0, Math.min(1, 1 - (Math.abs(off) - 1) / MUCH))
 
+/**
+ * A row for something the video was seen not to have: a difference (closeness 0, and what to add) when the style has it, close when it does not either.
+ * Unlike "not seen", it counts in the score.
+ */
+function absentRow({ what, style }: CompareRow, styleHasIt: boolean, video: string, add: string): CompareRow {
+  return styleHasIt ? { what, style, video, verdict: add, closeness: 0 } : { what, style, video, verdict: 'close', closeness: 1 }
+}
+
 /** A ΔE (CIE76) under this is the same colour for our purpose. */
 const SAME_COLOUR = 10
 
@@ -73,9 +81,10 @@ export function compare(measures: VideoMeasures, style: Style): Comparison {
   const videoPause = seen.cut === undefined ? undefined : seen.cut.padding * 2
   // how much closer, so zooms compare on the zoom itself, not on the strength number around 1
   const zoom = seen.zoom === undefined ? undefined : seen.zoom.strength - 1
+  const zoomRow = row('punch-in zoom', style.zoom.strength - 1, zoom, Math.max(style.zoom.strength - 1, 0.02), 0.2, percentCloser, { more: ['zoom a bit big', 'zoom much bigger'], less: ['zoom a bit small', 'zoom much smaller'] })
   const rows = [
     row('pause kept at a cut', stylePause, videoPause, Math.max(stylePause, 0.05), 0.15, secondsText, { more: ['pauses a bit long', 'pauses much longer'], less: ['pauses a bit short', 'pauses much shorter'] }),
-    row('punch-in zoom', style.zoom.strength - 1, zoom, Math.max(style.zoom.strength - 1, 0.02), 0.2, percentCloser, { more: ['zoom a bit big', 'zoom much bigger'], less: ['zoom a bit small', 'zoom much smaller'] }),
+    zoom === undefined && measures.absent?.includes('zoom') === true ? absentRow(zoomRow, style.zoom.strength > 1, 'no zoom', 'add punch-in zooms') : zoomRow,
     ...captionRows(seen.caption, style),
   ]
   const scored = rows.flatMap((each) => (each.closeness === undefined ? [] : [each.closeness]))
