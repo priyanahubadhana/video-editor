@@ -41,6 +41,17 @@ describe('runZoom with fakes', () => {
     expect(output.saved).toEqual([{ source: join(dir, 'talk.cut.mp4'), cutList: join(dir, 'talk.cut.json'), fps: 25, ...plan }])
   })
 
+  it('finds <name>.cut.json next to a video the owner renamed (my-edit.mp4 -> my-edit.cut.json)', async () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'my-edit.cut.json'), JSON.stringify(CUT_LIST))
+    const output = fakeOutputFolder<ZoomFile>()
+    const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }), zoom: async () => {} })
+
+    await runZoom({ video: join(dir, 'my-edit.mp4'), focus: FOCUS, output, ffmpeg })
+
+    expect(output.saved.map((file) => file.cutList)).toEqual([join(dir, 'my-edit.cut.json')])
+  })
+
   it('refuses a video whose length does not match the cut list, before claiming anything', async () => {
     const dir = tempDir()
     writeFileSync(join(dir, 'talk.cut.json'), JSON.stringify(CUT_LIST))
