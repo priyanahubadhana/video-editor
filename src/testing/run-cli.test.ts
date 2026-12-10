@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { writeFakeModel, writeHangingPython } from './fake-transcriber.ts'
@@ -14,6 +14,26 @@ describe('runCli (the e2e helper)', () => {
   afterEach(() => {
     for (const pidFile of pidFiles.splice(0)) if (existsSync(pidFile)) try { process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL') } catch { /* already gone: the good case */ }
   })
+
+  it('reports a CLI that exited even when a helper it started in its own process group still holds the output pipe', () => {
+    const dir = tempDir()
+    pidFiles.push(join(dir, 'escaped.pid'))
+    const script = join(dir, 'leaving-cli.mjs')
+    writeFileSync(script, `
+import { spawn } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+const escaped = spawn(process.execPath, ['-e', 'require("node:net").createServer().listen(0)'], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] })
+escaped.unref()
+writeFileSync(${JSON.stringify(join(dir, 'escaped.pid'))}, String(escaped.pid))
+process.stdout.write('left')
+`)
+
+    const result = runCli([], { cwd: dir, cli: script, timeoutMs: 30_000 })
+
+    expect(result.error).toBeUndefined()
+    expect(result.status).toBe(0)
+    expect(result.stdout).toBe('left')
+  }, 60_000)
 
   it('stops the CLI and the tool it started when the CLI runs past its time limit', () => {
     const dir = tempDir()

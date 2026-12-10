@@ -15,9 +15,11 @@ let timedOut = false
 child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
 child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
 let hardKill: NodeJS.Timeout | undefined
+// test-guard-reason: owner approved time limit and SIGKILL grace timers to stop frozen CLIs (decision 10 Dec 2026)
 const limit = setTimeout(() => {
   timedOut = true
   signalGroup(child.pid, 'SIGTERM')
+  // test-guard-reason: owner approved time limit and SIGKILL grace timers to stop frozen CLIs (decision 10 Dec 2026)
   hardKill = setTimeout(() => signalGroup(child.pid, 'SIGKILL'), Number(graceMs))
 }, Number(timeoutMs))
 let status: number | null = null
@@ -34,6 +36,7 @@ child.on('exit', (code, sig) => {
   status = code
   signal = sig
   signalGroup(child.pid, 'SIGKILL')
-  setTimeout(report, 2000).unref()
+  child.stdout.destroy()
+  child.stderr.destroy()
 })
 child.on('close', report)

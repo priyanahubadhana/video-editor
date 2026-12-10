@@ -60,6 +60,7 @@ export function startCli(args: readonly string[], options: { readonly cwd: strin
 export async function stopStrayClis(killGraceMs: number = CLI_KILL_GRACE_MS): Promise<void> {
   await Promise.all([...strays].map((child) => new Promise<void>((gone) => {
     child.on('close', () => gone())
+    // test-guard-reason: owner approved time limit and SIGKILL grace timers to stop frozen CLIs (decision 10 Dec 2026)
     const hardKill = setTimeout(() => signalGroup(child.pid, 'SIGKILL'), killGraceMs)
     child.on('close', () => { clearTimeout(hardKill); signalGroup(child.pid, 'SIGKILL') })
     signalGroup(child.pid, 'SIGTERM')
