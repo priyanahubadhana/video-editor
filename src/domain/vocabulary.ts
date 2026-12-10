@@ -5,9 +5,9 @@ export const CHANNEL_TERMS: readonly string[] = ['Prompt to Product', 'AI', 'Cla
 
 const SHAPE = 'one word or phrase, for example: Matt Pocock'
 /** The most words a words file may hold. */
-const MAX_TERMS = 100
+export const MAX_TERMS = 100
 /** The most characters all the words may hold together (Whisper only reads a short prompt). */
-const MAX_TOTAL = 1000
+export const MAX_TOTAL = 1000
 
 /** Reads the text of a words file (one word or phrase per line) at the boundary. Throws a UserError (exit 1) naming the bad line. */
 export function parseVocabulary(text: string, fileName: string): string[] {
@@ -21,8 +21,8 @@ export function parseVocabulary(text: string, fileName: string): string[] {
   })
 }
 
-/** The prompt text that tells Whisper which words to expect: the channel's words, then the owner's extra ones. */
-export function whisperPrompt(extraWords: readonly string[] = []): string {
-  const [name = '', ...rest] = CHANNEL_TERMS
+/** The prompt text that tells Whisper which words to expect: the channel's words (its name first), then the owner's extra ones. */
+export function whisperPrompt(extraWords: readonly string[] = [], terms: readonly string[] = CHANNEL_TERMS): string {
+  const [name = '', ...rest] = terms
   return `${name}. ${rest.join(', ')}.${extraWords.length === 0 ? '' : ` ${extraWords.join(', ')}.`}`
 }

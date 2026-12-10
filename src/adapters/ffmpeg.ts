@@ -1,16 +1,14 @@
 import { isRecord } from '../domain/is-record.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { ZOOM_TEMP_PREFIX } from './stale-temp.ts'
+import { WORK_TEMP_PREFIX } from './stale-temp.ts'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 import { evenSize, type VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
-import type { ZoomPlan } from '../domain/zoom-plan.ts'
 import type { Silence } from '../domain/speech-part.ts'
 import { frameAt } from '../render/join-frames.ts'
-import { zoomFilter } from '../render/zoom-filter.ts'
 import { parseSilences } from './parse-silences.ts'
 import { watchForStop } from './stop-aware.ts'
 
@@ -27,10 +25,11 @@ export interface Ffmpeg {
   detectSilence(clip: string, options: SilenceOptions, info: ClipInfo): Silence[]
   /** Writes the first audio track of `clip` as a 16 kHz mono WAV at `wav` (a path that does not exist yet; never overwrites). */
   extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
-  /** Burns the ASS subtitle file onto the picture (fonts from `fontsDir`), re-encoding the video and copying the audio, into `output` (a path that does not exist yet; never overwrites). */
-  burnSubtitles(clip: string, ass: string, fontsDir: string, output: string, signal?: AbortSignal): Promise<void>
-  /** Applies the zoom plan to the picture of `clip` in one pass, re-encoding the video and copying the audio, into `output` (a path that does not exist yet; never overwrites). */
-  zoom(clip: string, plan: ZoomPlan, output: string, signal?: AbortSignal): Promise<void>
+  /**
+   * Re-encodes the picture of `clip` through the filters (each a filter-graph piece, joined in order; an odd size is first cropped to even), copying the audio, into `output`
+   * (a path that does not exist yet; never overwrites). The filters are built in src/render/; this knows nothing of zooms or captions.
+   */
+  reencode(clip: string, filters: readonly string[], output: string, signal?: AbortSignal): Promise<void>
   /**
    * Makes the output from the plan. Aborting `signal` kills the running ffmpeg and rejects; `onProgress` hears "part N of M" as each part starts.
    * Leaves no work files behind; the half-made `output` itself is the caller's to remove.
@@ -111,6 +110,9 @@ const spawnToolAsync: RunToolAsync = (tool, args, signal) => new Promise((done, 
   })
 })
 
+/** The longest filter graph passed on the command line; a longer one goes in a script file. */
+const INLINE_GRAPH_LIMIT = 1000
+
 /** The ffmpeg adapter over any way of running the tools (tests pass a recorder). */
 export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
   const probe = (clip: string): ClipInfo => {
@@ -139,7 +141,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     return even.width === size.width && even.height === size.height ? [] : [`crop=${even.width}:${even.height}:0:0`]
   }
   /** Re-encodes the picture (x264, CRF 18) with the given input and filter arguments and copies the audio, into `output` (never overwrites). */
-  const reencode = (inputAndFilter: readonly string[], output: string, signal: AbortSignal | undefined): Promise<void> => runAsync('ffmpeg', [
+  const encodeWith = (inputAndFilter: readonly string[], output: string, signal: AbortSignal | undefined): Promise<void> => runAsync('ffmpeg', [
     '-n', '-loglevel', 'error', ...inputAndFilter,
     '-map', '0:v:0', '-map', '0:a?',
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
@@ -148,6 +150,19 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
   return {
     probe,
     videoSize,
+    async reencode(clip, filters, output, signal) {
+      const graph = [...evenCrop(clip), ...filters].join(',')
+      if (graph.length <= INLINE_GRAPH_LIMIT) return encodeWith(['-i', clip, '-vf', graph], output, signal)
+      // a long graph (a zoom over many joins runs to many kilobytes) goes in a script file: a command line has a length limit (32K characters on Windows)
+      const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
+      try {
+        const script = join(work, 'video.filter')
+        writeFileSync(script, graph)
+        await encodeWith(['-i', clip, '-filter_script:v', script], output, signal)
+      } finally {
+        rmSync(work, { recursive: true, force: true })
+      }
+    },
     hasAudio(clip) {
       const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
       return stdout.trim() !== ''
@@ -161,20 +176,6 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     },
     async extractAudio(clip, wav, signal) {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
-    },
-    async burnSubtitles(clip, ass, fontsDir, output, signal) {
-      await reencode(['-i', clip, '-vf', [...evenCrop(clip), `ass=filename=${escapeFilterValue(ass)}:fontsdir=${escapeFilterValue(fontsDir)}`].join(',')], output, signal)
-    },
-    async zoom(clip, plan, output, signal) {
-      // the filter text can run to many kilobytes on a long video, so it goes in a script file, not on the command line
-      const work = mkdtempSync(join(tmpdir(), ZOOM_TEMP_PREFIX))
-      try {
-        const script = join(work, 'zoom.filter')
-        writeFileSync(script, [...evenCrop(clip), zoomFilter(plan, probe(clip).fps)].join(','))
-        await reencode(['-i', clip, '-filter_script:v', script], output, signal)
-      } finally {
-        rmSync(work, { recursive: true, force: true })
-      }
     },
     async render(clip, plan, output, options = {}) {
       if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {
@@ -209,11 +210,6 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       }
     },
   }
-}
-
-/** A path as a filter option value: escaped for the option level (\ ' :) and then for the filter graph level (\ ' , ; [ ]), as the ffmpeg-filters manual says. Windows backslashes become slashes first. */
-function escapeFilterValue(path: string): string {
-  return path.replace(/\\/g, '/').replace(/[\\':]/g, '\\$&').replace(/[\\',;[\]]/g, '\\$&')
 }
 
 /** Sample rate of the clip's first audio stream (the one the render maps). */

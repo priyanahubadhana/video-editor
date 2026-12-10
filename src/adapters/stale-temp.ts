@@ -4,7 +4,9 @@ import { join } from 'node:path'
 /** Folders our own steps leave in the OS temp folder, by the start of their names. */
 export const CAPTIONS_TEMP_PREFIX = 'captions-'
 export const ZOOM_TEMP_PREFIX = 'zoom-'
-const TEMP_PREFIXES: readonly string[] = [CAPTIONS_TEMP_PREFIX, ZOOM_TEMP_PREFIX]
+/** Every step's work folder (OutputFolder.withWorkFolder, ffmpeg's filter scripts); the two above are the names older versions used. */
+export const WORK_TEMP_PREFIX = 'video-editor-'
+const TEMP_PREFIXES: readonly string[] = [CAPTIONS_TEMP_PREFIX, ZOOM_TEMP_PREFIX, WORK_TEMP_PREFIX]
 
 /** A work folder this much older than now (seconds) belongs to a run that is long gone. */
 const STALE_AFTER_SECONDS = 86_400

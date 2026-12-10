@@ -1,0 +1,12 @@
+{
+  "id": "warm",
+  "version": 1,
+  "cut": { "noiseDb": -38, "minSilence": 0.6, "padding": 0.15 },
+  "zoom": { "strength": 1.1 },
+  "caption": {
+    "colours": { "pill": "#FFF4E0", "ink": "#2B1D14", "active": "#A0461C", "underline": "#E8A87C" },
+    "landscape": { "sizePx": 68, "centerY": 0.8, "limits": { "maxWords": 4, "maxCharacters": 26 }, "wraps": false },
+    "shorts": { "sizePx": 90, "centerY": 0.6, "limits": { "maxWords": 2, "maxCharacters": 16 }, "wraps": true }
+  },
+  "terms": ["Warm Studio", "AI"]
+}

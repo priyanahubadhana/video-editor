@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { createFfmpeg, parseProbe, realFfmpeg } from './ffmpeg.ts'
 import { planRender } from '../render/plan-render.ts'
 import { mkdirSync, copyFileSync, existsSync } from 'node:fs'
-import { buildAss } from '../render/captions-ass.ts'
+import { buildAss, subtitlesFilter } from '../render/captions-ass.ts'
 import { makeClip, makeTempDir, probeSeconds } from '../testing/make-clip.ts'
 
 
@@ -114,12 +114,32 @@ describe('extractAudio', () => {
   })
 })
 
+describe('reencode', () => {
+  it('puts a long filter graph in a script file instead of on the command line, and removes the script afterwards', async () => {
+    const calls: string[][] = []
+    const scripts: string[] = []
+    const ffmpeg = createFfmpeg(() => ({ stdout: '', stderr: '' }), async (_tool, args) => {
+      calls.push([...args])
+      const script = args[args.indexOf('-filter_script:v') + 1]
+      if (args.includes('-filter_script:v') && script !== undefined) scripts.push(script, readFileSync(script, 'utf8'))
+    })
+    const long = `setsar=1,${'null,'.repeat(400)}null`
+
+    await ffmpeg.reencode('talk.mp4', [long], '/out/talk.zoom.partial.mp4')
+
+    expect(scripts[1]).toBe(long)
+    expect(calls[0]?.join(' ')).not.toContain('null,null')
+    expect(calls[0]?.at(-1)).toBe('/out/talk.zoom.partial.mp4')
+    expect(existsSync(scripts[0] ?? '')).toBe(false)
+  })
+})
+
 describe('burnSubtitles', () => {
   it('burns the ass file with the font folder: video re-encoded x264 CRF 18 medium, audio copied, nothing overwritten', async () => {
     const calls: string[][] = []
     const ffmpeg = createFfmpeg(() => ({ stdout: '', stderr: '' }), async (_tool, args) => { calls.push([...args]) })
 
-    await ffmpeg.burnSubtitles('talk.mp4', '/work/captions.ass', '/repo/assets/fonts', '/out/talk.captioned.partial.mp4')
+    await ffmpeg.reencode('talk.mp4', [subtitlesFilter('/work/captions.ass', '/repo/assets/fonts')], '/out/talk.captioned.partial.mp4')
 
     expect(calls).toEqual([[
       '-n', '-loglevel', 'error', '-i', 'talk.mp4',
@@ -142,7 +162,7 @@ describe('burnSubtitles', () => {
       writeFileSync(ass, buildAss([{ text: 'Hi there', start: 0, end: 1, words: [] }], { width: 320, height: 180 }))
       const output = join(dir, 'talk.captioned.mp4')
 
-      await realFfmpeg.burnSubtitles(clip, ass, fonts, output)
+      await realFfmpeg.reencode(clip, [subtitlesFilter(ass, fonts)], output)
 
       expect(existsSync(output)).toBe(true)
       expect(probeSeconds(output)).toBeCloseTo(1, 1)

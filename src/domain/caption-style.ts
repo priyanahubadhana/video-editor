@@ -18,21 +18,41 @@ export const CAPTION_FONT = {
   bold: true,
 } as const
 
+/** The caption colours, as RGB hex (#RRGGBB). */
+export interface CaptionColours {
+  readonly pill: string
+  readonly ink: string
+  /** The word being spoken. */
+  readonly active: string
+  /** The bar under the word being spoken. */
+  readonly underline: string
+}
+
 /** Colours as RGB hex. */
-export const CAPTION_COLOURS = {
+export const CAPTION_COLOURS: CaptionColours = {
   pill: '#F7F0E1',
   ink: '#1B1F2E',
   /** The word being spoken. */
   active: '#3A3566',
   /** The bar under the word being spoken. */
   underline: '#B9A6EA',
-} as const
+}
 
 /** The 16:9 layout: 72 px, centred at 83% of the height. */
 export const LANDSCAPE_LAYOUT: CaptionLayout = { sizePx: 72, centerY: 0.83, limits: LANDSCAPE_LIMITS, wraps: false }
 
 /** The 9:16 Shorts layout on a 1920-high frame: 96 px, centred at 55% of the height, clear of the buttons. */
 export const SHORTS_LAYOUT: CaptionLayout = { sizePx: 96, centerY: 0.55, limits: SHORTS_LIMITS, wraps: true }
+/** How captions look in one style: the colours, and the layout for landscape and for portrait frames (sizes on a 1080-high landscape or 1920-high portrait frame). */
+export interface CaptionLook {
+  readonly colours: CaptionColours
+  readonly landscape: CaptionLayout
+  readonly shorts: CaptionLayout
+}
+
+/** The brand kit's look, shared by the built-in styles. */
+export const DEFAULT_CAPTION_LOOK: CaptionLook = { colours: CAPTION_COLOURS, landscape: LANDSCAPE_LAYOUT, shorts: SHORTS_LAYOUT }
+
 /** The Shorts layout's reference frame and the band the pills must stay in on it (x 110 to 830 of 1080). */
 const SHORTS_FRAME = { width: 1080, height: 1920, left: 110, right: 830 } as const
 const LANDSCAPE_FRAME_HEIGHT = 1080
@@ -48,17 +68,17 @@ const SIDE_MARGIN = 0.05
  * Sizes scale with the height. The Shorts band (x 110 to 830 of 1080) is used only on a frame within 5% of 9:16 and scales with the width;
  * every other frame, portrait or not, gets a centred band with 5% margins.
  */
-export function captionPlacementFor(size: VideoSize): { readonly layout: CaptionLayout; readonly safeArea: { readonly left: number; readonly right: number } } {
+export function captionPlacementFor(size: VideoSize, look: CaptionLook = DEFAULT_CAPTION_LOOK): { readonly layout: CaptionLayout; readonly safeArea: { readonly left: number; readonly right: number } } {
   const centred = { left: Math.round(size.width * SIDE_MARGIN), right: Math.round(size.width * (1 - SIDE_MARGIN)) }
   if (size.height > size.width) {
     const scale = size.height / SHORTS_FRAME.height
-    const layout = { ...SHORTS_LAYOUT, sizePx: Math.round(SHORTS_LAYOUT.sizePx * scale) }
+    const layout = { ...look.shorts, sizePx: Math.round(look.shorts.sizePx * scale) }
     const isShorts = Math.abs(size.width / size.height / (SHORTS_FRAME.width / SHORTS_FRAME.height) - 1) <= SHORTS_ASPECT_TOLERANCE
     const wide = size.width / SHORTS_FRAME.width
     return { layout, safeArea: isShorts ? { left: Math.round(SHORTS_FRAME.left * wide), right: Math.round(SHORTS_FRAME.right * wide) } : centred }
   }
   const scale = size.height / LANDSCAPE_FRAME_HEIGHT
-  return { layout: { ...LANDSCAPE_LAYOUT, sizePx: Math.round(LANDSCAPE_LAYOUT.sizePx * scale) }, safeArea: centred }
+  return { layout: { ...look.landscape, sizePx: Math.round(look.landscape.sizePx * scale) }, safeArea: centred }
 }
 
 /** The font's line box (ascent 0.95 + descent 0.29) in em. ASS and libass size text by this box, so the ASS font size for an em of N px is N times this. */

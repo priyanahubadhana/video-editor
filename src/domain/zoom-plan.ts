@@ -6,6 +6,12 @@ export interface Focus { readonly x: number; readonly y: number }
 /** A stretch of the output that goes from one zoom to another (1 = none; equal means held, `to` above `from` means a smoothstep-eased push). Times are output seconds. */
 export interface ZoomStretch { readonly start: number; readonly end: number; readonly from: number; readonly to: number }
 
+/** The strongest zoom a style or --strength may ask for: past this, the crop gets too soft. */
+export const MAX_ZOOM_STRENGTH = 1.3
+
+/** Where the zoom centres unless told: the middle across, 40% down (a talking head's eyes). */
+export const DEFAULT_FOCUS: Focus = { x: 0.5, y: 0.4 }
+
 export interface ZoomSettings { readonly strength: number; readonly focus: Focus }
 
 /** What the zoom step saves in `<name>.zoom.json`, and what the renderer needs: no choices are left to it. */
@@ -41,6 +47,3 @@ export function planZoom(parts: readonly SpeechPart[], settings: ZoomSettings): 
   }
   return { ...settings, stretches }
 }
-
-/** How far each cut style zooms in at a join (1.12 = 12% closer), by style id. */
-export const ZOOM_STRENGTHS: ReadonlyMap<string, number> = new Map([['calm', 1.06], ['normal', 1.12], ['punchy', 1.18]])

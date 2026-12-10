@@ -124,3 +124,72 @@ describe('realOutputFolder: filling an artifact from a finished file', () => {
     expect(readFileSync(join(dir, 'talk.edited.partial.mp4'), 'utf8')).toBe('someone else')
   })
 })
+
+describe('realOutputFolder.produce', () => {
+  const tempDir = useTempDirs('output-folder-produce-')
+
+  it('claims a name, lets the work fill the partial files, commits, and hands back the data and every final path', async () => {
+    const dir = tempDir()
+
+    const produced = await realOutputFolder(dir).produce({ base: 'talk', step: 'captioned', artifacts: ['mp4', 'srt'], dataExtension: 'words.json' }, async (partials) => {
+      writeFileSync(partials.partialPath('mp4'), 'video')
+      partials.writeText('srt', 'subtitles')
+      return { words: 2 }
+    })
+
+    expect(produced).toEqual({
+      data: { words: 2 }, dataPath: join(dir, 'talk.captioned.words.json'),
+      files: { mp4: join(dir, 'talk.captioned.mp4'), srt: join(dir, 'talk.captioned.srt') },
+    })
+    expect(readdirSync(dir).sort()).toEqual(['talk.captioned.mp4', 'talk.captioned.srt', 'talk.captioned.words.json'])
+  })
+})
+
+describe('realOutputFolder.produce when the work fails', () => {
+  const tempDir = useTempDirs('output-folder-produce-fail-')
+
+  it('gives the name back (its data file and any half-made partial) and passes the error on', async () => {
+    const dir = tempDir()
+
+    const failure = realOutputFolder(dir).produce({ base: 'talk', step: 'cut', artifacts: ['mp4'] }, async (partials) => {
+      writeFileSync(partials.partialPath('mp4'), 'half a video')
+      throw new Error('ffmpeg failed')
+    })
+
+    await expect(failure).rejects.toThrow('ffmpeg failed')
+    expect(readdirSync(dir)).toEqual([])
+  })
+})
+
+describe('realOutputFolder.produce when a declared artifact was never made', () => {
+  const tempDir = useTempDirs('output-folder-produce-missing-')
+
+  it('refuses to commit a finished-looking output without it: the name is given back and the error names the missing file', async () => {
+    const dir = tempDir()
+
+    const failure = realOutputFolder(dir).produce({ base: 'talk', step: 'captioned', artifacts: ['mp4', 'srt'] }, async (partials) => {
+      writeFileSync(partials.partialPath('mp4'), 'video')
+      return {}
+    })
+
+    await expect(failure).rejects.toThrow('without making its .srt')
+    expect(readdirSync(dir)).toEqual([])
+  })
+})
+
+describe('realOutputFolder.withWorkFolder', () => {
+  const tempDir = useTempDirs('output-folder-work-')
+
+  it('hands the job a private folder for its work files and removes it when the job finishes or fails', async () => {
+    const output = realOutputFolder(tempDir())
+    let finished = ''
+    let failed = ''
+
+    const answer = await output.withWorkFolder(async (work) => { finished = work.writeText('captions.ass', 'ass'); return readFileSync(finished, 'utf8') })
+    const failure = output.withWorkFolder(async (work) => { failed = work.writeText('captions.ass', 'ass'); throw new Error('burn failed') })
+
+    await expect(failure).rejects.toThrow('burn failed')
+    expect(answer).toBe('ass')
+    expect([existsSync(finished), existsSync(failed), finished === failed]).toEqual([false, false, false])
+  })
+})

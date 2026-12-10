@@ -1,74 +1,88 @@
 import { basename, extname } from 'node:path'
 import { UserError } from '../../domain/user-error.ts'
-import type { Step } from '../step.ts'
-import { captionStep, type CaptionArgs } from '../caption/caption-step.ts'
-import type { CaptionResult } from '../caption/caption-command.ts'
-import { cutStep, type CutArgs } from '../cut/cut-step.ts'
-import type { CutResult } from '../cut/cut-command.ts'
-import { zoomStep, type ZoomArgs } from '../zoom/zoom-step.ts'
-import type { ZoomResult } from '../zoom/zoom-command.ts'
+import type { Fix } from '../../domain/fixes.ts'
+import { DEFAULT_FOCUS } from '../../domain/zoom-plan.ts'
+import type { Style } from '../../domain/style.ts'
+import type { Stage, Step, StepEnv } from '../step.ts'
+import { FLAG_HELP, outDirFrom, styleFrom, styleHelp, styleUsage, wordsAndFixesFrom } from '../flags.ts'
+import { captionStage } from '../caption/caption-command.ts'
+import { cutStage } from '../cut/cut-command.ts'
+import { cutSettingsOf } from '../cut/settings.ts'
+import { zoomStage } from '../zoom/zoom-command.ts'
 
-/** What the owner asked for, already checked: the raw clip, and each step's own checked arguments (their video is filled in as the run goes). */
+/** What the owner asked for, already checked. */
 export interface EditArgs {
   readonly clip: string
   readonly outDir: string
-  readonly cut: CutArgs
-  readonly zoom: ZoomArgs
-  readonly caption: CaptionArgs
+  readonly style: Style
+  readonly extraWords?: readonly string[]
+  readonly fixes?: readonly Fix[]
 }
 
-/** What a finished edit made: each step's result and the one file to hand to the owner. */
+/** What a finished edit made: the one file to hand to the owner, and the video each stage made, in order. */
 export interface EditResult {
-  readonly cut: CutResult
-  readonly zoom: ZoomResult
-  readonly caption: CaptionResult
   readonly editedPath: string
+  readonly stageVideos: readonly string[]
 }
 
-/** Stands in for the video of a step that has not run yet; every step's own parsing needs one. */
-const NOT_MADE_YET = '(made by the step before)'
+/** A stage with its options already chosen: all `edit` needs is the video to start from. */
+interface BoundStage {
+  readonly name: string
+  run(video: string, env: StepEnv): Promise<{ readonly videoPath: string; readonly report: string }>
+}
 
-/** The edit step: cut, then zoom, then caption (so the captions are never zoomed), by running each step's own parse, run and summary. */
+function bind<Options, Result extends { readonly videoPath: string }>(stage: Stage<Options, Result>, options: Options): BoundStage {
+  return {
+    name: stage.name,
+    async run(video, env) {
+      const result = await stage.run(video, options, env)
+      return { videoPath: result.videoPath, report: stage.report(result) }
+    },
+  }
+}
+
+/** The stages of an edit, in order: cut, then zoom, then caption (so the captions are never zoomed). Each finds what it needs next to the video before it (the zoom reads the cut list saved beside the cut video). */
+function stagesFor({ outDir, style, extraWords, fixes }: EditArgs): readonly BoundStage[] {
+  return [
+    bind(cutStage, { settings: cutSettingsOf(style), outDir }),
+    bind(zoomStage, { outDir, focus: DEFAULT_FOCUS, strength: style.zoom.strength }),
+    bind(captionStage, { outDir, look: style.caption, terms: style.terms, ...(extraWords === undefined ? {} : { extraWords }), ...(fixes === undefined ? {} : { fixes }) }),
+  ]
+}
+
+/** The edit step: runs the stages in turn, each on the video the one before made, telling each as it starts and ends, then names the finished file. */
 export const editStep: Step<EditArgs, EditResult> = {
   positionals: 1,
-  usage: () => 'edit <raw clip> [--style calm|normal|punchy] [--out <folder>] [--words <words.txt>] [--fix <fixes.txt>]',
+  usage: () => `edit <raw clip> [${styleUsage()}] [--out <folder>] [--words <words.txt>] [--fix <fixes.txt>]`,
   flags: () => ({
-    '--style': cutStep.flags()['--style'] ?? '',
-    '--out': '--out needs a folder, for example --out edits',
-    '--words': captionStep.flags()['--words'] ?? '',
-    '--fix': captionStep.flags()['--fix'] ?? '',
+    '--style': styleHelp(),
+    '--out': FLAG_HELP.out,
+    '--words': FLAG_HELP.words,
+    '--fix': FLAG_HELP.fix,
   }),
   parse([clip], flags) {
     if (clip === undefined) throw new UserError(`Usage: node src/cli.ts ${this.usage()}`, 1)
-    const only = (...names: string[]): Map<string, string> => new Map([...flags].filter(([name]) => names.includes(name)))
-    const cut = cutStep.parse([clip], only('--style', '--out'))
-    const style = cut.settings.style
-    return {
-      clip, outDir: cut.outDir, cut,
-      zoom: zoomStep.parse([NOT_MADE_YET], new Map([['--strength', style], ['--out', cut.outDir]])),
-      caption: captionStep.parse([NOT_MADE_YET], only('--out', '--words', '--fix')),
-    }
+    const style = styleFrom(flags)
+    return { clip, outDir: outDirFrom(flags), style, ...wordsAndFixesFrom(flags) }
   },
-  async run({ clip, cut, zoom, caption }, env) {
+  async run(args, env) {
     const say = env.log ?? (() => {})
-    say('Step 1 of 3: cut')
-    const cutResult = await cutStep.run(cut, env)
-    say(`Cut: ${cutStep.format(cutResult)}`)
-    env.signal?.throwIfAborted()
-    say('Step 2 of 3: zoom')
-    const zoomResult = await zoomStep.run({ ...zoom, video: cutResult.videoPath, cutList: cutResult.listPath }, env)
-    say(zoomStep.format(zoomResult))
-    env.signal?.throwIfAborted()
-    say('Step 3 of 3: caption')
-    const captionResult = await captionStep.run({ ...caption, video: zoomResult.videoPath }, env)
-    say(captionStep.format(captionResult))
-    env.signal?.throwIfAborted()
-    const claim = env.outputFolder(caption.outDir).claim(basename(clip, extname(clip)), 'edited', ['mp4'])
-    try { claim.linkOrCopy('mp4', captionResult.videoPath) } catch (error) { claim.abandon(); throw error }
-    const files = claim.commit({ source: clip, captioned: captionResult.videoPath })
-    const editedPath = files.artifacts['mp4']
-    if (editedPath === undefined) throw new Error('The edited video was claimed but not made')
-    return { cut: cutResult, zoom: zoomResult, caption: captionResult, editedPath }
+    const stages = stagesFor(args)
+    const stageVideos: string[] = []
+    let video = args.clip
+    for (const [i, stage] of stages.entries()) {
+      say(`Step ${i + 1} of ${stages.length}: ${stage.name}`)
+      const made = await stage.run(video, env)
+      say(made.report)
+      env.signal?.throwIfAborted()
+      video = made.videoPath
+      stageVideos.push(video)
+    }
+    const edited = await env.outputFolder(args.outDir).produce({ base: basename(args.clip, extname(args.clip)), step: 'edited', artifacts: ['mp4'] }, async (partials) => {
+      partials.linkOrCopy('mp4', video)
+      return { source: args.clip, captioned: video }
+    })
+    return { editedPath: edited.files.mp4, stageVideos }
   },
   format: ({ editedPath }) => `Finished: ${editedPath}`,
 }

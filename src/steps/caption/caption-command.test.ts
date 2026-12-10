@@ -4,17 +4,18 @@ import { describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
-import { fakeFfmpeg, fakeOutputFolder, fakeTranscriber } from '../../testing/fakes.ts'
+import { fakeFfmpeg, fakeOutputFolder, fakeTranscriber, fakeEnv, subtitlesIn } from '../../testing/fakes.ts'
 import { parseFixes } from '../../domain/fixes.ts'
 import { spoken } from '../../testing/words.ts'
 import { runCaption, type WordsFile } from './caption-command.ts'
+import type { Transcriber } from '../../adapters/whisper.ts'
 
 describe('runCaption', () => {
   it('claims <name>.captioned, saves the words and the lines in words.json, and tells where the three files are', async () => {
     const output = fakeOutputFolder<WordsFile>()
     const words = spoken(['Hey', 'everyone,', 'welcome', 'back.'])
 
-    const result = await runCaption({ video: 'edits/talk.cut.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber: fakeTranscriber(words) })
+    const result = await runCaption('edits/talk.cut.mp4', { outDir: 'out' }, fakeEnv({ output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber: fakeTranscriber(words) }))
 
     expect(output.events).toEqual(['assertWritable', 'claim talk.cut', 'writeText srt', 'commit'])
     expect(output.saved).toHaveLength(1)
@@ -30,7 +31,7 @@ describe('runCaption', () => {
   it('stops with a plain sentence (exit 1) and claims nothing when no words are heard', async () => {
     const output = fakeOutputFolder<WordsFile>()
 
-    const failure = await runCaption({ video: 'talk.mp4', output, ffmpeg: fakeFfmpeg(), transcriber: fakeTranscriber([]) }).catch((error: unknown) => error)
+    const failure = await runCaption('talk.mp4', { outDir: 'out' }, fakeEnv({ output, ffmpeg: fakeFfmpeg(), transcriber: fakeTranscriber([]) })).catch((error: unknown) => error)
 
     expect(failure).toBeInstanceOf(UserError)
     expect((failure as UserError).exitCode).toBe(1)
@@ -43,10 +44,13 @@ describe('runCaption', () => {
     const burned: { ass: string; assPath: string; fontsDir: string; target: string }[] = []
     const ffmpeg = fakeFfmpeg({
       videoSize: () => ({ width: 1280, height: 720 }),
-      burnSubtitles: async (_video, assPath, fontsDir, target) => { burned.push({ ass: readFileSync(assPath, 'utf8'), assPath, fontsDir, target }) },
+      reencode: async (_video, filters, target) => {
+        const { ass: assPath = '', fontsDir = '' } = subtitlesIn(filters) ?? {}
+        burned.push({ ass: readFileSync(assPath, 'utf8'), assPath, fontsDir, target })
+      },
     })
 
-    await runCaption({ video: 'talk.mp4', output, ffmpeg, transcriber: fakeTranscriber(spoken(['Hello', 'world'])) })
+    await runCaption('talk.mp4', { outDir: 'out' }, fakeEnv({ output, ffmpeg, transcriber: fakeTranscriber(spoken(['Hello', 'world'])) }))
 
     expect(burned).toHaveLength(1)
     expect(burned[0]?.ass).toContain('PlayResX: 1280')
@@ -59,9 +63,9 @@ describe('runCaption', () => {
 
   it('gives the claimed name back and passes the error on when the burn fails', async () => {
     const output = fakeOutputFolder<WordsFile>()
-    const ffmpeg = fakeFfmpeg({ burnSubtitles: async () => { throw new UserError('ffmpeg failed (exit 1)', 2) } })
+    const ffmpeg = fakeFfmpeg({ reencode: async () => { throw new UserError('ffmpeg failed (exit 1)', 2) } })
 
-    const failure = await runCaption({ video: 'talk.mp4', output, ffmpeg, transcriber: fakeTranscriber(spoken(['Hello'])) }).catch((error: unknown) => error)
+    const failure = await runCaption('talk.mp4', { outDir: 'out' }, fakeEnv({ output, ffmpeg, transcriber: fakeTranscriber(spoken(['Hello'])) })).catch((error: unknown) => error)
 
     expect((failure as UserError).message).toBe('ffmpeg failed (exit 1)')
     expect(output.events).toEqual(['assertWritable', 'claim talk', 'abandon'])
@@ -73,7 +77,7 @@ describe('runCaption', () => {
     const asked: unknown[] = []
     const ffmpeg = fakeFfmpeg({ detectSilence: (_clip, options) => { asked.push(options); return [{ start: 1.4, end: 4 }] } })
 
-    await runCaption({ video: 'talk.mp4', output, ffmpeg, transcriber: fakeTranscriber(heard) })
+    await runCaption('talk.mp4', { outDir: 'out' }, fakeEnv({ output, ffmpeg, transcriber: fakeTranscriber(heard) }))
 
     expect(asked).toEqual([{ noiseDb: -35, minSilence: 0.2 }])
     expect(output.saved[0]?.words).toEqual([{ text: 'Product.', start: 1, end: 1.4 }])
@@ -89,7 +93,7 @@ describe('runCaption fillers', () => {
       { text: 'uh', start: 0.5, end: 0.6 }, { text: 'begin.', start: 0.6, end: 1 },
     ]
 
-    const result = await runCaption({ video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber: fakeTranscriber(heard) })
+    const result = await runCaption('talk.mp4', { outDir: 'out' }, fakeEnv({ output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber: fakeTranscriber(heard) }))
 
     expect(output.saved[0]?.lines.map((line) => line.text)).toEqual(['So we begin.'])
     expect(output.saved[0]?.words.map((word) => [word.text, word.filler === true])).toEqual([['So', false], ['Umm.', true], ['we', false], ['uh', true], ['begin.', false]])
@@ -102,10 +106,7 @@ describe('runCaption fixes', () => {
     const output = fakeOutputFolder<WordsFile>()
     const fixes = parseFixes('a prompt => the prompt\ni => AI', 'fixes.txt')
 
-    await runCaption({
-      video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), fixes,
-      transcriber: fakeTranscriber(spoken(['Use', 'a', 'prompt', 'for', 'i.'])),
-    })
+    await runCaption('talk.mp4', { fixes, outDir: 'out' }, fakeEnv({ output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber: fakeTranscriber(spoken(['Use', 'a', 'prompt', 'for', 'i.'])) }))
 
     expect(output.saved[0]?.lines.map((line) => line.text)).toEqual(['Use the prompt', 'for AI.'])
     expect(output.saved[0]?.words.map((word) => word.text)).toEqual(['Use', 'the', 'prompt', 'for', 'AI.'])
@@ -116,10 +117,7 @@ describe('runCaption fixes that produce a filler-like word', () => {
   it('shows the word in the captions: the owner asked for it', async () => {
     const output = fakeOutputFolder<WordsFile>()
 
-    await runCaption({
-      video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), fixes: parseFixes('hum => Hmm', 'fixes.txt'),
-      transcriber: fakeTranscriber(spoken(['So', 'hum', 'we', 'begin.'])),
-    })
+    await runCaption('talk.mp4', { fixes: parseFixes('hum => Hmm', 'fixes.txt'), outDir: 'out' }, fakeEnv({ output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber: fakeTranscriber(spoken(['So', 'hum', 'we', 'begin.'])) }))
 
     expect(output.saved[0]?.words.map((word) => [word.text, word.filler === true])).toEqual([['So', false], ['Hmm', false], ['we', false], ['begin.', false]])
   })
@@ -131,7 +129,7 @@ describe('runCaption vocabulary', () => {
     const asked: (readonly string[] | undefined)[] = []
     const transcriber = { transcribe: async (_wav: string, _signal?: AbortSignal, extra?: readonly string[]) => { asked.push(extra); return spoken(['back', 'to', 'Prompt', 'to', 'Product.', 'Matt', 'Pocock', 'said']) } }
 
-    await runCaption({ video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber, extraWords: ['Matt Pocock'] })
+    await runCaption('talk.mp4', { extraWords: ['Matt Pocock'], outDir: 'out' }, fakeEnv({ output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber }))
 
     expect(asked).toEqual([['Matt Pocock']])
     expect(output.saved[0]?.lines.map((line) => line.text)).toEqual(['back to', 'Prompt to Product.', 'Matt Pocock said'])
@@ -139,18 +137,18 @@ describe('runCaption vocabulary', () => {
 })
 
 describe('runCaption work folder', () => {
-  const failures: readonly (readonly [string, Parameters<typeof runCaption>[0]['transcriber'], Partial<Parameters<typeof fakeFfmpeg>[0]>])[] = [
+  const failures: readonly (readonly [string, Transcriber, Partial<Parameters<typeof fakeFfmpeg>[0]>])[] = [
     ['the transcriber fails', { transcribe: async () => { throw new UserError('Whisper is missing', 2) } }, {}],
     ['no words are heard', fakeTranscriber([]), {}],
     ['the silence detection fails', fakeTranscriber(spoken(['Hello'])), { detectSilence: () => { throw new UserError('ffmpeg failed', 2) } }],
-    ['the burn fails', fakeTranscriber(spoken(['Hello'])), { burnSubtitles: async () => { throw new UserError('ffmpeg failed', 2) } }],
+    ['the burn fails', fakeTranscriber(spoken(['Hello'])), { reencode: async () => { throw new UserError('ffmpeg failed', 2) } }],
   ]
 
   it.each(failures)('removes its temp folder when %s', async (_name, transcriber, overrides) => {
     let wav = ''
     const ffmpeg = fakeFfmpeg({ extractAudio: async (_clip, path) => { wav = path; writeFileSync(path, 'audio') }, ...overrides })
 
-    await runCaption({ video: 'talk.mp4', output: fakeOutputFolder<WordsFile>(), ffmpeg, transcriber }).catch(() => undefined)
+    await runCaption('talk.mp4', { outDir: 'out' }, fakeEnv({ output: fakeOutputFolder<WordsFile>(), ffmpeg, transcriber })).catch(() => undefined)
 
     expect(wav).not.toBe('')
     expect(existsSync(dirname(wav))).toBe(false)
@@ -168,9 +166,9 @@ describe('runCaption path attacks', () => {
     mkdirSync(join(dir, 'out'))
     symlinkSync(video, join(dir, 'out', 'talk.captioned.partial.mp4'))
     symlinkSync(srt, join(dir, 'out', 'talk.captioned-2.partial.srt'))
-    const ffmpeg = fakeFfmpeg({ burnSubtitles: async (_clip, _ass, _fonts, path) => { writeFileSync(path, 'video') } })
+    const ffmpeg = fakeFfmpeg({ reencode: async (_clip, _filters, path) => { writeFileSync(path, 'video') } })
 
-    const result = await runCaption({ video: 'talk.mp4', output: realOutputFolder(join(dir, 'out')), ffmpeg, transcriber: fakeTranscriber(spoken(['Hello'])) })
+    const result = await runCaption('talk.mp4', { outDir: 'out' }, fakeEnv({ output: realOutputFolder(join(dir, 'out')), ffmpeg, transcriber: fakeTranscriber(spoken(['Hello'])) }))
 
     expect(readdirSync(join(dir, 'inbox'))).toEqual([])
     expect(result.videoPath).toBe(join(dir, 'out', 'talk.captioned-3.mp4'))
@@ -180,7 +178,7 @@ describe('runCaption path attacks', () => {
     const heard = spoken(['one', 'two', 'six', 'ten'])
     const linesOn = async (width: number, height: number): Promise<string[]> => {
       const output = fakeOutputFolder<WordsFile>()
-      await runCaption({ video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ videoSize: () => ({ width, height }), detectSilence: () => [] }), transcriber: fakeTranscriber(heard) })
+      await runCaption('talk.mp4', { outDir: 'out' }, fakeEnv({ output, ffmpeg: fakeFfmpeg({ videoSize: () => ({ width, height }), detectSilence: () => [] }), transcriber: fakeTranscriber(heard) }))
       return output.saved[0]?.lines.map((line) => line.text) ?? []
     }
 

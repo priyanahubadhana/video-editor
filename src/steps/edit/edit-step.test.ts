@@ -1,23 +1,26 @@
 import { mkdirSync, readFileSync, symlinkSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
 import type { Transcriber } from '../../adapters/whisper.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
-import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
+import { fakeFfmpeg, fakeTranscriber, isZoomPass, subtitlesIn } from '../../testing/fakes.ts'
+import { parseCutList } from '../../domain/cut-list.ts'
+import { DEFAULT_FOCUS, planZoom } from '../../domain/zoom-plan.ts'
+import { zoomFilter } from '../../render/zoom-filter.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { spoken } from '../../testing/words.ts'
 import { parseArgs } from '../../parse-args.ts'
 import { STEPS } from '../index.ts'
 import { command, type StepEnv } from '../step.ts'
 import { editStep } from './edit-step.ts'
+import { SAMPLE_STYLE_PATH } from '../../testing/sample-style.ts'
 
 /** An ffmpeg whose three video passes each write a small file saying which pass made it. */
 const writingFfmpeg = () => fakeFfmpeg({
   detectSilence: () => [],
   render: async (_clip, _plan, output) => { writeFileSync(output, 'cut video') },
-  zoom: async (_clip, _plan, output) => { writeFileSync(output, 'zoomed video') },
-  burnSubtitles: async (_clip, _ass, _fonts, output) => { writeFileSync(output, 'captioned video') },
+  reencode: async (_clip, filters, output) => { writeFileSync(output, isZoomPass(filters) ? 'zoomed video' : 'captioned video') },
 })
 
 describe('edit', () => {
@@ -53,16 +56,24 @@ describe('edit', () => {
   })
 
   it('follows --style: the cut uses the style and the zoom strength is the style\'s strength', async () => {
-    const strengths: number[] = []
+    const passes: (readonly string[])[] = []
     const ffmpeg = fakeFfmpeg({
       ...writingFfmpeg(),
-      zoom: async (_clip, plan, output) => { strengths.push(plan.strength); writeFileSync(output, 'zoomed video') },
+      // one pause in the middle, so the second part zooms in and the zoom filter carries the strength
+      detectSilence: () => [{ start: 1.5, end: 2.5 }],
+      // the cut video is as long as the parts the cut list kept
+      probe: (clip) => ({ seconds: clip.endsWith('talk.cut.mp4') ? parseCutList(readFileSync(join(dirname(clip), 'talk.cut.json'), 'utf8')).outputSeconds : 4, fps: 25 }),
+      reencode: async (_clip, filters, output) => { if (isZoomPass(filters)) passes.push(filters); writeFileSync(output, isZoomPass(filters) ? 'zoomed video' : 'captioned video') },
     })
 
     const { dir } = await runEdit(['--style', 'punchy'], { ffmpeg })
 
-    expect(strengths).toEqual([1.18])
-    expect(JSON.parse(readFileSync(join(dir, 'out', 'talk.cut.json'), 'utf8')).style).toBe('punchy')
+    const cutList = parseCutList(readFileSync(join(dir, 'out', 'talk.cut.json'), 'utf8'))
+    const plan = planZoom(cutList.parts, { strength: 1.18, focus: DEFAULT_FOCUS })
+    expect(plan.stretches.some((stretch) => stretch.to > 1)).toBe(true)
+    // the zoom pass rendered punchy's 1.18 when its filters are exactly the zoom filter of that plan
+    expect(passes.map((filters) => filters.join(','))).toEqual([zoomFilter(plan, 25)])
+    expect(cutList.style).toBe('punchy')
   })
 
   it('stops at a failing step with that step\'s plain error, keeping the finished steps\' files and making no edited file', async () => {
@@ -121,8 +132,10 @@ describe('edit', () => {
     let burned = false
     const ffmpeg = fakeFfmpeg({
       ...writingFfmpeg(),
-      zoom: async (_clip, _plan, output) => { writeFileSync(output, 'half a zoom'); stop.abort(); throw stop.signal.reason },
-      burnSubtitles: async () => { burned = true },
+      reencode: async (_clip, filters, output) => {
+        if (!isZoomPass(filters)) { burned = true; return }
+        writeFileSync(output, 'half a zoom'); stop.abort(); throw stop.signal.reason
+      },
     })
 
     const failure = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out')]).run({
@@ -141,7 +154,7 @@ describe('edit', () => {
     const ffmpeg = fakeFfmpeg({
       ...writingFfmpeg(),
       render: async (_clip, _plan, output) => { writeFileSync(output, 'cut video'); stop.abort() },
-      zoom: async () => { zoomed = true },
+      reencode: async (_clip, filters) => { if (isZoomPass(filters)) zoomed = true },
     })
 
     const failure = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out')]).run({
@@ -181,5 +194,36 @@ describe('edit', () => {
     try { parseArgs(STEPS, ['edit', 'talk.mov', '--style', 'turbo']) } catch (caught) { error = caught }
 
     expect((error as UserError).message).toContain('Unknown style "turbo"')
+  })
+
+  it('follows a .json style preset given to --style: its cut numbers, zoom strength, caption look and channel words', async () => {
+    const dir = tempDir()
+    const burned: string[] = []
+    const termsHeard: (readonly string[] | undefined)[] = []
+    const ffmpeg = fakeFfmpeg({
+      ...writingFfmpeg(),
+      reencode: async (_clip, filters, output) => {
+        const subtitles = subtitlesIn(filters)
+        if (subtitles !== undefined) burned.push(readFileSync(subtitles.ass, 'utf8'))
+        writeFileSync(output, isZoomPass(filters) ? 'zoomed video' : 'captioned video')
+      },
+    })
+    const transcriber: Transcriber = { transcribe: async (_wav, _signal, _extra, terms) => { termsHeard.push(terms); return spoken(['hello', 'there']) } }
+
+    await command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out'), '--style', SAMPLE_STYLE_PATH]).run({ ffmpeg, outputFolder: realOutputFolder, transcriber })
+
+    const saved = (name: string): Record<string, unknown> => JSON.parse(readFileSync(join(dir, 'out', name), 'utf8')) as Record<string, unknown>
+    expect([saved('talk.cut.json').style, saved('talk.cut.json').minSilence, saved('talk.cut.json').padding]).toEqual(['warm', 0.6, 0.15])
+    expect(saved('talk.cut.zoom.json').strength).toBe(1.1)
+    expect(burned[0]).toContain('Style: Caption,Atkinson Hyperlegible,84,&H00141D2B,')
+    expect(termsHeard).toEqual([['Warm Studio', 'AI']])
+  })
+
+  it('refuses a --style preset file it cannot read, before anything runs', () => {
+    let error: unknown
+    try { command(editStep).prepare(['talk.mov', '--style', 'nope-style.json']) } catch (caught) { error = caught }
+
+    expect((error as UserError).exitCode).toBe(1)
+    expect((error as UserError).message).toBe('--style: I cannot read nope-style.json. Check the path.')
   })
 })

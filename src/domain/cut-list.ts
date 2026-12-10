@@ -10,6 +10,8 @@ export interface CutList {
   readonly minSilence?: number
   readonly padding?: number
   readonly joinFadeSeconds?: number
+  /** How far the zoom step punches in for this cut (the style's zoom strength), so a standalone zoom on a preset's cut list zooms like the preset. */
+  readonly zoomStrength?: number
   readonly sourceSeconds: number
   readonly outputSeconds: number
   readonly parts: readonly SpeechPart[]
@@ -32,7 +34,7 @@ export function parseCutList(text: string): CutList {
   }
   return {
     source, style, noiseDb, sourceSeconds, outputSeconds, parts: parts.map(parsePart).map(checkPart),
-    ...optional('minSilence'), ...optional('padding'), ...optional('joinFadeSeconds'),
+    ...optional('minSilence'), ...optional('padding'), ...optional('joinFadeSeconds'), ...optional('zoomStrength'),
   }
 }
 

@@ -45,4 +45,12 @@ describe('removeStaleTemp', () => {
     expect(existsSync(join(protectedDir, 'keep.txt'))).toBe(true)
     expect(existsSync(link)).toBe(true)
   })
+
+  it('removes a stale video-editor- work folder (every step\'s work folder since the R2 reshape)', () => {
+    const root = tempDir()
+    const oldWork = folder(root, 'video-editor-abc123', 2 * DAY)
+
+    expect(removeStaleTemp(root, NOW)).toEqual(['video-editor-abc123'])
+    expect(existsSync(oldWork)).toBe(false)
+  })
 })
