@@ -89,3 +89,13 @@ describe('detectSilence', () => {
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })
+
+describe('videoSize', () => {
+  it('reads the width and height of the first video stream with ffprobe', () => {
+    const calls: string[][] = []
+    const ffmpeg = createFfmpeg((_tool, args) => { calls.push([...args]); return { stdout: '1920,1080\n', stderr: '' } }, async () => {})
+
+    expect(ffmpeg.videoSize('talk.mp4')).toEqual({ width: 1920, height: 1080 })
+    expect(calls[0]).toEqual(expect.arrayContaining(['-select_streams', 'V:0', 'stream=width,height', 'talk.mp4']))
+  })
+})

@@ -5,6 +5,7 @@ import type { OutputFolder } from '../adapters/output-folder.ts'
 export function fakeFfmpeg(overrides: Partial<Ffmpeg> = {}): Ffmpeg {
   return {
     probe: () => ({ seconds: 4, fps: 25 }),
+    videoSize: () => ({ width: 1920, height: 1080 }),
     hasAudio: () => true,
     detectSilence: () => [{ start: 1, end: 3 }],
     render: async () => {},

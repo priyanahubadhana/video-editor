@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
+import type { VideoSize } from '../render/captions-ass.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
 import type { Silence } from '../domain/speech-part.ts'
 import { parseSilences } from './parse-silences.ts'
@@ -14,6 +15,8 @@ export interface Ffmpeg {
   /** Throws a UserError (exit 1) when the file is missing or has no video. */
   probe(clip: string): ClipInfo
   hasAudio(clip: string): boolean
+  /** Picture size in pixels of the first video stream (after any rotation flag is applied by players, as stored). */
+  videoSize(clip: string): VideoSize
   /** The silences in the clip's first audio track (an open one at the end runs to the clip's end, from `info`, the caller's own probe of the clip). */
   detectSilence(clip: string, options: SilenceOptions, info: ClipInfo): Silence[]
   /**
@@ -118,6 +121,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
   }
   return {
     probe,
+    videoSize: () => ({ width: 0, height: 0 }),
     hasAudio(clip) {
       const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
       return stdout.trim() !== ''
