@@ -1,5 +1,8 @@
 import type { CutSettings } from '../settings.ts'
 
+/** Bumps and clicks shorter than this are not speech. */
+const MIN_SPEECH_SECONDS = 0.15
+
 export interface Silence { readonly start: number; readonly end: number }
 export interface SpeechPart { readonly start: number; readonly end: number }
 
@@ -12,7 +15,7 @@ export function planCuts(clipSeconds: number, silences: readonly Silence[], sett
     speechStart = silence.end
   }
   if (speechStart < clipSeconds) parts.push({ start: speechStart, end: clipSeconds })
-  const padded = parts.map((part) => ({
+  const padded = parts.filter((part) => part.end - part.start >= MIN_SPEECH_SECONDS).map((part) => ({
     start: Math.max(0, round(part.start - settings.padding)),
     end: Math.min(clipSeconds, round(part.end + settings.padding)),
   }))
