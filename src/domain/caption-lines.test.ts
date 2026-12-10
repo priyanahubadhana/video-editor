@@ -30,4 +30,17 @@ describe('groupLines', () => {
 
     expect(lines.map((line) => line.text)).toEqual(['we write', 'the prompt'])
   })
+
+  it('shows each line at least 0.5 s unless the next line starts sooner, and lines never overlap', () => {
+    const lines = groupLines([
+      { text: 'Hi.', start: 1, end: 1.2 }, // would be held to 1.5, but the next line starts at 1.3
+      { text: 'Go.', start: 1.3, end: 1.5 }, // held to 1.8, before the next line
+      { text: 'Now', start: 1.9, end: 2.1 },
+      { text: 'then.', start: 2.1, end: 2.2 },
+      { text: 'End.', start: 5, end: 5.2 },
+    ])
+
+    const times = lines.map((line) => [line.start, line.end].map((time) => Math.round(time * 1000) / 1000))
+    expect(times).toEqual([[1, 1.3], [1.3, 1.8], [1.9, 2.4], [5, 5.5]])
+  })
 })
