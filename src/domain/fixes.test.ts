@@ -105,3 +105,11 @@ describe('applyFixes with an ending in the right side', () => {
     expect(applyFixes(words, parseFixes('ai => A.I.', 'f.txt')).map((word) => word.text)).toEqual(['It', 'is', 'A.I.'])
   })
 })
+
+describe('applyFixes on a filler word', () => {
+  it('shows a word the owner asked for, even when it reads like a filler: the replacement is not marked filler', () => {
+    const words = [{ text: 'hum,', start: 0, end: 0.5, filler: true as const }]
+
+    expect(applyFixes(words, parseFixes('hum => Hmm', 'f.txt'))).toEqual([{ text: 'Hmm,', start: 0, end: 0.5 }])
+  })
+})
