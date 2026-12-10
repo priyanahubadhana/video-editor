@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { makeClip } from '../src/testing/make-clip.ts'
 import { writeFakeModel, writeFakeTranscriber } from '../src/testing/fake-transcriber.ts'
 import { spoken } from '../src/testing/words.ts'
-import { caption, cut, useTempDirs, zoom } from '../src/testing/run-cli.ts'
+import { caption, cut, runCli, useTempDirs, zoom } from '../src/testing/run-cli.ts'
 import { execFileSync } from 'node:child_process'
 
 const pause = [{ kind: 'tone', seconds: 2 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 2 }] as const
@@ -56,5 +56,18 @@ describe('odd-size input (end to end)', () => {
     expect(result.status).toBe(0)
     expect(sizeOf(join(dir, 'out/talk.cut.captioned.mp4'))).toBe('80,44')
     expect(result.stdout.split('trimmed 1 px to an even size')).toHaveLength(2)
+  })
+
+  it('edit (cut, zoom, caption) finishes an odd-size clip at an even size and says so once (in the cut line; the later steps get an even picture)', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause, { videoSource: ODD_SOURCE, pixFmt: 'yuv444p' })
+    const env = { ...process.env, VE_PYTHON: writeFakeTranscriber(dir, spoken(['Hey', 'everyone,', 'welcome', 'back.'])), VE_WHISPER_MODEL: writeFakeModel(dir) }
+
+    const result = runCli(['edit', clip], { cwd: dir, env })
+
+    expect(result.stderr).not.toContain('failed')
+    expect(result.status).toBe(0)
+    expect(sizeOf(join(dir, 'out/talk.edited.mp4'))).toBe('80,44')
+    expect(result.stdout.split('trimmed 1 px to an even size').length - 1 + result.stderr.split('trimmed 1 px to an even size').length - 1).toBe(1)
   })
 })
