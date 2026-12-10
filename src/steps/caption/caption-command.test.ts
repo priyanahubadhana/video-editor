@@ -112,6 +112,19 @@ describe('runCaption fixes', () => {
   })
 })
 
+describe('runCaption vocabulary', () => {
+  it('tells the transcriber the extra words and keeps the channel name and the extra phrases on one line', async () => {
+    const output = fakeOutputFolder<WordsFile>()
+    const asked: (readonly string[] | undefined)[] = []
+    const transcriber = { transcribe: async (_wav: string, _signal?: AbortSignal, extra?: readonly string[]) => { asked.push(extra); return spoken(['back', 'to', 'Prompt', 'to', 'Product.', 'Matt', 'Pocock', 'said']) } }
+
+    await runCaption({ video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), transcriber, extraWords: ['Matt Pocock'] })
+
+    expect(asked).toEqual([['Matt Pocock']])
+    expect(output.saved[0]?.lines.map((line) => line.text)).toEqual(['back to', 'Prompt to Product.', 'Matt Pocock said'])
+  })
+})
+
 describe('runCaption work folder', () => {
   const failures: readonly (readonly [string, Parameters<typeof runCaption>[0]['transcriber'], Partial<Parameters<typeof fakeFfmpeg>[0]>])[] = [
     ['the transcriber fails', { transcribe: async () => { throw new UserError('Whisper is missing', 2) } }, {}],

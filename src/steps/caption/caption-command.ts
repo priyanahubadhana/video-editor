@@ -20,6 +20,8 @@ export interface CaptionRequest {
   readonly signal?: AbortSignal
   /** Corrections to apply to what Whisper heard. */
   readonly fixes?: readonly Fix[]
+  /** The owner's own words (from --words), told to Whisper and kept on one line. */
+  readonly extraWords?: readonly string[]
 }
 
 /** What a finished caption run saved in words.json: where the words came from, the words and the lines made from them. */
