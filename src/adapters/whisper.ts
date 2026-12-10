@@ -15,9 +15,10 @@ export interface Transcriber {
 const REPO = resolve(import.meta.dirname, '../..')
 const SCRIPT = resolve(REPO, 'scripts/transcribe.py')
 
-/** Whisper through the Python script; the interpreter (VE_PYTHON) and model file (VE_WHISPER_MODEL) come from `env`. */
+/** Whisper through the Python script; on Windows the default interpreter is `py` (python3 there is often the Store placeholder); the interpreter (VE_PYTHON) and model file (VE_WHISPER_MODEL) come from `env`. */
 export function createTranscriber(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): Transcriber {
-  const python = env.VE_PYTHON ?? 'python3'
+  const python = env.VE_PYTHON ?? (platform === 'win32' ? 'py' : 'python3')
+  const pipInstall = platform === 'win32' && env.VE_PYTHON === undefined ? 'py -m pip install pywhispercpp' : 'pip install pywhispercpp'
   const model = resolve(REPO, env.VE_WHISPER_MODEL ?? 'models/ggml-base.en.bin')
   return {
     transcribe: (wav, signal, extraWords) => new Promise((done, fail) => {
@@ -34,13 +35,13 @@ export function createTranscriber(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
         if (stop.handleError(error)) return
         const missing = 'code' in error && error.code === 'ENOENT'
         fail(new UserError(missing
-          ? `Python was not found (${python}). Install Python 3 and then run: pip install pywhispercpp. Or set VE_PYTHON to the Python that has it.`
+          ? `Python was not found (${python}). Install Python 3 and then run: ${pipInstall}. Or set VE_PYTHON to the Python that has it.`
           : `Python could not be started from ${python}; set VE_PYTHON to your Python program.`, 2, error.message))
       })
       child.on('close', (status) => {
         if (stop.wasStopped()) return fail(new UserError('Whisper was stopped before it finished.', 2))
         if (status !== 0) {
-          return fail(new UserError(explainFailure(stderr), 2, stderr))
+          return fail(new UserError(explainFailure(stderr, pipInstall), 2, stderr))
         }
         try { done(parseWords(stdout)) } catch (error) { fail(error) }
       })
@@ -49,8 +50,8 @@ export function createTranscriber(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
 }
 
 /** The owner-facing sentence for a Python run that failed; the raw stderr goes to the error's details only. */
-function explainFailure(stderr: string): string {
-  if (/ModuleNotFoundError.*pywhispercpp/.test(stderr)) return 'Whisper is not installed. Install it with: pip install pywhispercpp'
+function explainFailure(stderr: string, pipInstall: string): string {
+  if (/ModuleNotFoundError.*pywhispercpp/.test(stderr)) return `Whisper is not installed. Install it with: ${pipInstall}`
   if (/failed to (load|open)|bad magic|invalid model/i.test(stderr)) {
     return 'The speech model file looks broken or incomplete: download ggml-base.en.bin again into models/.'
   }
