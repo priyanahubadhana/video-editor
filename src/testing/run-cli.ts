@@ -7,6 +7,11 @@ import { makeTempDir } from './make-clip.ts'
 /** Absolute path of the CLI entry point. */
 export const cliPath = resolve(import.meta.dirname, '../cli.ts')
 
+/** Runs the CLI with these arguments (no timeout yet). */
+export function runCli(args: readonly string[], options: { readonly cwd: string; readonly env?: NodeJS.ProcessEnv; readonly timeoutMs?: number }): SpawnSyncReturns<string> {
+  return spawnSync(process.execPath, [cliPath, ...args], { cwd: options.cwd, encoding: 'utf8', ...(options.env === undefined ? {} : { env: options.env }) })
+}
+
 /** Runs `cut <clip> ...options` in `cwd`; `env` replaces the whole environment when given. */
 export function cut(cwd: string, clip: string, ...options: string[]): SpawnSyncReturns<string> {
   return cutWithEnv(cwd, clip, undefined, ...options)
