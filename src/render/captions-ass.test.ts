@@ -149,4 +149,16 @@ describe('buildAss', () => {
     expect(spot.pillRight).toBeLessThanOrEqual(830)
     expect((spot.pillLeft + spot.pillRight) / 2).toBeCloseTo(470, -1)
   })
+
+  it('underlines only the letters of the spoken word, not the comma after it', () => {
+    const words = [{ text: 'Hey', start: 0, end: 0.4 }, { text: 'everyone,', start: 0.5, end: 1 }]
+    const ass = buildAss([{ text: 'Hey everyone,', start: 0, end: 1, words }], HD)
+
+    const bar = ass.split('\n').filter((row) => row.includes('\\1c&HF4CCD9&')).find((row) => row.includes('0:00:00.50')) ?? ''
+    const [x = 0] = /\\pos\((-?\d+),/.exec(bar)?.slice(1).map(Number) ?? []
+    const xs = [...bar.slice(bar.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
+    const lineLeft = 960 - textWidthPx('Hey everyone,', 72) / 2
+    expect(x + Math.max(...xs)).toBeCloseTo(lineLeft + textWidthPx('Hey everyone', 72), -1)
+    expect(x + Math.max(...xs)).toBeLessThan(lineLeft + textWidthPx('Hey everyone,', 72) - 10)
+  })
 })
