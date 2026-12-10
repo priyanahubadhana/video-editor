@@ -5,6 +5,7 @@ import type { Ffmpeg, SilenceOptions } from '../../adapters/ffmpeg.ts'
 import type { OutputFolder } from '../../adapters/output-folder.ts'
 import type { Transcriber } from '../../adapters/whisper.ts'
 import { groupLines, type CaptionLine } from '../../domain/caption-lines.ts'
+import type { Fix } from '../../domain/fixes.ts'
 import { fitWordsToSpeech } from '../../domain/fit-words.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { buildAss } from '../../render/captions-ass.ts'
@@ -17,6 +18,8 @@ export interface CaptionRequest {
   readonly ffmpeg: Ffmpeg
   readonly transcriber: Transcriber
   readonly signal?: AbortSignal
+  /** Corrections to apply to what Whisper heard. */
+  readonly fixes?: readonly Fix[]
 }
 
 /** What a finished caption run saved in words.json: where the words came from, the words and the lines made from them. */

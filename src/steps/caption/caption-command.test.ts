@@ -5,6 +5,7 @@ import { UserError } from '../../domain/user-error.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { fakeFfmpeg, fakeOutputFolder, fakeTranscriber } from '../../testing/fakes.ts'
+import { parseFixes } from '../../domain/fixes.ts'
 import { spoken } from '../../testing/words.ts'
 import { runCaption, type WordsFile } from './caption-command.ts'
 
@@ -93,6 +94,21 @@ describe('runCaption fillers', () => {
     expect(output.saved[0]?.lines.map((line) => line.text)).toEqual(['So we begin.'])
     expect(output.saved[0]?.words.map((word) => [word.text, word.filler === true])).toEqual([['So', false], ['Umm.', true], ['we', false], ['uh', true], ['begin.', false]])
     expect(result.wordCount).toBe(3)
+  })
+})
+
+describe('runCaption fixes', () => {
+  it('applies the fixes after fitting the words and before the lines, and saves the fixed words in words.json', async () => {
+    const output = fakeOutputFolder<WordsFile>()
+    const fixes = parseFixes('a prompt => the prompt\ni => AI', 'fixes.txt')
+
+    await runCaption({
+      video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), fixes,
+      transcriber: fakeTranscriber(spoken(['Use', 'a', 'prompt', 'for', 'i.'])),
+    })
+
+    expect(output.saved[0]?.lines.map((line) => line.text)).toEqual(['Use the prompt', 'for AI.'])
+    expect(output.saved[0]?.words.map((word) => word.text)).toEqual(['Use', 'the', 'prompt', 'for', 'AI.'])
   })
 })
 
