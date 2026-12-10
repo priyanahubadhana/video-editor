@@ -121,7 +121,12 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
   }
   return {
     probe,
-    videoSize: () => ({ width: 0, height: 0 }),
+    videoSize(clip) {
+      const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', clip])
+      const [width, height] = stdout.trim().split(',').map(Number)
+      if (width === undefined || height === undefined || !(width > 0) || !(height > 0)) throw new Error(`Cannot read ${clip}: no picture size`)
+      return { width, height }
+    },
     hasAudio(clip) {
       const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
       return stdout.trim() !== ''
