@@ -33,7 +33,7 @@ const isInInbox = (path: string): boolean => path.split(sep).some((segment) => s
 
 /**
  * Claims `<base>.cut`, or `<base>.cut-2`, `-3`, ... by creating its .json with 'wx': only one process can win a name.
- * A name whose .mp4 already exists is skipped.
+ * A name whose .mp4 or partial .mp4 already exists is skipped, so abandoning never removes a file that was not made by this run.
  */
 function claimName(dir: string, base: string): OutputClaim {
   for (let n = 1; ; n++) {
@@ -46,7 +46,7 @@ function claimName(dir: string, base: string): OutputClaim {
       if (error instanceof Error && 'code' in error && error.code === 'EEXIST') continue
       throw error
     }
-    if (existsSync(finalPath)) {
+    if (existsSync(finalPath) || existsSync(videoPath)) {
       closeSync(json)
       unlinkSync(jsonPath)
       continue
