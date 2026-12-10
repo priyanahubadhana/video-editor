@@ -33,4 +33,21 @@ describe('fitWordsToSpeech', () => {
 
     expect(fitted).toEqual([{ text: 'Umm', start: 1, end: 1.4 }])
   })
+
+  it('shares the time between words that were squeezed into the same speech, in order and without overlap (gapless whisper-style input)', () => {
+    const words = [
+      { text: 'a', start: 2, end: 2.5 },
+      { text: 'prompt.', start: 2.5, end: 3.81 },
+      { text: 'Product.', start: 3.81, end: 5.26 },
+    ]
+
+    const fitted = fitWordsToSpeech(words, [{ start: 3.2, end: 8 }], 8)
+
+    expect(fitted[0]).toEqual({ text: 'a', start: 2, end: 2.5 })
+    expect(fitted[1]?.start).toBe(2.5)
+    expect(fitted[2]?.end).toBe(3.2)
+    expect(fitted[2]?.start).toBe(fitted[1]?.end)
+    expect(fitted[1]?.end).toBeGreaterThan(2.6)
+    expect(fitted[2]?.start).toBeLessThan(3.1)
+  })
 })
