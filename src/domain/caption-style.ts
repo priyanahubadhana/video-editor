@@ -29,7 +29,7 @@ export const LANDSCAPE_LAYOUT: CaptionLayout = { sizePx: 72, centerY: 0.83 }
 export const LINE_BOX_EM = 1.24
 
 /** The underline bar under the spoken word: its distance below the text's middle and its thickness, in em. */
-export const UNDERLINE = { below: 0.42, thickness: 0.08 } as const
+export const UNDERLINE = { below: 0.64, thickness: 0.06 } as const
 
 /** The pill's padding around the text, in em, and its corner radius, in em. */
 export const PILL = { padX: 0.55, height: 1.65, radius: 0.5 } as const
