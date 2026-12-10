@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { realFfmpeg } from '../src/adapters/ffmpeg.ts'
+import { renderZoom } from '../src/testing/render-zoom.ts'
 import { planZoom } from '../src/domain/zoom-plan.ts'
 import { BOX_SIZE, boxPlaces, makeBoxClip, type BoxPlace } from '../src/testing/box-clip.ts'
 import { frameHashes, renderZoomLossless } from '../src/testing/lossless-zoom.ts'
@@ -26,7 +26,7 @@ describe('zoom render with real ffmpeg', () => {
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 4.4)
     const plan = planZoom(partsOf(1.21, 1.0, 0.8, 1.4), { strength: STRENGTH, focus: { x: 0.5, y: 0.4 } })
 
-    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+    await renderZoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
 
     const zoomed = boxPlaces(join(dir, 'talk.cut.zoom.mp4')).map((box) => box.width > BOX_SIZE * 1.15)
     expect(zoomed.length).toBe(110)
@@ -38,7 +38,7 @@ describe('zoom render with real ffmpeg', () => {
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 2)
     const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0.5, y: 0.4 } })
 
-    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+    await renderZoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
 
     const widths = boxPlaces(join(dir, 'talk.cut.zoom.mp4')).map((box) => box.width)
     expect(widths).toHaveLength(50)
@@ -50,7 +50,7 @@ describe('zoom render with real ffmpeg', () => {
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 2)
     const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0.5, y: 0 } })
 
-    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+    await renderZoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
 
     // the box starts at (40, 20); zoomed 1.3 times about the middle of the top edge it sits at (4, 26): 52 minus the 48 px the crop starts in from the left
     const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
@@ -63,7 +63,7 @@ describe('zoom render with real ffmpeg', () => {
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 2)
     const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0, y: 0 } })
 
-    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+    await renderZoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
 
     // the box starts at (40, 20); zoomed 1.3 times about the top-left corner it sits at (52, 26)
     const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
@@ -76,7 +76,7 @@ describe('zoom render with real ffmpeg', () => {
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 2, { x: 280, y: 160 })
     const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 1, y: 1 } })
 
-    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+    await renderZoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
 
     // the box starts at (280, 160); zoomed 1.3 times about the bottom-right corner it sits at (280 * 1.3 - 96, 160 * 1.3 - 54) = (268, 154)
     const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
@@ -90,7 +90,7 @@ describe('zoom render with real ffmpeg', () => {
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 2, { x: 70, y: 62 })
     const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0.25, y: 0.4 } })
 
-    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+    await renderZoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
 
     const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
     const centre = (place: BoxPlace | undefined): { x: number; y: number } => ({ x: (place?.left ?? NaN) + ((place?.width ?? NaN) - 1) / 2, y: (place?.top ?? NaN) + ((place?.width ?? NaN) - 1) / 2 })
@@ -105,7 +105,7 @@ describe('zoom render with real ffmpeg', () => {
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 9, { x: 100, y: 20 })
     const plan = planZoom(partsOf(1, 8), { strength: STRENGTH, focus: { x: 0, y: 0 } })
 
-    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+    await renderZoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
 
     const lefts = boxPlaces(join(dir, 'talk.cut.zoom.mp4')).slice(25).map((box) => box.left)
     expect(lefts).toEqual([...lefts].sort((a, b) => a - b))
@@ -120,7 +120,7 @@ describe('zoom render with real ffmpeg', () => {
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 9, { x: 70, y: 62 })
     const plan = planZoom(partsOf(1, 8), { strength: STRENGTH, focus: { x: 0.25, y: 0.4 } })
 
-    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+    await renderZoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
 
     const centre = (box: BoxPlace): { x: number; y: number } => ({ x: box.left + (box.width - 1) / 2, y: box.top + (box.width - 1) / 2 })
     const pushed = boxPlaces(join(dir, 'talk.cut.zoom.mp4')).slice(25).map(centre)
@@ -209,8 +209,8 @@ describe('zoom render with real ffmpeg', () => {
     // the push ends 3% closer than it begins and eases (smoothstep), so halfway through (frame 112 of 25..199) it is 1.5% closer: strength 1.25 / 1.015 makes that 1.25 exactly
     const pushStrength = 1.25 / 1.015
 
-    await realFfmpeg.zoom(clip, planZoom(partsOf(1, 7), { strength: 1.25, focus }), join(dir, 'punch.mp4'))
-    await realFfmpeg.zoom(clip, planZoom(partsOf(1, 7), { strength: pushStrength, focus }), join(dir, 'push.mp4'))
+    await renderZoom(clip, planZoom(partsOf(1, 7), { strength: 1.25, focus }), join(dir, 'punch.mp4'))
+    await renderZoom(clip, planZoom(partsOf(1, 7), { strength: pushStrength, focus }), join(dir, 'push.mp4'))
 
     expect(ssimAgainstLanczosCrop(join(dir, 'punch.mp4'), clip, 30, 1.25, size, focus)).toBeGreaterThanOrEqual(0.98)
     expect(ssimAgainstLanczosCrop(join(dir, 'push.mp4'), clip, 112, 1.25, size, focus)).toBeGreaterThanOrEqual(0.98)
@@ -226,8 +226,8 @@ describe('zoom render with real ffmpeg', () => {
     // the push ends 3% closer than it begins and eases (smoothstep), so halfway through (frame 112 of 25..199) it is 1.5% closer: strength 1.25 / 1.015 makes that 1.25 exactly
     const pushStrength = 1.25 / 1.015
 
-    await realFfmpeg.zoom(clip, planZoom(partsOf(1, 7), { strength: 1.25, focus }), join(dir, 'punch.mp4'))
-    await realFfmpeg.zoom(clip, planZoom(partsOf(1, 7), { strength: pushStrength, focus }), join(dir, 'push.mp4'))
+    await renderZoom(clip, planZoom(partsOf(1, 7), { strength: 1.25, focus }), join(dir, 'punch.mp4'))
+    await renderZoom(clip, planZoom(partsOf(1, 7), { strength: pushStrength, focus }), join(dir, 'push.mp4'))
 
     expect(ssimAgainstLanczosCrop(join(dir, 'punch.mp4'), clip, 30, 1.25, size, focus)).toBeGreaterThanOrEqual(0.98)
     expect(ssimAgainstLanczosCrop(join(dir, 'push.mp4'), clip, 112, 1.25, size, focus)).toBeGreaterThanOrEqual(0.98)
@@ -240,7 +240,7 @@ describe('zoom render with real ffmpeg', () => {
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-t', '2', '-i', 'testsrc2=size=640x360:rate=25', '-f', 'lavfi', '-t', '2', '-i', 'sine=frequency=440:sample_rate=48000', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', clip])
     const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0.5, y: 0.4 } })
 
-    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+    await renderZoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
 
     const { stderr } = spawnSync('ffmpeg', ['-hide_banner', '-t', '1', '-i', join(dir, 'talk.cut.zoom.mp4'), '-t', '1', '-i', clip, '-lavfi', 'ssim', '-f', 'null', '-'], { encoding: 'utf8' })
     expect(Number(/All:([0-9.]+)/.exec(stderr)?.[1])).toBeGreaterThanOrEqual(0.995)
@@ -251,7 +251,7 @@ describe('zoom render with real ffmpeg', () => {
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 3)
     const plan = planZoom(partsOf(1.5, 1.5), { strength: STRENGTH, focus: { x: 0.5, y: 0.4 } })
 
-    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+    await renderZoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
 
     const samples = (path: string): Buffer => Buffer.from(decodeAudio(path).buffer)
     expect(samples(join(dir, 'talk.cut.zoom.mp4')).equals(samples(clip))).toBe(true)

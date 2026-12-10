@@ -8,6 +8,7 @@ import { UserError } from '../../domain/user-error.ts'
 import { fakeFfmpeg, fakeOutputFolder, fakeEnv } from '../../testing/fakes.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { runZoom, type ZoomFile } from './zoom-command.ts'
+import { zoomFilter } from '../../render/zoom-filter.ts'
 
 /** A saved cut list of 4 s + 3 s parts from a 20 s clip, style normal. */
 const CUT_LIST: CutList = {
@@ -23,10 +24,10 @@ describe('runZoom with fakes', () => {
     const dir = tempDir()
     writeFileSync(join(dir, 'talk.cut.json'), JSON.stringify(CUT_LIST))
     const output = fakeOutputFolder<ZoomFile>()
-    const rendered: { path: string; plan: ZoomPlan }[] = []
+    const passes: { path: string; filters: readonly string[] }[] = []
     const ffmpeg = fakeFfmpeg({
       probe: () => ({ seconds: 7, fps: 25 }),
-      zoom: async (_clip, plan, path) => { rendered.push({ path, plan }) },
+      reencode: async (_clip, filters, path) => { passes.push({ path, filters }) },
     })
 
     const result = await runZoom(join(dir, 'talk.cut.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output, ffmpeg }))
@@ -35,6 +36,8 @@ describe('runZoom with fakes', () => {
       strength: 1.12, focus: FOCUS,
       stretches: [{ start: 0, end: 4, from: 1, to: 1 }, { start: 4, end: 7, from: 1.12, to: 1.12 }],
     }
+    // a pass rendered `plan` when its filters are exactly the zoom filter of `plan` at the video's 25 fps
+    const rendered = passes.map(({ path, filters }) => ({ path, plan: filters.join(',') === zoomFilter(plan, 25) ? plan : filters }))
     expect(result).toEqual({ plan, videoPath: '/fake/talk.cut.zoom.mp4', planPath: '/fake/talk.cut.zoom.json' })
     expect(rendered).toEqual([{ path: '/fake/talk.cut.zoom.mp4', plan }])
     expect(output.events).toEqual(['assertWritable', 'claim talk.cut', 'commit'])
@@ -45,7 +48,7 @@ describe('runZoom with fakes', () => {
     const dir = tempDir()
     writeFileSync(join(dir, 'my-edit.cut.json'), JSON.stringify(CUT_LIST))
     const output = fakeOutputFolder<ZoomFile>()
-    const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }), zoom: async () => {} })
+    const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }) })
 
     await runZoom(join(dir, 'my-edit.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output, ffmpeg }))
 
@@ -102,7 +105,7 @@ describe('runZoom with fakes', () => {
     const dir = tempDir()
     writeFileSync(join(dir, 'talk.cut.json'), JSON.stringify(CUT_LIST))
     const output = fakeOutputFolder<ZoomFile>()
-    const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }), zoom: () => { throw new UserError('ffmpeg failed', 2) } })
+    const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }), reencode: () => { throw new UserError('ffmpeg failed', 2) } })
 
     await expect(runZoom(join(dir, 'talk.cut.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output, ffmpeg }))).rejects.toThrow('ffmpeg failed')
 
@@ -152,7 +155,7 @@ describe('runZoom path attacks', () => {
   const ffmpeg = fakeFfmpeg({
     probe: () => ({ seconds: 7, fps: 25 }),
     // like ffmpeg: opens the path it is given and writes, following any symlink
-    zoom: async (_clip, _plan, path) => { writeFileSync(path, 'video') },
+    reencode: async (_clip, _filters, path) => { writeFileSync(path, 'video') },
   })
 
   it('never writes through a dangling symlink planted at the partial name: the render goes to the next free name and the target stays missing', async () => {

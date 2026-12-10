@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
 import type { Transcriber } from '../../adapters/whisper.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
-import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
+import { fakeFfmpeg, fakeTranscriber, isZoomPass, subtitlesIn } from '../../testing/fakes.ts'
+import type { ZoomFile } from '../zoom/zoom-command.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { spoken } from '../../testing/words.ts'
 import { parseArgs } from '../../parse-args.ts'
@@ -17,8 +18,7 @@ import { SAMPLE_STYLE_PATH } from '../../testing/sample-style.ts'
 const writingFfmpeg = () => fakeFfmpeg({
   detectSilence: () => [],
   render: async (_clip, _plan, output) => { writeFileSync(output, 'cut video') },
-  zoom: async (_clip, _plan, output) => { writeFileSync(output, 'zoomed video') },
-  burnSubtitles: async (_clip, _ass, _fonts, output) => { writeFileSync(output, 'captioned video') },
+  reencode: async (_clip, filters, output) => { writeFileSync(output, isZoomPass(filters) ? 'zoomed video' : 'captioned video') },
 })
 
 describe('edit', () => {
@@ -54,13 +54,9 @@ describe('edit', () => {
   })
 
   it('follows --style: the cut uses the style and the zoom strength is the style\'s strength', async () => {
-    const strengths: number[] = []
-    const ffmpeg = fakeFfmpeg({
-      ...writingFfmpeg(),
-      zoom: async (_clip, plan, output) => { strengths.push(plan.strength); writeFileSync(output, 'zoomed video') },
-    })
-
-    const { dir } = await runEdit(['--style', 'punchy'], { ffmpeg })
+    const { dir } = await runEdit(['--style', 'punchy'])
+    // the zoom pass renders the plan it saves; the saved plan says which strength it zoomed by
+    const strengths: number[] = [(JSON.parse(readFileSync(join(dir, 'out', 'talk.cut.zoom.json'), 'utf8')) as ZoomFile).strength]
 
     expect(strengths).toEqual([1.18])
     expect(JSON.parse(readFileSync(join(dir, 'out', 'talk.cut.json'), 'utf8')).style).toBe('punchy')
@@ -122,8 +118,10 @@ describe('edit', () => {
     let burned = false
     const ffmpeg = fakeFfmpeg({
       ...writingFfmpeg(),
-      zoom: async (_clip, _plan, output) => { writeFileSync(output, 'half a zoom'); stop.abort(); throw stop.signal.reason },
-      burnSubtitles: async () => { burned = true },
+      reencode: async (_clip, filters, output) => {
+        if (!isZoomPass(filters)) { burned = true; return }
+        writeFileSync(output, 'half a zoom'); stop.abort(); throw stop.signal.reason
+      },
     })
 
     const failure = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out')]).run({
@@ -142,7 +140,7 @@ describe('edit', () => {
     const ffmpeg = fakeFfmpeg({
       ...writingFfmpeg(),
       render: async (_clip, _plan, output) => { writeFileSync(output, 'cut video'); stop.abort() },
-      zoom: async () => { zoomed = true },
+      reencode: async (_clip, filters) => { if (isZoomPass(filters)) zoomed = true },
     })
 
     const failure = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out')]).run({
@@ -190,7 +188,11 @@ describe('edit', () => {
     const termsHeard: (readonly string[] | undefined)[] = []
     const ffmpeg = fakeFfmpeg({
       ...writingFfmpeg(),
-      burnSubtitles: async (_clip, ass, _fonts, output) => { burned.push(readFileSync(ass, 'utf8')); writeFileSync(output, 'captioned video') },
+      reencode: async (_clip, filters, output) => {
+        const subtitles = subtitlesIn(filters)
+        if (subtitles !== undefined) burned.push(readFileSync(subtitles.ass, 'utf8'))
+        writeFileSync(output, isZoomPass(filters) ? 'zoomed video' : 'captioned video')
+      },
     })
     const transcriber: Transcriber = { transcribe: async (_wav, _signal, _extra, terms) => { termsHeard.push(terms); return spoken(['hello', 'there']) } }
 

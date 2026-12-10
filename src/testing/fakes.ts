@@ -12,8 +12,7 @@ export function fakeFfmpeg(overrides: Partial<Ffmpeg> = {}): Ffmpeg {
     hasAudio: () => true,
     detectSilence: () => [{ start: 1, end: 3 }],
     extractAudio: async () => {},
-    burnSubtitles: async () => {},
-    zoom: async () => {},
+    reencode: async () => {},
     render: async () => {},
     ...overrides,
   }
@@ -53,4 +52,24 @@ export function fakeEnv({ ffmpeg = fakeFfmpeg(), output = fakeOutputFolder(), tr
 /** A fake Transcriber that hears exactly these words. */
 export function fakeTranscriber(words: readonly Word[]): Transcriber {
   return { transcribe: async () => [...words] }
+}
+
+/** True when a reencode's filters are a zoom pass (built by zoomFilter). */
+export const isZoomPass = (filters: readonly string[]): boolean => filters.some((filter) => filter.startsWith('perspective='))
+
+/** The subtitles file and fonts folder a reencode's filters burn (built by subtitlesFilter), read back with its escaping undone; undefined for any other pass. */
+export function subtitlesIn(filters: readonly string[]): { readonly ass: string; readonly fontsDir: string } | undefined {
+  const filter = filters.find((candidate) => candidate.startsWith('ass='))
+  if (filter === undefined) return undefined
+  // undo the filter-graph level, then split the options at the colons that are not escaped, then undo the option level
+  const options: string[] = ['']
+  const text = filter.slice('ass='.length).replace(/\\([\\',;[\]])/g, '$1')
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i] ?? ''
+    if (char === '\\') { options[options.length - 1] += text[i + 1] ?? ''; i++ }
+    else if (char === ':') options.push('')
+    else options[options.length - 1] += char
+  }
+  const value = (name: string): string => (options.find((option) => option.startsWith(`${name}=`)) ?? '').slice(name.length + 1)
+  return { ass: value('filename'), fontsDir: value('fontsdir') }
 }

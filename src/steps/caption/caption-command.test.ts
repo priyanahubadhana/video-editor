@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
-import { fakeFfmpeg, fakeOutputFolder, fakeTranscriber, fakeEnv } from '../../testing/fakes.ts'
+import { fakeFfmpeg, fakeOutputFolder, fakeTranscriber, fakeEnv, subtitlesIn } from '../../testing/fakes.ts'
 import { parseFixes } from '../../domain/fixes.ts'
 import { spoken } from '../../testing/words.ts'
 import { runCaption, type WordsFile } from './caption-command.ts'
@@ -44,7 +44,10 @@ describe('runCaption', () => {
     const burned: { ass: string; assPath: string; fontsDir: string; target: string }[] = []
     const ffmpeg = fakeFfmpeg({
       videoSize: () => ({ width: 1280, height: 720 }),
-      burnSubtitles: async (_video, assPath, fontsDir, target) => { burned.push({ ass: readFileSync(assPath, 'utf8'), assPath, fontsDir, target }) },
+      reencode: async (_video, filters, target) => {
+        const { ass: assPath = '', fontsDir = '' } = subtitlesIn(filters) ?? {}
+        burned.push({ ass: readFileSync(assPath, 'utf8'), assPath, fontsDir, target })
+      },
     })
 
     await runCaption('talk.mp4', { outDir: 'out' }, fakeEnv({ output, ffmpeg, transcriber: fakeTranscriber(spoken(['Hello', 'world'])) }))
@@ -60,7 +63,7 @@ describe('runCaption', () => {
 
   it('gives the claimed name back and passes the error on when the burn fails', async () => {
     const output = fakeOutputFolder<WordsFile>()
-    const ffmpeg = fakeFfmpeg({ burnSubtitles: async () => { throw new UserError('ffmpeg failed (exit 1)', 2) } })
+    const ffmpeg = fakeFfmpeg({ reencode: async () => { throw new UserError('ffmpeg failed (exit 1)', 2) } })
 
     const failure = await runCaption('talk.mp4', { outDir: 'out' }, fakeEnv({ output, ffmpeg, transcriber: fakeTranscriber(spoken(['Hello'])) })).catch((error: unknown) => error)
 
@@ -138,7 +141,7 @@ describe('runCaption work folder', () => {
     ['the transcriber fails', { transcribe: async () => { throw new UserError('Whisper is missing', 2) } }, {}],
     ['no words are heard', fakeTranscriber([]), {}],
     ['the silence detection fails', fakeTranscriber(spoken(['Hello'])), { detectSilence: () => { throw new UserError('ffmpeg failed', 2) } }],
-    ['the burn fails', fakeTranscriber(spoken(['Hello'])), { burnSubtitles: async () => { throw new UserError('ffmpeg failed', 2) } }],
+    ['the burn fails', fakeTranscriber(spoken(['Hello'])), { reencode: async () => { throw new UserError('ffmpeg failed', 2) } }],
   ]
 
   it.each(failures)('removes its temp folder when %s', async (_name, transcriber, overrides) => {
@@ -163,7 +166,7 @@ describe('runCaption path attacks', () => {
     mkdirSync(join(dir, 'out'))
     symlinkSync(video, join(dir, 'out', 'talk.captioned.partial.mp4'))
     symlinkSync(srt, join(dir, 'out', 'talk.captioned-2.partial.srt'))
-    const ffmpeg = fakeFfmpeg({ burnSubtitles: async (_clip, _ass, _fonts, path) => { writeFileSync(path, 'video') } })
+    const ffmpeg = fakeFfmpeg({ reencode: async (_clip, _filters, path) => { writeFileSync(path, 'video') } })
 
     const result = await runCaption('talk.mp4', { outDir: 'out' }, fakeEnv({ output: realOutputFolder(join(dir, 'out')), ffmpeg, transcriber: fakeTranscriber(spoken(['Hello'])) }))
 

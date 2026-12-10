@@ -144,3 +144,13 @@ export function buildAss(lines: readonly CaptionLine[], size: VideoSize, { look 
     '',
   ].join('\n')
 }
+
+/** A path as a filter option value: escaped for the option level (\\ ' :) and then for the filter graph level (\\ ' , ; [ ]), as the ffmpeg-filters manual says. Windows backslashes become slashes first. */
+function escapeFilterValue(path: string): string {
+  return path.replace(/\\/g, '/').replace(/[\\':]/g, '\\$&').replace(/[\\',;[\]]/g, '\\$&')
+}
+
+/** The ffmpeg filter that burns the ASS file `ass` onto the picture, with the fonts in `fontsDir`. Pure. */
+export function subtitlesFilter(ass: string, fontsDir: string): string {
+  return `ass=filename=${escapeFilterValue(ass)}:fontsdir=${escapeFilterValue(fontsDir)}`
+}

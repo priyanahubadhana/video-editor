@@ -7,6 +7,7 @@ import { readUserFile } from '../../adapters/user-file.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { parseCutList, type CutList } from '../../domain/cut-list.ts'
 import { frameAt, framesOfParts } from '../../render/join-frames.ts'
+import { zoomFilter } from '../../render/zoom-filter.ts'
 import { planZoom, type Focus, type ZoomPlan } from '../../domain/zoom-plan.ts'
 import { DEFAULT_STYLE, STYLES } from '../../domain/style.ts'
 
@@ -62,7 +63,7 @@ export async function runZoom(video: string, { outDir, cutList, strength, focus 
   const plan = planZoom(list.parts, { strength: strength ?? (STYLES.get(list.style) ?? DEFAULT_STYLE).zoom.strength, focus })
 
   const made = await output.produce({ base: basename(video, extname(video)), step: 'zoom', artifacts: ['mp4'] }, async (partials) => {
-    await ffmpeg.zoom(video, plan, partials.partialPath('mp4'), signal)
+    await ffmpeg.reencode(video, [zoomFilter(plan, info.fps)], partials.partialPath('mp4'), signal)
     return { source: resolve(video), cutList: resolve(listPath), fps: info.fps, ...plan } satisfies ZoomFile
   })
   return { plan, videoPath: made.files.mp4, planPath: made.dataPath, ...trimmedIf(ffmpeg.videoSize(video)) }

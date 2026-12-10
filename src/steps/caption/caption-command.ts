@@ -9,7 +9,7 @@ import { fitWordsToSpeech } from '../../domain/fit-words.ts'
 import { captionPlacementFor, type CaptionLook } from '../../domain/caption-style.ts'
 import { DEFAULT_STYLE } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
-import { buildAss } from '../../render/captions-ass.ts'
+import { buildAss, subtitlesFilter } from '../../render/captions-ass.ts'
 import { toSrt } from '../../render/srt.ts'
 import { markFillers, type Word } from '../../domain/words.ts'
 
@@ -64,7 +64,7 @@ export async function runCaption(video: string, { outDir, fixes = [], extraWords
     const ass = work.writeText('captions.ass', buildAss(lines, size, { look }))
 
     const made = await output.produce({ base: basename(video, extname(video)), step: 'captioned', artifacts: ['mp4', 'srt'], dataExtension: 'words.json' }, async (partials) => {
-      await ffmpeg.burnSubtitles(video, ass, FONTS_DIR, partials.partialPath('mp4'), signal)
+      await ffmpeg.reencode(video, [subtitlesFilter(ass, FONTS_DIR)], partials.partialPath('mp4'), signal)
       partials.writeText('srt', toSrt(lines))
       return { source: resolve(video), words, lines } satisfies WordsFile
     })

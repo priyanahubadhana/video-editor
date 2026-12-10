@@ -67,9 +67,9 @@ export function makeHangingBin(dir: string, trigger: string, options: { readonly
 export const makeHangingJoinBin = (dir: string, options: { readonly secondsToStop?: number } = {}): string =>
   makeHangingBin(dir, "args.includes('concat')", options)
 
-/** The hanging bin for the zoom's single render pass (the call that reads a filter script). */
+/** The hanging bin for the zoom's single render pass (its perspective filter on the command line, or a filter script for a long one). */
 export const makeHangingZoomBin = (dir: string, options: { readonly secondsToStop?: number } = {}): string =>
-  makeHangingBin(dir, "args.includes('-filter_script:v')", options)
+  makeHangingBin(dir, "args.includes('-filter_script:v') || args.some((arg) => arg.includes('perspective='))", options)
 
 /** A bin whose first video-encoding call (`libx264`) is killed by SIGKILL, as the out-of-memory killer would. */
 export function makeKilledRenderBin(dir: string): string {
