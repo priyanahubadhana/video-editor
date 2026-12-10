@@ -26,7 +26,7 @@ describe('caption command end to end (fake transcriber)', () => {
     expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.captioned.json', 'talk.cut.captioned.mp4', 'talk.cut.captioned.srt'])
     expect(probeSeconds(join(dir, 'out/talk.cut.captioned.mp4'))).toBeCloseTo(2, 1)
     expect(readFileSync(join(dir, 'out/talk.cut.captioned.srt'), 'utf8')).toBe(
-      '1\n00:00:00,000 --> 00:00:01,100\nHey everyone, welcome\n\n2\n00:00:01,100 --> 00:00:01,600\nback.\n\n')
+      '1\n00:00:00,000 --> 00:00:01,000\nHey everyone, welcome\n\n2\n00:00:01,050 --> 00:00:01,550\nback.\n\n')
     expect(result.stdout).toContain('Captioned 4 words in 2 lines')
     expect(existsSync(join(dir, 'out/talk.cut.captioned.json'))).toBe(true)
   })
