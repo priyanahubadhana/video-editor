@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CaptionLine } from '../domain/caption-lines.ts'
-import { textWidthPx } from '../domain/caption-style.ts'
+import { CAPTION_COLOURS, textWidthPx } from '../domain/caption-style.ts'
 import { buildAss } from './captions-ass.ts'
 
 const line = (text: string, start: number, end: number): CaptionLine => ({ text, start, end, words: [] })
@@ -95,5 +95,23 @@ describe('buildAss', () => {
     const textLeft = 960 - textWidth / 2
     expect(textLeft - pillLeft).toBeGreaterThanOrEqual(0.4 * 72)
     expect(pillRight - (textLeft + textWidth)).toBeGreaterThanOrEqual(0.4 * 72)
+  })
+
+  it('is calm: no scale, rotation, fade or animation tags anywhere', () => {
+    const words = [{ text: 'welcome', start: 1, end: 1.4 }, { text: 'back', start: 1.5, end: 1.9 }]
+    const ass = buildAss([{ text: 'welcome back', start: 1, end: 2, words }], HD)
+
+    expect(ass).not.toMatch(/\\(t|fscx|fscy|fsc|fs|fr[xyz]?|fad|fade|move|blur|be)[\d(,\\]/)
+  })
+
+  it('keeps ink and violet text readable on the cream pill (contrast 7:1 or better)', () => {
+    const luminance = (hex: string): number => {
+      const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const contrast = (a: string, b: string): number => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05)
+
+    expect(contrast(CAPTION_COLOURS.ink, CAPTION_COLOURS.pill)).toBeGreaterThanOrEqual(7)
+    expect(contrast(CAPTION_COLOURS.active, CAPTION_COLOURS.pill)).toBeGreaterThanOrEqual(7)
   })
 })
