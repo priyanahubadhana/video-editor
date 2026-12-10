@@ -16,7 +16,16 @@ import { watchForStop } from './stop-aware.ts'
 
 export interface ClipInfo { readonly seconds: number; readonly fps: number }
 
-/** The one place that talks to ffmpeg and ffprobe. */
+/** A value, or a promise of it: the long reads (silences, shot changes, loudness) are promises in the real program, so a stop can end them, and plain values in tests. */
+export type Awaitable<T> = T | Promise<T>
+
+/** `next` of the value, at once for a plain value and when it arrives for a promise. */
+const andThen = <T, U>(value: Awaitable<T>, next: (value: T) => U): Awaitable<U> => (value instanceof Promise ? value.then(next) : next(value))
+
+/**
+ * The one place that talks to ffmpeg and ffprobe. The reads that pass over a whole clip (silences, shot changes, loudness) take the stop signal:
+ * aborting it ends the tool at once.
+ */
 export interface Ffmpeg {
   /** Throws a UserError (exit 1) when the file is missing or has no video. */
   probe(clip: string): ClipInfo
@@ -24,11 +33,11 @@ export interface Ffmpeg {
   /** Picture size in pixels of the first video stream (after any rotation flag is applied by players, as stored). */
   videoSize(clip: string): VideoSize
   /** The silences in the clip's first audio track (an open one at the end runs to the clip's end, from `info`, the caller's own probe of the clip). */
-  detectSilence(clip: string, options: SilenceOptions, info: ClipInfo): Silence[]
+  detectSilence(clip: string, options: SilenceOptions, info: ClipInfo, signal?: AbortSignal): Awaitable<Silence[]>
   /** The times (seconds) where the picture changes by more than `threshold` (scdet's score, 0 to 100) from one frame to the next: the first frame of each new shot. */
-  shotChanges(clip: string, threshold: number): number[]
+  shotChanges(clip: string, threshold: number, signal?: AbortSignal): Awaitable<number[]>
   /** Integrated loudness (EBU R128) of the first audio track, LUFS. */
-  loudness(clip: string): number
+  loudness(clip: string, signal?: AbortSignal): Awaitable<number>
   /** The frame showing at `seconds`, scaled to `size`, in shades of grey. */
   greyFrame(clip: string, seconds: number, size: VideoSize): GreyFrame
   /** The frames from `from` for `seconds` seconds, `fps` a second, scaled to `size`, in colour. */
@@ -84,6 +93,9 @@ export type RunTool = (tool: 'ffmpeg' | 'ffprobe', args: readonly string[]) => {
 /** Same, without blocking, so a signal can stop it: aborting kills the tool and throws a UserError. */
 export type RunToolAsync = (tool: 'ffmpeg', args: readonly string[], signal?: AbortSignal) => Promise<void>
 
+/** A long read over a whole clip: what the tool printed, without blocking in the real program (so a stop is heard); a test may answer at once. */
+export type RunToolRead = (tool: 'ffmpeg', args: readonly string[], signal?: AbortSignal) => Awaitable<{ stdout: string; stderr: string }>
+
 /** How a tool that ended without an exit code is described. */
 const stoppedBy = (tool: string, signal: NodeJS.Signals): string => `${tool} was stopped by signal ${signal}`
 
@@ -92,34 +104,44 @@ const couldNotRun = (tool: string, error: Error): SetupError =>
   new SetupError('code' in error && error.code === 'ENOENT' ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${error.message}`)
 
 /** A tool that ran and failed, with its last stderr lines: a full disk is this machine's problem (a SetupError); anything else is told as the tool said it. */
-const toolFailed = (tool: string, status: number | null, stderr: string): UserError =>
-  (/No space left on device/i.test(stderr) ? new SetupError(DISK_FULL, stderr) : new UserError(`${tool} failed (exit ${status}):\n${stderr.trim().split('\n').slice(-5).join('\n')}`, 2))
+const toolFailed = (tool: string, status: number | null, stderr: string): UserError => {
+  if (/No space left on device/i.test(stderr)) return new SetupError(DISK_FULL, stderr)
+  // ffmpeg stopped by Ctrl+C (it hears it too, being in the same terminal) exits 255 saying so: a stop, not a broken clip
+  if (/received signal \d+/i.test(stderr)) return new SetupError(`${tool} was stopped before it finished.`, stderr)
+  return new UserError(`${tool} failed (exit ${status}):\n${stderr.trim().split('\n').slice(-5).join('\n')}`, 2)
+}
 
 /** Runs one tool; a missing tool or a non-zero exit becomes a UserError (exit 2) with the tool's last stderr lines. */
 const spawnTool: RunTool = (tool, args) => {
   const result = spawnSync(tool, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   if (result.error !== undefined) throw couldNotRun(tool, result.error)
-  if (result.signal !== null) throw new UserError(stoppedBy(tool, result.signal), 2)
+  // killed by a signal (a stop, or the system): not the clip's fault
+  if (result.signal !== null) throw new SetupError(stoppedBy(tool, result.signal))
   if (result.status !== 0) throw toolFailed(tool, result.status, result.stderr)
   return { stdout: result.stdout, stderr: result.stderr }
 }
 
-const spawnToolAsync: RunToolAsync = (tool, args, signal) => new Promise((done, fail) => {
-  const child = spawn(tool, args, { stdio: ['ignore', 'ignore', 'pipe'], ...(signal === undefined ? {} : { signal }) })
+/** Runs one tool without blocking and gives what it printed; aborting `signal` stops it (the error comes once it has exited). Failures as spawnTool's. */
+const spawnToolRead = (tool: 'ffmpeg', args: readonly string[], signal?: AbortSignal): Promise<{ stdout: string; stderr: string }> => new Promise((done, fail) => {
+  const child = spawn(tool, args, { stdio: ['ignore', 'pipe', 'pipe'], ...(signal === undefined ? {} : { signal }) })
+  let stdout = ''
   let stderr = ''
   const stop = watchForStop(child)
-  child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-4000) })
+  child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
+  child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
   child.on('error', (error) => {
     if (stop.handleError(error)) return
     fail(couldNotRun(tool, error))
   })
   child.on('close', (status, killedBy) => {
     if (stop.wasStopped()) return fail(new UserError(`${tool} was stopped before it finished.`, 2))
-    if (killedBy !== null) return fail(new UserError(stoppedBy(tool, killedBy), 2))
-    if (status === 0) return done()
+    if (killedBy !== null) return fail(new SetupError(stoppedBy(tool, killedBy)))
+    if (status === 0) return done({ stdout, stderr })
     fail(toolFailed(tool, status, stderr))
   })
 })
+
+const spawnToolAsync: RunToolAsync = async (tool, args, signal) => { await spawnToolRead(tool, args, signal) }
 
 /**
  * A clip as ffmpeg and ffprobe are given it: a name that ffmpeg could read as an option (`-x.mp4`) or a protocol (`concat:x.mp4`, any `:`) goes as an absolute path,
@@ -131,7 +153,7 @@ const input = (clip: string): string => (clip.startsWith('-') || clip.includes('
 const INLINE_GRAPH_LIMIT = 1000
 
 /** The ffmpeg adapter over any way of running the tools (tests pass a recorder). */
-export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
+export function createFfmpeg(run: RunTool, runAsync: RunToolAsync, read: RunToolRead = run): Ffmpeg {
   const probe = (clip: string): ClipInfo => {
     if (!existsSync(clip)) throw new UserError(`File not found: ${clip}`, 1)
     const { stdout } = run('ffprobe', [
@@ -184,25 +206,25 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', input(clip)])
       return stdout.trim() !== ''
     },
-    detectSilence(clip, { noiseDb, minSilence }, info) {
-      const { stderr } = run('ffmpeg', [
+    detectSilence(clip, { noiseDb, minSilence }, info, signal) {
+      return andThen(read('ffmpeg', [
         '-hide_banner', '-nostats', '-i', input(clip), '-vn', '-map', '0:a:0',
         '-af', `silencedetect=noise=${noiseDb}dB:d=${minSilence}`, '-f', 'null', '-',
-      ])
-      return parseSilences(stderr, info.seconds)
+      ], signal), ({ stderr }) => parseSilences(stderr, info.seconds))
     },
-    shotChanges(clip, threshold) {
+    shotChanges(clip, threshold, signal) {
       // a small picture is enough to see a cut, and much quicker to read than a full-size one
-      const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', input(clip), '-an', '-map', '0:v:0', '-vf', `scale=320:-2,scdet=threshold=${threshold}`, '-f', 'null', '-'])
-      return [...stderr.matchAll(/lavfi\.scd\.time: ([0-9.]+)/g)].map((match) => Number(match[1]))
+      return andThen(read('ffmpeg', ['-hide_banner', '-nostats', '-i', input(clip), '-an', '-map', '0:v:0', '-vf', `scale=320:-2,scdet=threshold=${threshold}`, '-f', 'null', '-'], signal),
+        ({ stderr }) => [...stderr.matchAll(/lavfi\.scd\.time: ([0-9.]+)/g)].map((match) => Number(match[1])))
     },
-    loudness(clip) {
-      const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', input(clip), '-vn', '-map', '0:a:0', '-af', 'ebur128', '-f', 'null', '-'])
-      // the summary at the end, not the running "I:" on every line before it
-      const summary = stderr.slice(stderr.lastIndexOf('Integrated loudness:'))
-      const lufs = Number(/I:\s+(-?[0-9.]+) LUFS/.exec(summary)?.[1])
-      if (!Number.isFinite(lufs)) throw new Error(`Cannot read the loudness of ${clip}: ffmpeg gave no summary`)
-      return lufs
+    loudness(clip, signal) {
+      return andThen(read('ffmpeg', ['-hide_banner', '-nostats', '-i', input(clip), '-vn', '-map', '0:a:0', '-af', 'ebur128', '-f', 'null', '-'], signal), ({ stderr }) => {
+        // the summary at the end, not the running "I:" on every line before it
+        const summary = stderr.slice(stderr.lastIndexOf('Integrated loudness:'))
+        const lufs = Number(/I:\s+(-?[0-9.]+) LUFS/.exec(summary)?.[1])
+        if (!Number.isFinite(lufs)) throw new Error(`Cannot read the loudness of ${clip}: ffmpeg gave no summary`)
+        return lufs
+      })
     },
     greyFrame(clip, seconds, { width, height }) {
       // raw bytes cannot come back through the tool's text output, so they go through a private work file
@@ -296,4 +318,4 @@ function segmentArgs(clip: string, segment: RenderSegment, frames: number, sampl
   ]
 }
 
-export const realFfmpeg: Ffmpeg = createFfmpeg(spawnTool, spawnToolAsync)
+export const realFfmpeg: Ffmpeg = createFfmpeg(spawnTool, spawnToolAsync, spawnToolRead)

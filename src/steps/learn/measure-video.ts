@@ -36,7 +36,7 @@ const CAPTION_SAMPLING = { fps: 2, height: 540, maxWidth: 1920, stretch: 10 } as
  * The captions (or titles) of a video, from its frames sampled a stretch at a time and each read as soon as it arrives;
  * `boxSeen` is false when not one sampled frame showed a caption box (a video seen to have no captions, not one whose few boxes were too unsure to read).
  */
-function measureCaptions(ffmpeg: Ffmpeg, clip: string, seconds: number, size: VideoSize, signal: AbortSignal | undefined): { readonly reading: CaptionReading; readonly boxSeen: boolean } {
+async function measureCaptions(ffmpeg: Ffmpeg, clip: string, seconds: number, size: VideoSize, signal: AbortSignal | undefined): Promise<{ readonly reading: CaptionReading; readonly boxSeen: boolean }> {
   const { fps, stretch } = CAPTION_SAMPLING
   // a very wide picture is read narrower (and so less high), so one frame never takes more than about 1920 x 540 x 3 bytes
   const height = Math.min(CAPTION_SAMPLING.height, (CAPTION_SAMPLING.maxWidth * size.height) / size.width)
@@ -44,10 +44,19 @@ function measureCaptions(ffmpeg: Ffmpeg, clip: string, seconds: number, size: Vi
   const frameSize = { width: even((height * size.width) / size.height), height: even(height) }
   const seen: (FrameCaption | undefined)[] = []
   for (let from = 0; from < seconds; from += stretch) {
-    signal?.throwIfAborted()
+    await heardStop(signal)
     for (const frame of ffmpeg.colourFrames(clip, { from, seconds: stretch, fps }, frameSize)) seen.push(readCaption(frame))
   }
   return { reading: readCaptions(seen, frameSize, 1 / fps), boxSeen: seen.some((frame) => frame !== undefined) }
+}
+
+/**
+ * Lets a stop that came in (Ctrl+C) be heard, and throws it. A frame read is short but blocks while it runs, and a signal is only handled
+ * between two turns of the event loop, so the long run of frame reads gives the loop a turn before each one.
+ */
+async function heardStop(signal: AbortSignal | undefined): Promise<void> {
+  await new Promise<void>((resume) => { setImmediate(resume) })
+  signal?.throwIfAborted()
 }
 
 /** No talking-head video is wider or taller than this many times the other side (32:9 is 3.6); past it, reading frames would only waste memory. */
@@ -87,19 +96,21 @@ export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, tra
     throw new UnusableVideo(`its picture is ${size.width} x ${size.height}, too wide or too tall for a video to learn from`)
   }
   const audio = ffmpeg.hasAudio(clip)
-  const silences = audio ? ffmpeg.detectSilence(clip, PAUSE, info) : []
+  const silences = audio ? await ffmpeg.detectSilence(clip, PAUSE, info, signal) : []
   const frameSize = { width: FRAME_WIDTH, height: Math.max(1, Math.round((FRAME_WIDTH * size.height) / size.width)) }
   const frame = 1 / info.fps
   // without sound there are no pauses to tell joins by, so every possible join is checked
   const inPause = (time: number): boolean => !audio || silences.some((silence) => time >= silence.start - frame && time <= silence.end + frame)
   // the last frame before the change and the first one after it (a seek lands on the first frame at or after the time asked)
-  const joins = ffmpeg.shotChanges(clip, POSSIBLE_JOIN_SCORE).flatMap((time) => {
+  const joins: { readonly time: number; readonly punch: number | undefined }[] = []
+  for (const time of await ffmpeg.shotChanges(clip, POSSIBLE_JOIN_SCORE, signal)) {
+    await heardStop(signal)
     const join = readJoin(ffmpeg.greyFrame(clip, Math.max(0, time - 1.5 * frame), frameSize), ffmpeg.greyFrame(clip, Math.max(0, time - 0.5 * frame), frameSize), inPause(time))
-    return join === undefined ? [] : [{ time, ...join }]
-  })
+    if (join !== undefined) joins.push({ time, ...join })
+  }
   const cuts = joins.map((join) => join.time)
   const punches = joins.flatMap((join) => (join.punch === undefined ? [] : [join.punch]))
-  const { reading, boxSeen } = measureCaptions(ffmpeg, clip, info.seconds, size, signal)
+  const { reading, boxSeen } = await measureCaptions(ffmpeg, clip, info.seconds, size, signal)
   // cuts seen, none of them a punch-in: the video does not zoom (with no cut at all, there was nothing to tell by)
   const absent: Absence[] = [...(boxSeen || Math.min(size.width, size.height) < SMALLEST_TO_SEE_CAPTIONS ? [] : ['captions' as const]), ...(joins.length > 0 && punches.length === 0 ? ['zoom' as const] : [])]
   const measures = {
@@ -121,5 +132,5 @@ export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, tra
     work.remove(wavName)
   }
   const words = markFillers(heard).filter((word) => word.filler !== true).length
-  return { ...measures, cutPauses, words, lufs: ffmpeg.loudness(clip) }
+  return { ...measures, cutPauses, words, lufs: await ffmpeg.loudness(clip, signal) }
 }
