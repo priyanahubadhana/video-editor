@@ -36,11 +36,12 @@ export function buildFilterGraph(parts: readonly SpeechPart[]): string {
 /** Reads ffprobe's JSON at the boundary into a ClipInfo; the length comes from the video stream (the container may be longer). */
 export function parseProbe(json: string, clip: string): ClipInfo {
   const fail = (why: string): never => { throw new Error(`Cannot read ${clip}: ${why}`) }
+  const noVideo = (): never => { throw new CutError(`Cannot read ${clip}: no video in this file (no video stream), so there is nothing to cut.`, 1) }
   let data: unknown
   try { data = JSON.parse(json) } catch { return fail('ffprobe gave unreadable output') }
   const root = isRecord(data) ? data : fail('ffprobe gave unexpected output')
   const stream = Array.isArray(root.streams) ? root.streams[0] : undefined
-  if (stream === undefined) return fail('no video stream')
+  if (stream === undefined) return noVideo()
   if (!isRecord(stream) || typeof stream.r_frame_rate !== 'string') return fail('no frame rate')
   const [num, den] = stream.r_frame_rate.split('/').map(Number)
   const fps = (num ?? NaN) / (den ?? 1)
