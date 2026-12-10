@@ -96,6 +96,20 @@ describe('zoom render with real ffmpeg', () => {
     expect(lefts[lefts.length - 1]).toBeLessThanOrEqual(135)
   })
 
+  it('keeps the focus point still on screen all through a push: a box on the focus stays within 1 px of where it was', async () => {
+    const dir = tempDir()
+    // the focus (0.25, 0.4) is the pixel (80, 72); the box is centred on it
+    const clip = makeBoxClip(dir, 'talk.cut.mp4', 9, { x: 70, y: 62 })
+    const plan = planZoom(partsOf(1, 8), { strength: STRENGTH, focus: { x: 0.25, y: 0.4 } })
+
+    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+
+    const centre = (box: BoxPlace): { x: number; y: number } => ({ x: box.left + (box.width - 1) / 2, y: box.top + (box.width - 1) / 2 })
+    const pushed = boxPlaces(join(dir, 'talk.cut.zoom.mp4')).slice(25).map(centre)
+    expect(Math.max(...pushed.map((c) => Math.abs(c.x - 79.5)))).toBeLessThanOrEqual(1.5)
+    expect(Math.max(...pushed.map((c) => Math.abs(c.y - 71.5)))).toBeLessThanOrEqual(1.5)
+  })
+
   it('copies the sound untouched and keeps picture and sound the same length', async () => {
     const dir = tempDir()
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 3)
