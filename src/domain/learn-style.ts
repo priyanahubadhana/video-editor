@@ -108,6 +108,14 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
       ['punch-in zoom', punch, (value) => String(round(1 + value))],
       ['words a minute', pace, (value) => String(Math.round(value))],
       ['loudness', lufs, (value) => `${Math.round(value)} LUFS`],
+      ...(['landscape', 'shorts'] as const).flatMap((which) => {
+        const name = which === 'shorts' ? 'Shorts caption' : 'caption'
+        const read = (field: 'centerY' | 'size') => (video: VideoMeasures): number | undefined => (video.captions?.layout === which ? video.captions[field] : undefined)
+        return [
+          [`${name} height`, learn(videos, read('centerY')), (value: number) => `${Math.round(value * 100)}%`],
+          [`${name} size`, learn(videos, read('size')), (value: number) => `${Math.round(value * LAYOUT_HEIGHT[which])} px`],
+        ] as const
+      }),
     ], [['pauses kept at cuts', pause], ['punch-in zoom', punch]]),
     '',
   ]
