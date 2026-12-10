@@ -85,7 +85,8 @@ export function compare(measures: VideoMeasures, style: Style): Comparison {
   const rows = [
     row('pause kept at a cut', stylePause, videoPause, Math.max(stylePause, 0.05), 0.15, secondsText, { more: ['pauses a bit long', 'pauses much longer'], less: ['pauses a bit short', 'pauses much shorter'] }),
     zoom === undefined && measures.absent?.includes('zoom') === true ? absentRow(zoomRow, style.zoom.strength > 1, 'no zoom', 'add punch-in zooms') : zoomRow,
-    ...captionRows(seen.caption, style),
+    // every style captions (its caption look), so captions seen absent are always a difference
+    ...captionRows(seen.caption, style).map((each) => (measures.absent?.includes('captions') === true ? absentRow(each, true, 'no captions', 'add captions') : each)),
   ]
   const scored = rows.flatMap((each) => (each.closeness === undefined ? [] : [each.closeness]))
   // fields that were not seen leave the score alone: it says how close the seen ones are
