@@ -32,6 +32,13 @@ describe('readUserFile', () => {
     ])
   })
 
+  it('names the kind of file in the too-big sentence when the caller says what it is', () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'big.json'), 'x'.repeat(1_000_001))
+
+    expect(() => readUserFile(join(dir, 'big.json'), '--cut-list', 'cut list')).toThrow(`--cut-list: ${join(dir, 'big.json')} is too big for a cut list (over 1 MB).`)
+  })
+
   it('fails with a plain sentence (exit 1) for /dev/zero, which has no end, instead of reading it', () => {
     expect(() => readUserFile('/dev/zero', '--fix')).toThrow(new UserError('--fix: I cannot read /dev/zero. Check the path.', 1))
   })

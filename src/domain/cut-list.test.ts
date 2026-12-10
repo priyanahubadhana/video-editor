@@ -12,6 +12,19 @@ describe('parseCutList', () => {
     expect(() => parseCutList(JSON.stringify({ ...valid, parts: [{ start: 0 }] }))).toThrow(/speech part/)
   })
 
+  it('rejects a speech part that ends before it starts, or has no length, in plain words', () => {
+    expect(() => parseCutList(JSON.stringify({ ...valid, parts: [{ start: 5, end: 3 }] }))).toThrow('Cut list part 1 does not end after it starts (5 s to 3 s)')
+    expect(() => parseCutList(JSON.stringify({ ...valid, parts: [{ start: 0, end: 2 }, { start: 4, end: 4 }] }))).toThrow('Cut list part 2 does not end after it starts (4 s to 4 s)')
+  })
+
+  it('rejects speech parts that are out of order or overlap, and accepts parts that touch', () => {
+    const parts = (...spans: [number, number][]) => JSON.stringify({ ...valid, parts: spans.map(([start, end]) => ({ start, end })) })
+
+    expect(() => parseCutList(parts([4, 6], [1, 3]))).toThrow('Cut list part 2 starts (1 s) before part 1 ends (6 s)')
+    expect(() => parseCutList(parts([1, 5], [4, 6]))).toThrow('Cut list part 2 starts (4 s) before part 1 ends (5 s)')
+    expect(parseCutList(parts([1, 5], [5, 6])).parts).toHaveLength(2)
+  })
+
   it('reads the full settings of a new cut list, and still reads an old one without them', () => {
     const full = { ...valid, minSilence: 0.5, padding: 0.12, joinFadeSeconds: 0.01 }
 

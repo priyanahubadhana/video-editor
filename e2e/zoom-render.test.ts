@@ -1,0 +1,96 @@
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { realFfmpeg } from '../src/adapters/ffmpeg.ts'
+import { planZoom } from '../src/domain/zoom-plan.ts'
+import { BOX_SIZE, boxPlaces, makeBoxClip, type BoxPlace } from '../src/testing/box-clip.ts'
+import { decodeAudio } from '../src/testing/decode-audio.ts'
+import { probeStreamSeconds } from '../src/testing/make-clip.ts'
+import { useTempDirs } from '../src/testing/run-cli.ts'
+
+/** Parts of the given lengths in seconds (the source times do not matter to the zoom). */
+const partsOf = (...lengths: number[]) => lengths.map((length, i) => ({ start: i * 100, end: i * 100 + length }))
+const STRENGTH = 1.3
+
+describe('zoom render with real ffmpeg', () => {
+  const tempDir = useTempDirs('zoom-render-')
+
+  it('changes the zoom on exactly the join frames and on no other frame', async () => {
+    const dir = tempDir()
+    // joins at 1.21 s, 2.21 s and 3.01 s = frames 30.25, 55.25, 75.25 -> 30, 55, 75; the 0.8 s part keeps the zoom, so frame 55 does not change
+    const clip = makeBoxClip(dir, 'talk.cut.mp4', 4.4)
+    const plan = planZoom(partsOf(1.21, 1.0, 0.8, 1.4), { strength: STRENGTH, focus: { x: 0.5, y: 0.4 } })
+
+    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+
+    const zoomed = boxPlaces(join(dir, 'talk.cut.zoom.mp4')).map((box) => box.width > BOX_SIZE * 1.15)
+    expect(zoomed.length).toBe(110)
+    expect(zoomed).toEqual(Array.from({ length: 110 }, (_, frame) => frame >= 30 && frame < 75))
+  })
+
+  it('centres the zoom on the focus and keeps the crop inside the picture at the top edge (focus y 0)', async () => {
+    const dir = tempDir()
+    const clip = makeBoxClip(dir, 'talk.cut.mp4', 2)
+    const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0.5, y: 0 } })
+
+    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+
+    // the box starts at (40, 20); zoomed 1.3 times about the middle of the top edge it sits at (4, 26): 52 minus the 48 px the crop starts in from the left
+    const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
+    expect(places[24]).toMatchObject({ left: 40, top: 20 })
+    expect(places[25]).toMatchObject({ left: 4, top: 26 })
+  })
+
+  it('keeps the crop inside the picture when the focus is a corner: the picture grows away from that corner', async () => {
+    const dir = tempDir()
+    const clip = makeBoxClip(dir, 'talk.cut.mp4', 2)
+    const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0, y: 0 } })
+
+    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+
+    // the box starts at (40, 20); zoomed 1.3 times about the top-left corner it sits at (52, 26)
+    const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
+    expect(places[24]).toMatchObject({ left: 40, top: 20 })
+    expect(places[25]).toMatchObject({ left: 52, top: 26 })
+  })
+
+  it('keeps the crop inside the picture when the focus is the bottom-right corner: the picture grows away from that corner', async () => {
+    const dir = tempDir()
+    const clip = makeBoxClip(dir, 'talk.cut.mp4', 2, { x: 280, y: 160 })
+    const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 1, y: 1 } })
+
+    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+
+    // the box starts at (280, 160); zoomed 1.3 times about the bottom-right corner it sits at (280 * 1.3 - 96, 160 * 1.3 - 54) = (268, 154)
+    const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
+    expect(places[24]).toMatchObject({ left: 280, top: 160 })
+    expect(places[25]).toMatchObject({ left: 268, top: 154 })
+  })
+
+  it('keeps the focus point still on screen at a punch-in: the same place zoomed and unzoomed, within 1 px', async () => {
+    const dir = tempDir()
+    // the focus (0.25, 0.4) of a 320x180 picture is the pixel (80, 72); the box is centred on it
+    const clip = makeBoxClip(dir, 'talk.cut.mp4', 2, { x: 70, y: 62 })
+    const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0.25, y: 0.4 } })
+
+    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+
+    const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
+    const centre = (place: BoxPlace | undefined): { x: number; y: number } => ({ x: (place?.left ?? NaN) + ((place?.width ?? NaN) - 1) / 2, y: (place?.top ?? NaN) + ((place?.width ?? NaN) - 1) / 2 })
+    expect(places[25]?.width).toBeGreaterThan(BOX_SIZE * 1.15)
+    expect(Math.abs(centre(places[25]).x - centre(places[24]).x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(centre(places[25]).y - centre(places[24]).y)).toBeLessThanOrEqual(1)
+  })
+
+  it('copies the sound untouched and keeps picture and sound the same length', async () => {
+    const dir = tempDir()
+    const clip = makeBoxClip(dir, 'talk.cut.mp4', 3)
+    const plan = planZoom(partsOf(1.5, 1.5), { strength: STRENGTH, focus: { x: 0.5, y: 0.4 } })
+
+    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+
+    const samples = (path: string): Buffer => Buffer.from(decodeAudio(path).buffer)
+    expect(samples(join(dir, 'talk.cut.zoom.mp4')).equals(samples(clip))).toBe(true)
+    expect(probeStreamSeconds(join(dir, 'talk.cut.zoom.mp4'), 'v')).toBeCloseTo(probeStreamSeconds(clip, 'v'), 6)
+    expect(probeStreamSeconds(join(dir, 'talk.cut.zoom.mp4'), 'a')).toBeCloseTo(probeStreamSeconds(clip, 'a'), 6)
+  })
+})

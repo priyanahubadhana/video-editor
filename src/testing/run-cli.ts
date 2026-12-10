@@ -16,6 +16,11 @@ export function cutWithEnv(cwd: string, clip: string, env: NodeJS.ProcessEnv | u
   return spawnSync(process.execPath, [cliPath, 'cut', clip, ...options], { cwd, encoding: 'utf8', ...(env === undefined ? {} : { env }) })
 }
 
+/** Runs `zoom <video> ...options` in `cwd`. */
+export function zoom(cwd: string, video: string, ...options: string[]): SpawnSyncReturns<string> {
+  return spawnSync(process.execPath, [cliPath, 'zoom', video, ...options], { cwd, encoding: 'utf8' })
+}
+
 /** Runs `caption <video> ...options` in `cwd` with the given variables added to the environment. */
 export function caption(cwd: string, video: string, env: Readonly<Record<string, string>>, ...options: string[]): SpawnSyncReturns<string> {
   return spawnSync(process.execPath, [cliPath, 'caption', video, ...options], { cwd, encoding: 'utf8', env: { ...process.env, ...env } })

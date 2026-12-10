@@ -1,11 +1,15 @@
 import { isRecord } from '../domain/is-record.ts'
 import { spawn, spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 import type { VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
+import type { ZoomPlan } from '../domain/zoom-plan.ts'
 import type { Silence } from '../domain/speech-part.ts'
+import { frameAt } from '../render/join-frames.ts'
+import { zoomFilter } from '../render/zoom-filter.ts'
 import { parseSilences } from './parse-silences.ts'
 
 export interface ClipInfo { readonly seconds: number; readonly fps: number }
@@ -23,6 +27,8 @@ export interface Ffmpeg {
   extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
   /** Burns the ASS subtitle file onto the picture (fonts from `fontsDir`), re-encoding the video and copying the audio, into `output` (a path that does not exist yet; never overwrites). */
   burnSubtitles(clip: string, ass: string, fontsDir: string, output: string, signal?: AbortSignal): Promise<void>
+  /** Applies the zoom plan to the picture of `clip` in one pass, re-encoding the video and copying the audio, into `output` (a path that does not exist yet; never overwrites). */
+  zoom(clip: string, plan: ZoomPlan, output: string, signal?: AbortSignal): Promise<void>
   /**
    * Makes the output from the plan. Aborting `signal` kills the running ffmpeg and rejects; `onProgress` hears "part N of M" as each part starts.
    * Leaves no work files behind; the half-made `output` itself is the caller's to remove.
@@ -123,14 +129,22 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     ])
     return parseProbe(stdout, clip)
   }
+  const videoSize = (clip: string): VideoSize => {
+    const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', clip])
+    const [width, height] = stdout.trim().split(',').map(Number)
+    if (width === undefined || height === undefined || !(width > 0) || !(height > 0)) throw new Error(`Cannot read ${clip}: no picture size`)
+    return { width, height }
+  }
+  /** Re-encodes the picture (x264, CRF 18) with the given input and filter arguments and copies the audio, into `output` (never overwrites). */
+  const reencode = (inputAndFilter: readonly string[], output: string, signal: AbortSignal | undefined): Promise<void> => runAsync('ffmpeg', [
+    '-n', '-loglevel', 'error', ...inputAndFilter,
+    '-map', '0:v:0', '-map', '0:a?',
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
+    output,
+  ], signal)
   return {
     probe,
-    videoSize(clip) {
-      const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', clip])
-      const [width, height] = stdout.trim().split(',').map(Number)
-      if (width === undefined || height === undefined || !(width > 0) || !(height > 0)) throw new Error(`Cannot read ${clip}: no picture size`)
-      return { width, height }
-    },
+    videoSize,
     hasAudio(clip) {
       const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
       return stdout.trim() !== ''
@@ -146,13 +160,18 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
     },
     async burnSubtitles(clip, ass, fontsDir, output, signal) {
-      await runAsync('ffmpeg', [
-        '-n', '-loglevel', 'error', '-i', clip,
-        '-vf', `ass=filename=${escapeFilterValue(ass)}:fontsdir=${escapeFilterValue(fontsDir)}`,
-        '-map', '0:v:0', '-map', '0:a?',
-        '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
-        output,
-      ], signal)
+      await reencode(['-i', clip, '-vf', `ass=filename=${escapeFilterValue(ass)}:fontsdir=${escapeFilterValue(fontsDir)}`], output, signal)
+    },
+    async zoom(clip, plan, output, signal) {
+      // the filter text can run to many kilobytes on a long video, so it goes in a script file, not on the command line
+      const work = mkdtempSync(join(tmpdir(), 'zoom-'))
+      try {
+        const script = join(work, 'zoom.filter')
+        writeFileSync(script, zoomFilter(plan, { size: videoSize(clip), fps: probe(clip).fps }))
+        await reencode(['-i', clip, '-filter_script:v', script], output, signal)
+      } finally {
+        rmSync(work, { recursive: true, force: true })
+      }
     },
     async render(clip, plan, output, options = {}) {
       if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {
@@ -169,7 +188,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
           // lengths come from cumulative planned time, so rounding never adds up to drift between picture and sound
           const from = planned
           planned += segment.end - segment.start
-          const frames = Math.round(planned * plan.fps) - Math.round(from * plan.fps)
+          const frames = frameAt(planned, plan.fps) - frameAt(from, plan.fps)
           const samples = Math.round(planned * sampleRate) - Math.round(from * sampleRate)
           options.onProgress?.(i + 1, plan.segments.length)
           const name = `part-${String(i + 1).padStart(5, '0')}.mkv`
