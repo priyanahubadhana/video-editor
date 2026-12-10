@@ -78,5 +78,7 @@ export function compare(measures: VideoMeasures, style: Style): Comparison {
     row('punch-in zoom', style.zoom.strength - 1, zoom, Math.max(style.zoom.strength - 1, 0.02), 0.2, percentCloser, { more: ['zoom a bit big', 'zoom much bigger'], less: ['zoom a bit small', 'zoom much smaller'] }),
     ...captionRows(seen.caption, style),
   ]
-  return { rows }
+  const scored = rows.flatMap((each) => (each.closeness === undefined ? [] : [each.closeness]))
+  // fields that were not seen leave the score alone: it says how close the seen ones are
+  return { rows, ...(scored.length === 0 ? {} : { score: Math.round((100 * scored.reduce((sum, value) => sum + value, 0)) / scored.length) }) }
 }
