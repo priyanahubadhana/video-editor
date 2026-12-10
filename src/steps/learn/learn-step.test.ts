@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
@@ -52,6 +52,47 @@ describe('learnStep.run', () => {
     expect(readFileSync(result.reportPath, 'utf8')).toContain('- Pauses kept at cuts: about 0.4 s, so padding 0.2 s; pauses from 0.75 s are cut.')
   })
 })
+
+describe('learnStep.run never writes where it must not', () => {
+  const tempDir = useTempDirs('learn-attack-')
+
+  /** A reference folder (named inbox: reading it is fine) with one video, a measuring env, and a protected inbox elsewhere with a link to it. */
+  function setup(): { readonly root: string; readonly folder: string; readonly env: StepEnv } {
+    const root = tempDir()
+    const folder = join(root, 'refs', 'inbox')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    mkdirSync(join(root, 'inbox'))
+    symlinkSync(join(root, 'inbox'), join(root, 'to-inbox'))
+    return { root, folder, env: { ffmpeg: calmReference(), outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) } }
+  }
+
+  it.each([
+    ['the reference folder itself, when it is an inbox', (): string[] => []],
+    ['a link to an inbox', (root: string): string[] => ['--out', join(root, 'to-inbox')]],
+    ['an inbox in other letter case', (root: string): string[] => ['--out', join(root, 'INBOX')]],
+    ['an inbox reached through ..', (root: string): string[] => ['--out', join(root, 'refs', '..', 'inbox', 'styles')]],
+  ])('refuses to write into %s, and writes nothing anywhere', async (_what, out) => {
+    const { root, folder, env } = setup()
+    const before = listTree(root)
+
+    await expect(learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine', ...out(root)]), env)).rejects.toThrow('Refusing to write into inbox/')
+    expect(listTree(root)).toEqual(before)
+  })
+
+  it('gives two runs at once two names, and overwrites neither', async () => {
+    const { root, folder, env } = setup()
+    const out = join(root, 'styles')
+
+    const results = await Promise.all([1, 2].map(() => learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine', '--out', out]), env)))
+
+    expect(results.map((result) => result.presetPath).sort()).toEqual([join(out, 'mine.style-2.json'), join(out, 'mine.style.json')])
+    expect(readdirSync(out).sort()).toEqual(['mine.style-2.json', 'mine.style-2.md', 'mine.style.json', 'mine.style.md'])
+  })
+})
+
+/** Every path under `dir`, so a test can see that nothing was added. */
+const listTree = (dir: string): string[] => readdirSync(dir, { recursive: true }).map(String).sort()
 
 describe('learnStep.parse', () => {
   const tempDir = useTempDirs('learn-parse-')
