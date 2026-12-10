@@ -5,8 +5,8 @@ export interface GreyFrame { readonly width: number; readonly height: number; re
 const MAX_STRENGTH = 1.5
 /** A smaller change than this (1%) is not a punch-in. */
 const MIN_STRENGTH = 1.01
-/** A punch-in explains the change: zooming leaves at most this share of the difference the cut made. */
-const EXPLAINED = 0.5
+/** A punch-in explains the change: zooming leaves at most this share of the difference the cut made (captions burnt in on top, never zoomed, leave about half). */
+const EXPLAINED = 0.7
 
 /** One guess: the zoom, and where it centres (shares of the picture). */
 interface Guess { readonly strength: number; readonly x: number; readonly y: number }
@@ -41,6 +41,20 @@ function mismatch(wide: GreyFrame, close: GreyFrame, { strength, x, y }: Guess, 
   return sum / count
 }
 
+/** The frame `factor` times smaller each way, each pixel the average of the block it covers (so the coarse look sees every pixel, not every few). */
+function shrink({ width, height, pixels }: GreyFrame, factor: number): GreyFrame {
+  const small = { width: Math.max(1, Math.floor(width / factor)), height: Math.max(1, Math.floor(height / factor)) }
+  const out = new Uint8Array(small.width * small.height)
+  for (let y = 0; y < small.height; y++) {
+    for (let x = 0; x < small.width; x++) {
+      let sum = 0
+      for (let dy = 0; dy < factor; dy++) for (let dx = 0; dx < factor; dx++) sum += pixels[(y * factor + dy) * width + x * factor + dx] ?? 0
+      out[y * small.width + x] = Math.round(sum / (factor * factor))
+    }
+  }
+  return { ...small, pixels: out }
+}
+
 /** Every value from `from` to `to` (both kept within `min`..`max`) in steps of `step`. */
 function range(from: number, to: number, step: number, min: number, max: number): number[] {
   const values: number[] = []
@@ -68,9 +82,10 @@ export function punchIn(before: GreyFrame, after: GreyFrame): number | undefined
   // a punch-in (after is closer) or a punch-out (before was closer): the same zoom, seen from the other side
   const ways: readonly (readonly [GreyFrame, GreyFrame])[] = [[before, after], [after, before]]
   const fits = ways.map(([wide, close]) => {
-    // a coarse look over every strength and focus on every fourth pixel, then a fine one around the best on every other pixel
-    const coarse = search(wide, close, { strength: 1, x: 0.5, y: 0.5 }, MAX_STRENGTH, 0.01, 0.4, 0.1, 4)
-    return search(wide, close, coarse.guess, 0.01, 0.001, 0.1, 0.025, 2)
+    // a coarse look over every strength and focus on frames half the size, then a fine one around the best on every pixel
+    // (skipping pixels instead aliases with sharp edges: it read a 6% zoom as 6.8%)
+    const coarse = search(shrink(wide, 2), shrink(close, 2), { strength: 1, x: 0.5, y: 0.5 }, MAX_STRENGTH, 0.01, 0.4, 0.1, 1)
+    return search(wide, close, coarse.guess, 0.01, 0.001, 0.05, 0.025, 1)
   })
   const best = fits.reduce((a, b) => (b.error < a.error ? b : a))
   return best.guess.strength >= MIN_STRENGTH && best.error <= still * EXPLAINED ? best.guess.strength : undefined
