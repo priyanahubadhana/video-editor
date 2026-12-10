@@ -25,4 +25,12 @@ describe('fitWordsToSpeech', () => {
 
     expect(fitted).toEqual([{ text: 'Product.', start: 2.7, end: 3.2 }])
   })
+
+  it('moves a word that lies wholly in a silence before the speech to the start of that speech', () => {
+    const words = [{ text: 'Umm', start: 0.2, end: 0.6 }]
+
+    const fitted = fitWordsToSpeech(words, [{ start: 0, end: 1 }], 3)
+
+    expect(fitted).toEqual([{ text: 'Umm', start: 1, end: 1.4 }])
+  })
 })
