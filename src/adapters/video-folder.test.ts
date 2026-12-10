@@ -47,4 +47,13 @@ describe('listVideos', () => {
 
     expect(readVideoFolder(dir).skipped).toEqual([{ name: 'loop.mp4', reason: 'a link that points back to itself' }])
   })
+
+  it('skips a link to a folder that is named like a video, saying so', () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'a.mp4'), 'x')
+    mkdirSync(join(dir, 'clips'))
+    symlinkSync(join(dir, 'clips'), join(dir, 'b.mp4'))
+
+    expect(readVideoFolder(dir).skipped).toEqual([{ name: 'b.mp4', reason: 'a link to a folder, not a video' }])
+  })
 })
