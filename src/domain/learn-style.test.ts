@@ -169,6 +169,12 @@ describe('learnStyle captions one video reads oddly', () => {
     expect(report).toContain('Unsure in theirs.mp4: caption size and words at a time (most captions in theirs.mp4 are two lines; your edits show one line).')
     expect(report).not.toContain('Unsure: none')
   })
+  it('marks the caption height unsure when a video\'s captions sit above the middle of the screen', () => {
+    const { preset, report } = learnStyle('mine', [video({ name: 'theirs.mp4', captions: captions({ centerY: 0.09, doubts: ['unusual position'] }) })])
+
+    expect(preset.caption?.landscape?.centerY).toBe(0.09)
+    expect(report).toContain('Unsure in theirs.mp4: caption height (unusual position: 9% down, above the middle of the screen).')
+  })
 })
 
 describe('learnStyle titles', () => {
