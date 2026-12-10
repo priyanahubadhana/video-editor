@@ -83,7 +83,7 @@ export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeAre
     ...lines.flatMap((line, lineIndex) => {
       const sizePx = sizes[lineIndex] ?? layout.sizePx
       const style = styleFor(sizePx)
-      const centreX = Math.round(size.width / 2)
+      const centreX = Math.round((safeArea.left + safeArea.right) / 2)
       const centreY = Math.round(size.height * layout.centerY)
       const when = `${assTime(line.start)},${assTime(line.end)}`
       const pillWidth = Math.round(textWidthPx(line.text, sizePx) + 2 * PILL.padX * sizePx)
