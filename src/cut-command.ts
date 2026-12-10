@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import type { Ffmpeg } from './ffmpeg.ts'
 import { planCuts } from './planner/plan-cuts.ts'
@@ -15,6 +15,14 @@ export interface CutList {
   readonly parts: readonly { readonly start: number; readonly end: number }[]
 }
 
+/** `<base>.cut`, or `<base>.cut-2`, `-3`, ... when either output file already exists. Never overwrites. */
+function freeName(outDir: string, base: string): string {
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? `${base}.cut` : `${base}.cut-${n}`
+    if (!existsSync(join(outDir, `${name}.mp4`)) && !existsSync(join(outDir, `${name}.json`))) return name
+  }
+}
+
 /** Cuts the silences out of `clip`, writes out/<name>.cut.mp4 and .cut.json under `outDir`, returns the summary line. */
 export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: CutSettings): string {
   const info = ffmpeg.probe(clip)
@@ -23,13 +31,13 @@ export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: C
   const outputSeconds = parts.reduce((sum, part) => sum + part.end - part.start, 0)
 
   mkdirSync(outDir, { recursive: true })
-  const name = basename(clip, extname(clip))
-  ffmpeg.render(clip, parts, join(outDir, `${name}.cut.mp4`))
+  const name = freeName(outDir, basename(clip, extname(clip)))
+  ffmpeg.render(clip, parts, join(outDir, `${name}.mp4`))
   const list: CutList = {
     source: clip, style: settings.style, noiseDb: settings.noiseDb,
     sourceSeconds: info.seconds, outputSeconds, parts,
   }
-  writeFileSync(join(outDir, `${name}.cut.json`), JSON.stringify(list, null, 2))
+  writeFileSync(join(outDir, `${name}.json`), JSON.stringify(list, null, 2))
 
   const removed = ((info.seconds - outputSeconds) / info.seconds) * 100
   return `${info.seconds.toFixed(2)} s -> ${outputSeconds.toFixed(2)} s (${removed.toFixed(0)}% removed), style ${settings.style}, noise floor ${settings.noiseDb} dB`
