@@ -13,4 +13,7 @@ describe('readCaption', () => {
     expect(readCaption(captionFrame({ capPx: 25 }))?.capPx).toBe(25)
     expect(readCaption(captionFrame({ capPx: 40 }))?.capPx).toBe(40)
   })
+  it('counts the words in the box by the wide gaps between them', () => {
+    expect([1, 3, 5].map((words) => readCaption(captionFrame({ words }))?.words)).toEqual([1, 3, 5])
+  })
 })
