@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, copyFileSync, linkSync, existsSync, fstatSync, lstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 
@@ -73,7 +73,14 @@ function claimName(dir: string, base: string, step: string, extensions: readonly
         // 'wx': the partial name is this run's own; if anything is already there, stop rather than overwrite
         writeFileSync(this.partialPath(ext), text, { flag: 'wx' })
       },
-      linkOrCopy() {},
+      linkOrCopy(ext, source) {
+        const partial = this.partialPath(ext)
+        // a hard link costs no disk and no time; another disk or a file system without links falls back to a copy that refuses to overwrite
+        try { linkSync(source, partial) } catch (error) {
+          if (error instanceof Error && 'code' in error && error.code === 'EEXIST') throw error
+          copyFileSync(source, partial, constants.COPYFILE_EXCL)
+        }
+      },
       commit(data) {
         const made = artifacts.filter(({ partial }) => taken(partial))
         for (const { final } of made) {
