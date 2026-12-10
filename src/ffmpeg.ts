@@ -116,10 +116,17 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       const work = mkdtempSync(join(dirname(output), `.${basename(output)}.parts-`))
       try {
         const names: string[] = []
+        const sampleRate = audioSampleRate(run, clip)
+        let planned = 0
         for (const [i, segment] of plan.segments.entries()) {
+          // lengths come from cumulative planned time, so rounding never adds up to drift between picture and sound
+          const from = planned
+          planned += segment.end - segment.start
+          const frames = Math.round(planned * plan.fps) - Math.round(from * plan.fps)
+          const samples = Math.round(planned * sampleRate) - Math.round(from * sampleRate)
           options.onProgress?.(i + 1, plan.segments.length)
           const name = `part-${String(i + 1).padStart(5, '0')}.mkv`
-          await runAsync('ffmpeg', segmentArgs(clip, segment, plan.fps, join(work, name)), options.signal)
+          await runAsync('ffmpeg', segmentArgs(clip, segment, frames, samples, join(work, name)), options.signal)
           names.push(name)
         }
         writeFileSync(join(work, 'parts.txt'), names.map((name) => `file '${name}'\n`).join(''))
@@ -134,17 +141,25 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
   }
 }
 
-/** One part: accurate seek, whole frames, join fades, lossless PCM audio (so the AAC encode happens once, at the end). */
-function segmentArgs(clip: string, segment: RenderSegment, fps: number, output: string): string[] {
+/** Sample rate of the clip's first audio stream (the one the render maps). */
+function audioSampleRate(run: RunTool, clip: string): number {
+  const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', clip])
+  const rate = Number(stdout.trim())
+  if (!Number.isFinite(rate) || rate <= 0) throw new CutError(`Cannot read ${clip}: no audio sample rate`, 1)
+  return rate
+}
+
+/** One part: accurate seek, exact frame and sample counts, join fades, lossless PCM audio (so the AAC encode happens once, at the end). */
+function segmentArgs(clip: string, segment: RenderSegment, frames: number, samples: number, output: string): string[] {
   const seconds = segment.end - segment.start
   const fades = [
     ...(segment.fadeInSeconds > 0 ? [`afade=t=in:st=0:d=${segment.fadeInSeconds}`] : []),
     ...(segment.fadeOutSeconds > 0 ? [`afade=t=out:st=${Math.max(0, seconds - segment.fadeOutSeconds)}:d=${segment.fadeOutSeconds}`] : []),
   ]
   return [
-    '-n', '-loglevel', 'error', '-ss', String(segment.start), '-i', clip, '-t', String(seconds),
-    '-map', '0:v:0', '-map', '0:a:0', '-frames:v', String(Math.round(seconds * fps)),
-    ...(fades.length > 0 ? ['-af', fades.join(',')] : []),
+    '-n', '-loglevel', 'error', '-ss', String(segment.start), '-i', clip, '-t', String(seconds + 0.1),
+    '-map', '0:v:0', '-map', '0:a:0',
+    '-vf', `trim=end_frame=${frames}`, '-af', [...fades, `atrim=end_sample=${samples}`].join(','),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', output,
   ]
 }
