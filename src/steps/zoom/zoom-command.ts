@@ -17,7 +17,7 @@ export interface ZoomOptions {
   readonly outDir: string
   /** The cut list to read; when absent, the one saved next to the video. */
   readonly cutList?: string
-  /** How far to zoom (1.12 = 12% closer); when absent, the one the cut list's built-in style calls for (the default style's for any other). */
+  /** How far to zoom (1.12 = 12% closer); when absent, the one saved in the cut list, or for an older list the one its built-in style calls for (the default style's for any other). */
   readonly strength?: number
   readonly focus: Focus
 }
@@ -60,7 +60,7 @@ export async function runZoom(video: string, { outDir, cutList, strength, focus 
     const partsSeconds = lengths.reduce((sum, length) => sum + length, 0)
     throw new UserError(`This cut list doesn't match the video: ${video} is ${info.seconds} s long, but the parts in ${listPath} add up to ${partsSeconds} s. Is this the video that list was made for? Use --cut-list to name the right one.`, 1)
   }
-  const plan = planZoom(list.parts, { strength: strength ?? (STYLES.get(list.style) ?? DEFAULT_STYLE).zoom.strength, focus })
+  const plan = planZoom(list.parts, { strength: strength ?? list.zoomStrength ?? (STYLES.get(list.style) ?? DEFAULT_STYLE).zoom.strength, focus })
 
   const made = await output.produce({ base: basename(video, extname(video)), step: 'zoom', artifacts: ['mp4'] }, async (partials) => {
     await ffmpeg.reencode(video, [zoomFilter(plan, info.fps)], partials.partialPath('mp4'), signal)
