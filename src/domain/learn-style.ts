@@ -31,6 +31,20 @@ export interface LearnedStyle { readonly preset: LearnedPreset; readonly report:
 
 /** Turns the measures of the reference videos into a preset and a report. Pure. */
 export function learnStyle(id: string, videos: readonly VideoMeasures[]): LearnedStyle {
-  void videos
-  return { preset: { id, version: STYLE_PRESET_VERSION, extends: 'normal' }, report: '' }
+  const pause = median(videos.map((video) => median(video.cutPauses)).filter(isNumber))
+  const cut = pause === undefined ? {} : { cut: { minSilence: 0.5, padding: round(pause / 2) } }
+  return { preset: { id, version: STYLE_PRESET_VERSION, extends: 'normal', ...cut }, report: '' }
 }
+
+const isNumber = (value: number | undefined): value is number => value !== undefined
+
+/** The middle value (the mean of the two middle ones for an even count); undefined for none. */
+function median(values: readonly number[]): number | undefined {
+  if (values.length === 0) return undefined
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1 ? sorted[middle] : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2
+}
+
+/** Two decimals: what a preset needs, and what a person reads. */
+const round = (value: number): number => Math.round(value * 100) / 100
