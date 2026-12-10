@@ -7,6 +7,11 @@ import { makeClip, makeTempDir, makeVideoOnlyClip, probeSeconds } from '../src/t
 
 const cli = resolve(import.meta.dirname, '../src/cli.ts')
 
+/** Runs the CLI with an empty PATH, so ffmpeg and ffprobe cannot be found (nothing is uninstalled). */
+function cutWithoutFfmpeg(cwd: string, clip: string, emptyBin: string) {
+  return spawnSync(process.execPath, [cli, 'cut', clip], { cwd, encoding: 'utf8', env: { PATH: emptyBin } })
+}
+
 function cut(cwd: string, clip: string, ...options: string[]) {
   return spawnSync('node', [cli, 'cut', clip, ...options], { cwd, encoding: 'utf8' })
 }
@@ -128,5 +133,20 @@ describe('cut command safety (end to end)', () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('inbox')
     expect(readdirSync(inbox)).toEqual(['talk.mp4'])
+  })
+
+  it('ffmpeg and ffprobe missing exits 2 with a plain message, no stack trace, nothing written', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause)
+    const emptyBin = join(dir, 'empty-bin')
+    mkdirSync(emptyBin)
+
+    const result = cutWithoutFfmpeg(dir, clip, emptyBin)
+
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('ffprobe')
+    expect(result.stderr).toContain('not installed')
+    expect(result.stderr).not.toContain('    at ')
+    expect(existsSync(join(dir, 'out'))).toBe(false)
   })
 })
