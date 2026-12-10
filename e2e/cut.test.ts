@@ -8,8 +8,8 @@ import { makeClip, makeTempDir, probeSeconds, probeStreamSeconds } from '../src/
 const cli = resolve(import.meta.dirname, '../src/cli.ts')
 const frame = 1 / 25
 
-function cut(cwd: string, clip: string) {
-  return spawnSync('node', [cli, 'cut', clip], { cwd, encoding: 'utf8' })
+function cut(cwd: string, clip: string, ...options: string[]) {
+  return spawnSync('node', [cli, 'cut', clip, ...options], { cwd, encoding: 'utf8' })
 }
 
 describe('cut command end to end', () => {
@@ -67,5 +67,21 @@ describe('cut command end to end', () => {
     expect(list.sourceSeconds).toBeCloseTo(6, 1)
     expect(Math.abs(video - audio)).toBeLessThanOrEqual(frame)
     expect(Math.abs(video - list.outputSeconds)).toBeLessThanOrEqual(frame)
+  })
+
+  it('calm keeps a 0.6 s pause that normal and punchy remove', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', [
+      { kind: 'tone', seconds: 1 }, { kind: 'silence', seconds: 0.6 }, { kind: 'tone', seconds: 1 },
+    ])
+    const partCount = (style: string): number => {
+      const result = cut(dir, clip, '--style', style)
+      expect(result.status, result.stderr).toBe(0)
+      return JSON.parse(readFileSync(join(dir, 'out/talk.cut.json'), 'utf8')).parts.length
+    }
+
+    expect(partCount('calm')).toBe(1)
+    expect(partCount('normal')).toBe(2)
+    expect(partCount('punchy')).toBe(2)
   })
 })
