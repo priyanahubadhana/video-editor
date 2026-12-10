@@ -51,6 +51,7 @@ function claimName(dir: string, base: string): OutputClaim {
       unlinkSync(jsonPath)
       continue
     }
+    let settled = false
     return {
       videoPath,
       commit(list) {
@@ -58,8 +59,11 @@ function claimName(dir: string, base: string): OutputClaim {
         renameSync(videoPath, finalPath)
         writeFileSync(json, JSON.stringify(list, null, 2))
         closeSync(json)
+        settled = true
       },
       abandon() {
+        if (settled) return
+        settled = true
         // only remove the cut list if it is still the very file this run created
         const mine = fstatSync(json)
         closeSync(json)
