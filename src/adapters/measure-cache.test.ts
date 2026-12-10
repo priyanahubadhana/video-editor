@@ -1,4 +1,4 @@
-import { utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { VideoMeasures } from '../domain/learn-style.ts'
@@ -35,5 +35,16 @@ describe('fileMeasureCache', () => {
 
     expect([otherTool, fileMeasureCache(cacheDir, () => 'ffmpeg 7.1').read(video)]).toEqual([undefined, undefined])
   })
-})
 
+  it('writes nothing through a cache folder that is a link (to an inbox, say), and still works without it', () => {
+    const { video, cacheDir } = setup()
+    const inbox = join(tempDir(), 'inbox')
+    mkdirSync(inbox)
+    symlinkSync(inbox, cacheDir)
+    const cache = fileMeasureCache(cacheDir, () => 'ffmpeg 7.1')
+
+    cache.write(video, MEASURES)
+
+    expect([readdirSync(inbox), cache.read(video)]).toEqual([[], undefined])
+  })
+})
