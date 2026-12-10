@@ -22,6 +22,14 @@ describe('learnStyle pace', () => {
   })
 })
 
+describe('learnStyle extends', () => {
+  it('builds on the built-in style closest in pace (the pause kept at a cut), normal when no cut was seen', () => {
+    const extendsFor = (cutPauses: number[]): string => learnStyle('mine', [video({ cutPauses })]).preset.extends
+
+    expect([[0.11], [0.4], [0.25], [0.16], [0.34], []].map(extendsFor)).toEqual(['punchy', 'calm', 'normal', 'punchy', 'calm', 'normal'])
+  })
+})
+
 describe('learnStyle zoom', () => {
   it('punches in as far as the typical punch-in at a cut', () => {
     const { preset } = learnStyle('mine', [video({ shotChanges: 4, punches: [1.17, 1.18, 1.18, 1.19] })])
