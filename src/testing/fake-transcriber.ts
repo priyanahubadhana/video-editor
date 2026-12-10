@@ -29,3 +29,19 @@ export function writeFakeModel(dir: string): string {
   writeFileSync(model, 'not a model')
   return model
 }
+
+/**
+ * A fake interpreter that hangs for 30 s, like a long transcription: it notes its pid in `<dir>/hanging.pid` (written whole, then renamed into place,
+ * so a watcher never sees half a pid) and does nothing else. Returns its path, to use as VE_PYTHON.
+ */
+export function writeHangingPython(dir: string): string {
+  const script = join(dir, 'hanging-python')
+  writeFileSync(script, `#!${process.execPath}
+const { writeFileSync, renameSync } = require('node:fs')
+writeFileSync(__dirname + '/hanging.pid.tmp', String(process.pid))
+renameSync(__dirname + '/hanging.pid.tmp', __dirname + '/hanging.pid')
+setTimeout(() => process.exit(1), 30000)
+`)
+  chmodSync(script, 0o755)
+  return script
+}
