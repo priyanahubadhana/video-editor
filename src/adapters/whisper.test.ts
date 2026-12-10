@@ -35,4 +35,16 @@ describe('createTranscriber', () => {
     expect((failure as UserError).message).toBe(`The Whisper model file is missing (${model}). Download ggml-base.en.bin into the models folder, or set VE_WHISPER_MODEL to where it is.`)
     expect(existsSync(join(dir, 'fake-python.args'))).toBe(false)
   })
+
+  it('says in one plain sentence (exit 2) that Python is missing, naming what it looked for', async () => {
+    const dir = tempDir()
+    const model = writeFakeModel(dir)
+    const python = join(dir, 'no-such-python')
+
+    const failure = await createTranscriber({ VE_PYTHON: python, VE_WHISPER_MODEL: model }).transcribe('/work/audio.wav').catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(UserError)
+    expect((failure as UserError).exitCode).toBe(2)
+    expect((failure as UserError).message).toBe(`Python was not found (${python}). Install Python 3 and then run: pip install pywhispercpp. Or set VE_PYTHON to the Python that has it.`)
+  })
 })
