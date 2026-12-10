@@ -1,7 +1,7 @@
 import { basename, extname } from 'node:path'
 import type { CutList } from './cut-list.ts'
 import { CutError } from './cut-error.ts'
-import type { Ffmpeg } from './ffmpeg.ts'
+import type { Ffmpeg, RenderOptions } from './ffmpeg.ts'
 import type { OutputFolder } from './output-folder.ts'
 import { planRender } from './planner/plan-render.ts'
 import { planCuts } from './planner/plan-cuts.ts'
@@ -16,10 +16,13 @@ export interface CutRequest {
   readonly output: OutputFolder
   readonly ffmpeg: Ffmpeg
   readonly settings: CutSettings
+  /** Aborting stops the render and gives the claimed name back. */
+  readonly signal?: AbortSignal
+  readonly onProgress?: RenderOptions['onProgress']
 }
 
 /** Cuts the silences out of `clip`, writes <name>.cut.mp4 and .cut.json into the output folder, returns the summary line. */
-export function runCut({ clip, output, ffmpeg, settings }: CutRequest): string {
+export async function runCut({ clip, output, ffmpeg, settings, signal, onProgress }: CutRequest): Promise<string> {
   output.assertWritable()
   const info = ffmpeg.probe(clip)
   if (!ffmpeg.hasAudio(clip)) throw new CutError(`${clip} has no audio track, so there are no pauses to cut.`, 1)
@@ -30,7 +33,7 @@ export function runCut({ clip, output, ffmpeg, settings }: CutRequest): string {
 
   const claim = output.claim(basename(clip, extname(clip)))
   try {
-    ffmpeg.render(clip, planRender(parts, { fps: info.fps }), claim.videoPath)
+    await ffmpeg.render(clip, planRender(parts, { fps: info.fps }), claim.videoPath, { ...(signal === undefined ? {} : { signal }), ...(onProgress === undefined ? {} : { onProgress }) })
   } catch (error) {
     claim.abandon()
     throw error

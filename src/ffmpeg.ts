@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { CutError } from './cut-error.ts'
@@ -14,7 +14,16 @@ export interface Ffmpeg {
   hasAudio(clip: string): boolean
   /** Raw `silencedetect` stderr for the clip. */
   detectSilence(clip: string, settings: CutSettings): string
-  render(clip: string, plan: RenderPlan, output: string): void
+  /**
+   * Makes the output from the plan. Aborting `signal` kills the running ffmpeg and rejects; `onProgress` hears "part N of M" as each part starts.
+   * Leaves no work files behind; the half-made `output` itself is the caller's to remove.
+   */
+  render(clip: string, plan: RenderPlan, output: string, options?: RenderOptions): Promise<void>
+}
+
+export interface RenderOptions {
+  readonly signal?: AbortSignal
+  readonly onProgress?: (part: number, parts: number) => void
 }
 
 /** Reads ffprobe's JSON at the boundary into a ClipInfo; the length comes from the video stream (the container may be longer). */
@@ -43,6 +52,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** Runs one tool to the end and returns what it printed; throws a CutError when it cannot run or fails. */
 export type RunTool = (tool: 'ffmpeg' | 'ffprobe', args: readonly string[]) => { stdout: string; stderr: string }
 
+/** Same, without blocking, so a signal can stop it: aborting kills the tool and throws a CutError. */
+export type RunToolAsync = (tool: 'ffmpeg', args: readonly string[], signal?: AbortSignal) => Promise<void>
+
+/** How a tool that ended without an exit code is described. */
+const stoppedBy = (tool: string, signal: NodeJS.Signals): string => `${tool} was stopped by signal ${signal}`
+
 /** Runs one tool; a missing tool or a non-zero exit becomes a CutError (exit 2) with the tool's last stderr lines. */
 const spawnTool: RunTool = (tool, args) => {
   const result = spawnSync(tool, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -50,6 +65,7 @@ const spawnTool: RunTool = (tool, args) => {
     const missing = 'code' in result.error && result.error.code === 'ENOENT'
     throw new CutError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${result.error.message}`, 2)
   }
+  if (result.signal !== null) throw new CutError(stoppedBy(tool, result.signal), 2)
   if (result.status !== 0) {
     const tail = result.stderr.trim().split('\n').slice(-5).join('\n')
     throw new CutError(`${tool} failed (exit ${result.status}):\n${tail}`, 2)
@@ -57,8 +73,24 @@ const spawnTool: RunTool = (tool, args) => {
   return { stdout: result.stdout, stderr: result.stderr }
 }
 
+const spawnToolAsync: RunToolAsync = (tool, args, signal) => new Promise((done, fail) => {
+  const child = spawn(tool, args, { stdio: ['ignore', 'ignore', 'pipe'], ...(signal === undefined ? {} : { signal }) })
+  let stderr = ''
+  child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-4000) })
+  child.on('error', (error) => {
+    if (error.name === 'AbortError') return fail(new CutError(`${tool} was stopped before it finished.`, 2))
+    const missing = 'code' in error && error.code === 'ENOENT'
+    fail(new CutError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${error.message}`, 2))
+  })
+  child.on('close', (status, killedBy) => {
+    if (killedBy !== null) return fail(new CutError(stoppedBy(tool, killedBy), 2))
+    if (status === 0) return done()
+    fail(new CutError(`${tool} failed (exit ${status}):\n${stderr.trim().split('\n').slice(-5).join('\n')}`, 2))
+  })
+})
+
 /** The ffmpeg adapter over any way of running the tools (tests pass a recorder). */
-export function createFfmpeg(run: RunTool): Ffmpeg {
+export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
   return {
     probe(clip) {
       if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
@@ -78,21 +110,23 @@ export function createFfmpeg(run: RunTool): Ffmpeg {
         '-af', `silencedetect=noise=${settings.noiseDb}dB:d=${settings.minSilence}`, '-f', 'null', '-',
       ]).stderr
     },
-    render(clip, plan, output) {
+    async render(clip, plan, output, options = {}) {
       // Memory stays flat because each segment is its own ffmpeg run, and no command line grows with the number of parts:
       // the segments are joined through a list file.
       const work = mkdtempSync(join(dirname(output), `.${basename(output)}.parts-`))
       try {
-        const names = plan.segments.map((segment, i) => {
+        const names: string[] = []
+        for (const [i, segment] of plan.segments.entries()) {
+          options.onProgress?.(i + 1, plan.segments.length)
           const name = `part-${String(i + 1).padStart(5, '0')}.mkv`
-          run('ffmpeg', segmentArgs(clip, segment, plan.fps, join(work, name)))
-          return name
-        })
+          await runAsync('ffmpeg', segmentArgs(clip, segment, plan.fps, join(work, name)), options.signal)
+          names.push(name)
+        }
         writeFileSync(join(work, 'parts.txt'), names.map((name) => `file '${name}'\n`).join(''))
-        run('ffmpeg', [
+        await runAsync('ffmpeg', [
           '-n', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(work, 'parts.txt'),
           '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output,
-        ])
+        ], options.signal)
       } finally {
         rmSync(work, { recursive: true, force: true })
       }
@@ -115,4 +149,4 @@ function segmentArgs(clip: string, segment: RenderSegment, fps: number, output: 
   ]
 }
 
-export const realFfmpeg: Ffmpeg = createFfmpeg(spawnTool)
+export const realFfmpeg: Ffmpeg = createFfmpeg(spawnTool, spawnToolAsync)

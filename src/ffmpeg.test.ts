@@ -32,20 +32,19 @@ describe('parseProbe', () => {
 })
 
 describe('render command lines', () => {
-  it('stay small however many parts there are (600 parts, longest command under 8,000 characters)', () => {
+  it('stay small however many parts there are (600 parts, longest command under 8,000 characters)', async () => {
     const dir = makeTempDir('render-commands-')
     try {
       const parts = Array.from({ length: 600 }, (_, i) => ({ start: i * 2, end: i * 2 + 1.5 }))
       const commands: string[] = []
       let listedParts = 0
-      const ffmpeg = createFfmpeg((tool, args) => {
+      const ffmpeg = createFfmpeg(() => ({ stdout: '', stderr: '' }), async (tool, args) => {
         commands.push([tool, ...args].join(' '))
         const list = args[args.indexOf('-i') + 1]
         if (args.includes('concat') && list !== undefined) listedParts = readFileSync(list, 'utf8').trim().split('\n').length
-        return { stdout: '', stderr: '' }
       })
 
-      ffmpeg.render('talk.mp4', planRender(parts, { fps: 25 }), join(dir, 'talk.cut.mp4'))
+      await ffmpeg.render('talk.mp4', planRender(parts, { fps: 25 }), join(dir, 'talk.cut.mp4'))
 
       expect(listedParts).toBe(600)
       expect(Math.max(...commands.map((command) => command.length))).toBeLessThan(8000)
