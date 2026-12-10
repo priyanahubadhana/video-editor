@@ -1,6 +1,8 @@
+import { tmpdir } from 'node:os'
 import { explainFailure } from './explain-failure.ts'
 import { realFfmpeg } from './adapters/ffmpeg.ts'
 import { realOutputFolder } from './adapters/output-folder.ts'
+import { removeStaleTemp } from './adapters/stale-temp.ts'
 import { createTranscriber } from './adapters/whisper.ts'
 import { parseArgs } from './parse-args.ts'
 import { STEPS } from './steps/index.ts'
@@ -20,6 +22,8 @@ function reportProgress(part: number, parts: number): void {
 
 let outDir = 'out'
 try {
+  // a run killed hard leaves its work folders behind; clear the old ones before starting a new job
+  try { removeStaleTemp(tmpdir(), Date.now() / 1000) } catch { /* an unreadable temp folder must not stop the job */ }
   const prepared = parseArgs(STEPS, process.argv.slice(2))
   outDir = prepared.outDir
   console.log(await prepared.run({ ffmpeg: realFfmpeg, outputFolder: realOutputFolder, transcriber: createTranscriber(process.env), signal: stop.signal, log: (line) => console.log(line), onProgress: reportProgress }))

@@ -2,7 +2,9 @@ import { lstatSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Folders our own steps leave in the OS temp folder, by the start of their names. */
-export const TEMP_PREFIXES: readonly string[] = ['captions-', 'zoom-']
+export const CAPTIONS_TEMP_PREFIX = 'captions-'
+export const ZOOM_TEMP_PREFIX = 'zoom-'
+const TEMP_PREFIXES: readonly string[] = [CAPTIONS_TEMP_PREFIX, ZOOM_TEMP_PREFIX]
 
 /** A work folder this much older than now (seconds) belongs to a run that is long gone. */
 const STALE_AFTER_SECONDS = 86_400

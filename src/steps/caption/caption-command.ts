@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { CAPTIONS_TEMP_PREFIX } from '../../adapters/stale-temp.ts'
 import { trimmedIf } from '../../domain/video-size.ts'
 import { basename, extname, join, resolve } from 'node:path'
 import type { Ffmpeg, SilenceOptions } from '../../adapters/ffmpeg.ts'
@@ -52,7 +53,7 @@ export async function runCaption({ video, output, ffmpeg, transcriber, signal, f
   if (!ffmpeg.hasAudio(video)) throw new UserError(`${video} has no audio track, so there is nothing to caption.`, 1)
   const size = ffmpeg.videoSize(video)
 
-  const work = mkdtempSync(join(tmpdir(), 'captions-'))
+  const work = mkdtempSync(join(tmpdir(), CAPTIONS_TEMP_PREFIX))
   try {
     const wav = join(work, 'audio.wav')
     await ffmpeg.extractAudio(video, wav, signal)
