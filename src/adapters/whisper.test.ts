@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UserError } from '../domain/user-error.ts'
-import { writeFakeModel, writeFakeTranscriber } from '../testing/fake-transcriber.ts'
+import { writeFakeModel, writeFakePython, writeFakeTranscriber } from '../testing/fake-transcriber.ts'
 import { useTempDirs } from '../testing/run-cli.ts'
 import { createTranscriber } from './whisper.ts'
 
@@ -46,5 +46,17 @@ describe('createTranscriber', () => {
     expect(failure).toBeInstanceOf(UserError)
     expect((failure as UserError).exitCode).toBe(2)
     expect((failure as UserError).message).toBe(`Python was not found (${python}). Install Python 3 and then run: pip install pywhispercpp. Or set VE_PYTHON to the Python that has it.`)
+  })
+
+  it('says in one plain sentence (exit 2) when the script fails, with the last line it printed and how to install Whisper', async () => {
+    const dir = tempDir()
+    const model = writeFakeModel(dir)
+    const python = writeFakePython(dir, { output: '', exitCode: 1, stderr: "Traceback...\nModuleNotFoundError: No module named 'pywhispercpp'\n" })
+
+    const failure = await createTranscriber({ VE_PYTHON: python, VE_WHISPER_MODEL: model }).transcribe('/work/audio.wav').catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(UserError)
+    expect((failure as UserError).exitCode).toBe(2)
+    expect((failure as UserError).message).toBe("Whisper could not listen to the video: ModuleNotFoundError: No module named 'pywhispercpp'. Install it with: pip install pywhispercpp")
   })
 })
