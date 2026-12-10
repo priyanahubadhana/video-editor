@@ -13,12 +13,27 @@ function speechParts(silences: readonly Silence[], clipSeconds: number): SpeechP
   return parts
 }
 
+const round = (seconds: number): number => Math.round(seconds * 1e6) / 1e6
+
+/** How far a word is from a stretch of speech (0 when they overlap). */
+const distance = (word: Word, part: SpeechPart): number => Math.max(0, word.start - part.end, part.start - word.end)
+
+/** Fits one word into the speech: cut to the edges of the speech it overlaps, or, when it lies wholly in a silence, moved (keeping its length) to the nearest speech. */
+function fitWord(word: Word, parts: readonly SpeechPart[]): Word {
+  const overlapping = parts.filter((part) => part.start < word.end && part.end > word.start)
+  const first = overlapping[0]
+  const last = overlapping[overlapping.length - 1]
+  if (first !== undefined && last !== undefined) return { ...word, start: Math.max(word.start, first.start), end: Math.min(word.end, last.end) }
+  const nearest = parts.reduce<SpeechPart | undefined>((best, part) => (best === undefined || distance(word, part) < distance(word, best) ? part : best), undefined)
+  if (nearest === undefined) return word
+  const length = Math.min(word.end - word.start, nearest.end - nearest.start)
+  return word.start >= nearest.end
+    ? { ...word, start: round(nearest.end - length), end: nearest.end }
+    : { ...word, start: nearest.start, end: round(nearest.start + length) }
+}
+
 /** Makes word times hug the speech: Whisper's times are stretched over silence, so each word is clamped to the audio that is not silent. Pure. */
 export function fitWordsToSpeech(words: readonly Word[], silences: readonly Silence[], clipSeconds: number): Word[] {
   const parts = speechParts(silences, clipSeconds)
-  return words.map((word) => {
-    const part = parts.find((candidate) => candidate.start < word.end && candidate.end > word.start)
-    if (part === undefined) return word
-    return { ...word, start: Math.max(word.start, part.start), end: Math.min(word.end, part.end) }
-  })
+  return words.map((word) => fitWord(word, parts))
 }
