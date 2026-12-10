@@ -1,4 +1,4 @@
-import type { CaptionsSeen } from './caption-frames.ts'
+import type { CaptionsSeen, Rgb } from './caption-frames.ts'
 import { MAX_ZOOM_STRENGTH } from './zoom-plan.ts'
 import { DEFAULT_STYLE, STYLES, STYLE_PRESET_VERSION, type CutNumbers, type Style } from './style.ts'
 
@@ -71,6 +71,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
   const pace = learn(videos, (video) => (video.words === undefined ? undefined : video.words / (video.seconds / 60)))
   const lufs = learn(videos, (video) => video.lufs)
 
+  const caption = learnCaption(videos)
   const cut = pause === undefined ? undefined : { minSilence: round(minSilenceFor(pause.value / 2)), padding: round(pause.value / 2) }
   const strength = punch === undefined ? undefined : round(Math.min(MAX_ZOOM_STRENGTH, Math.max(1, 1 + punch.value)))
   const base = cut === undefined ? DEFAULT_STYLE : closestInPace(cut.padding)
@@ -78,6 +79,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
     id, version: STYLE_PRESET_VERSION, extends: base.id,
     ...(cut === undefined ? {} : { cut }),
     ...(strength === undefined ? {} : { zoom: { strength } }),
+    ...(caption === undefined ? {} : { caption }),
   }
 
   const names = videos.map((video) => video.name)
@@ -130,6 +132,39 @@ function unsureLines(
     ...(unsure.length === 0 && unseen.length === 0 ? ['Unsure: none.'] : []),
   ]
 }
+
+/** The frame height each caption layout's sizes are given on. */
+const LAYOUT_HEIGHT = { landscape: 1080, shorts: 1920 } as const
+
+/** The caption look across the videos that showed captions: medians of their colours, and of each layout's numbers; undefined when none did. */
+function learnCaption(videos: readonly VideoMeasures[]): LearnedCaption | undefined {
+  const seen = videos.flatMap((video) => (video.captions === undefined ? [] : [video.captions]))
+  if (seen.length === 0) return undefined
+  const colour = (read: (captions: CaptionsSeen) => Rgb): string => hex({ r: middle(seen.map((c) => read(c).r)), g: middle(seen.map((c) => read(c).g)), b: middle(seen.map((c) => read(c).b)) })
+  const ink = colour((c) => c.text)
+  const layout = (which: CaptionsSeen['layout']): LearnedLayout | undefined => {
+    const shown = seen.filter((c) => c.layout === which)
+    if (shown.length === 0) return undefined
+    return {
+      sizePx: Math.min(400, Math.max(8, Math.round(middle(shown.map((c) => c.size)) * LAYOUT_HEIGHT[which]))),
+      centerY: Math.min(1, Math.max(0.01, round(middle(shown.map((c) => c.centerY))))),
+      limits: { maxWords: Math.min(10, Math.max(1, Math.round(middle(shown.map((c) => c.wordsPerLine))))) },
+    }
+  }
+  const landscape = layout('landscape')
+  const shorts = layout('shorts')
+  return {
+    colours: { pill: colour((c) => c.box), ink, active: ink },
+    ...(landscape === undefined ? {} : { landscape }),
+    ...(shorts === undefined ? {} : { shorts }),
+  }
+}
+
+/** A colour as #RRGGBB. */
+const hex = ({ r, g, b }: Rgb): string => `#${[r, g, b].map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0').toUpperCase()).join('')}`
+
+/** The median of values that are there (callers pass at least one). */
+const middle = (values: readonly number[]): number => median(values) ?? 0
 
 /** Seconds as a person reads them: 0.12 s, 0.4 s. */
 const seconds = (value: number): string => `${round(value)} s`
