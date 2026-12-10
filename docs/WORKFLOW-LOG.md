@@ -85,3 +85,6 @@ Format: step · what happened · problem → fix → did it work · severity (hi
 
 ### Push-check decision
 - Owner picked "check only the newest commit". Applied test-first on t08-guards (red: new scenario failed 145/146; green: 146/146), merged into workflow-setup, full suite 112/112. Audit note in docs/DECISIONS.md.
+
+### Captions ticket 01
+- Builder (registered `builder` agent type now loads) built it in ~15 min, 161 tests. Reviewer FAIL with a real run again: captions up to 1 s late (Whisper stretches words over silence, so the pause rule never fired; unit tests with neat fake times couldn't see it) and an old symlink hole in the output adapter shared with `cut`. Fixed test-first, 178 tests. **Lesson repeated: fakes with tidy data hide real-input shape; tickets that consume an AI model's output need one real-output fixture in the unit tests.**
