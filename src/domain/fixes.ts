@@ -16,7 +16,9 @@ export function parseFixes(text: string, fileName: string): Fix[] {
     const [wrong = '', right = ''] = sides.map((side) => side.trim())
     if (right === '') return bad(number, 'nothing after the =>')
     if (!/[\p{L}\p{N}]/u.test(wrong)) return bad(number, 'nothing to find before the =>')
-    return { wrong: wrong.toLowerCase().split(/\s+/), right: right.split(/\s+/) }
+    const tokens = wrong.normalize('NFC').toLowerCase().split(/\s+/)
+    if (tokens.some((token) => edges(token).core !== token)) return bad(number, 'the words before the => cannot have punctuation around them, because words are matched without it')
+    return { wrong: tokens, right: right.normalize('NFC').split(/\s+/) }
   })
 }
 
