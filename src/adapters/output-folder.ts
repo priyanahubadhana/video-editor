@@ -64,7 +64,10 @@ function claimName(dir: string, base: string, step: string, extensions: readonly
         if (artifact === undefined) throw new Error(`The step did not declare a .${ext} artifact (declared: ${extensions.join(', ') || 'none'})`)
         return artifact.partial
       },
-      writeText() {},
+      writeText(ext, text) {
+        // 'wx': the partial name is this run's own; if anything is already there, stop rather than overwrite
+        writeFileSync(this.partialPath(ext), text, { flag: 'wx' })
+      },
       commit(data) {
         const made = artifacts.filter(({ partial }) => existsSync(partial))
         for (const { final } of made) {
