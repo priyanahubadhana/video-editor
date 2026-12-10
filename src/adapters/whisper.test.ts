@@ -59,4 +59,15 @@ describe('createTranscriber', () => {
     expect((failure as UserError).exitCode).toBe(2)
     expect((failure as UserError).message).toBe("Whisper could not listen to the video: ModuleNotFoundError: No module named 'pywhispercpp'. Install it with: pip install pywhispercpp")
   })
+
+  it('fails with the plain unreadable-answer sentence (exit 2) when the script prints something that is not words', async () => {
+    const dir = tempDir()
+    const model = writeFakeModel(dir)
+    const python = writeFakePython(dir, { output: 'whisper says hi' })
+
+    const failure = await createTranscriber({ VE_PYTHON: python, VE_WHISPER_MODEL: model }).transcribe('/work/audio.wav').catch((error: unknown) => error)
+
+    expect((failure as UserError).exitCode).toBe(2)
+    expect((failure as UserError).message).toMatch(/^The transcriber gave an answer I cannot read/)
+  })
 })
