@@ -88,6 +88,19 @@ describe('learnStep.run with videos it cannot use', () => {
     expect(report).toContain('Skipped: a-broken.mp4 (not a video I can read: it may be broken or still downloading).')
     expect(report).not.toContain('ffprobe')
   })
+
+  it('says plainly (exit 1) when no video can be read, and writes nothing', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    writeFileSync(join(folder, 'b.mp4'), 'x')
+    const ffmpeg = calmReference({ probe: () => { throw new UserError('ffprobe failed (exit 1):\nInvalid data found when processing input', 2) } })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    const failure = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env).then(() => undefined, (error: unknown) => error)
+
+    expect(failure instanceof UserError ? [failure.exitCode, failure.message] : failure).toEqual([1, `None of the 2 videos in ${folder} could be read (a.mp4, b.mp4): they may be broken or still downloading, so nothing was learned.`])
+    expect(readdirSync(folder).sort()).toEqual(['a.mp4', 'b.mp4'])
+  })
 })
 
 describe('learnStep.run never writes where it must not', () => {
