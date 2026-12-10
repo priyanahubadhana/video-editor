@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realFfmpeg } from '../src/adapters/ffmpeg.ts'
 import { planZoom } from '../src/domain/zoom-plan.ts'
-import { BOX_SIZE, boxPlaces, makeBoxClip } from '../src/testing/box-clip.ts'
+import { BOX_SIZE, boxPlaces, makeBoxClip, type BoxPlace } from '../src/testing/box-clip.ts'
 import { decodeAudio } from '../src/testing/decode-audio.ts'
 import { probeStreamSeconds } from '../src/testing/make-clip.ts'
 import { useTempDirs } from '../src/testing/run-cli.ts'
@@ -64,6 +64,21 @@ describe('zoom render with real ffmpeg', () => {
     const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
     expect(places[24]).toMatchObject({ left: 280, top: 160 })
     expect(places[25]).toMatchObject({ left: 268, top: 154 })
+  })
+
+  it('keeps the focus point still on screen at a punch-in: the same place zoomed and unzoomed, within 1 px', async () => {
+    const dir = tempDir()
+    // the focus (0.25, 0.4) of a 320x180 picture is the pixel (80, 72); the box is centred on it
+    const clip = makeBoxClip(dir, 'talk.cut.mp4', 2, { x: 70, y: 62 })
+    const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0.25, y: 0.4 } })
+
+    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+
+    const places = boxPlaces(join(dir, 'talk.cut.zoom.mp4'))
+    const centre = (place: BoxPlace | undefined): { x: number; y: number } => ({ x: (place?.left ?? NaN) + ((place?.width ?? NaN) - 1) / 2, y: (place?.top ?? NaN) + ((place?.width ?? NaN) - 1) / 2 })
+    expect(places[25]?.width).toBeGreaterThan(BOX_SIZE * 1.15)
+    expect(Math.abs(centre(places[25]).x - centre(places[24]).x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(centre(places[25]).y - centre(places[24]).y)).toBeLessThanOrEqual(1)
   })
 
   it('copies the sound untouched and keeps picture and sound the same length', async () => {
