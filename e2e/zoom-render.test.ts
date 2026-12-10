@@ -81,20 +81,19 @@ describe('zoom render with real ffmpeg', () => {
     expect(Math.abs(centre(places[25]).y - centre(places[24]).y)).toBeLessThanOrEqual(1)
   })
 
-  it('pushes a long part in slowly: the box only ever grows, ends bigger than it began, and the focus point stays within 1 px', async () => {
+  it('pushes a long part in slowly: a box away from the focus only ever moves outward, by about 3% of its distance, across the part', async () => {
     const dir = tempDir()
-    // joins at 1 s (frame 25); the 8 s part after it pushes from 1.3 to 1.339
-    const clip = makeBoxClip(dir, 'talk.cut.mp4', 9, { x: 70, y: 62 })
-    const plan = planZoom(partsOf(1, 8), { strength: STRENGTH, focus: { x: 0.25, y: 0.4 } })
+    // joins at 1 s (frame 25); the 8 s part after it pushes from 1.3 to 1.339 about the top-left corner; the box's left edge starts 100 px in, so it goes from 130 to about 134
+    const clip = makeBoxClip(dir, 'talk.cut.mp4', 9, { x: 100, y: 20 })
+    const plan = planZoom(partsOf(1, 8), { strength: STRENGTH, focus: { x: 0, y: 0 } })
 
     await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
 
-    const pushed = boxPlaces(join(dir, 'talk.cut.zoom.mp4')).slice(25)
-    const widths = pushed.map((box) => box.width)
-    expect(widths).toEqual([...widths].sort((a, b) => a - b))
-    expect(widths[widths.length - 1]).toBeGreaterThan((widths[0] ?? NaN) + 0.5)
-    const still = (box: BoxPlace | undefined, first: BoxPlace | undefined): number => Math.abs(((box?.left ?? NaN) + (box?.width ?? NaN) / 2) - ((first?.left ?? NaN) + (first?.width ?? NaN) / 2))
-    expect(Math.max(...pushed.map((box) => still(box, pushed[0])))).toBeLessThanOrEqual(1)
+    const lefts = boxPlaces(join(dir, 'talk.cut.zoom.mp4')).slice(25).map((box) => box.left)
+    expect(lefts).toEqual([...lefts].sort((a, b) => a - b))
+    expect(lefts[0]).toBe(130)
+    expect(lefts[lefts.length - 1]).toBeGreaterThanOrEqual(133)
+    expect(lefts[lefts.length - 1]).toBeLessThanOrEqual(135)
   })
 
   it('copies the sound untouched and keeps picture and sound the same length', async () => {
