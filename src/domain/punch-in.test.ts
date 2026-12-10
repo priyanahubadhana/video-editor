@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { barsFrame, otherFrame, sceneFrame } from '../testing/punch-frames.ts'
-import { punchIn, type GreyFrame } from './punch-in.ts'
+import { punchIn, readJoin, type GreyFrame } from './punch-in.ts'
 
 describe('punchIn', () => {
   it('finds how much closer the picture after a cut is', () => {
@@ -28,3 +28,10 @@ describe('punchIn', () => {
     expect(punchIn(captioned(sceneFrame()), captioned(sceneFrame(1.18)))).toBeCloseTo(1.18, 2)
   })
 })
+
+describe('readJoin', () => {
+  it('takes a small punch-in in a pause as a join, but not the same change outside a pause', () => {
+    expect([true, false].map((inPause) => readJoin(sceneFrame(), sceneFrame(1.03), inPause)?.punch)).toEqual([expect.closeTo(1.03, 2), undefined])
+  })
+})
+
