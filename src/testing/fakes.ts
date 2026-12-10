@@ -1,7 +1,7 @@
 import type { Ffmpeg } from '../adapters/ffmpeg.ts'
 import type { Transcriber } from '../adapters/whisper.ts'
 import type { Word } from '../domain/words.ts'
-import type { OutputFolder } from '../adapters/output-folder.ts'
+import { inTempWorkFolder, produceFrom, type OutputFolder } from '../adapters/output-folder.ts'
 
 /** A fake Ffmpeg: a 4 s, 25 fps clip with a 2 s silence in the middle, unless overridden. */
 export function fakeFfmpeg(overrides: Partial<Ffmpeg> = {}): Ffmpeg {
@@ -39,6 +39,8 @@ export function fakeOutputFolder<Saved = unknown>(): OutputFolder & { readonly e
         abandon: () => { events.push('abandon') },
       }
     },
+    produce(request, make) { return produceFrom(this.claim(request.base, request.step, request.artifacts, request.dataExtension), request.artifacts, make) },
+    withWorkFolder: inTempWorkFolder,
   }
 }
 

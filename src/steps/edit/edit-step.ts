@@ -63,12 +63,11 @@ export const editStep: Step<EditArgs, EditResult> = {
     const captionResult = await captionStep.run({ ...caption, video: zoomResult.videoPath }, env)
     say(captionStep.format(captionResult))
     env.signal?.throwIfAborted()
-    const claim = env.outputFolder(caption.outDir).claim(basename(clip, extname(clip)), 'edited', ['mp4'])
-    try { claim.linkOrCopy('mp4', captionResult.videoPath) } catch (error) { claim.abandon(); throw error }
-    const files = claim.commit({ source: clip, captioned: captionResult.videoPath })
-    const editedPath = files.artifacts['mp4']
-    if (editedPath === undefined) throw new Error('The edited video was claimed but not made')
-    return { cut: cutResult, zoom: zoomResult, caption: captionResult, editedPath }
+    const edited = await env.outputFolder(caption.outDir).produce({ base: basename(clip, extname(clip)), step: 'edited', artifacts: ['mp4'] }, async (partials) => {
+      partials.linkOrCopy('mp4', captionResult.videoPath)
+      return { source: clip, captioned: captionResult.videoPath }
+    })
+    return { cut: cutResult, zoom: zoomResult, caption: captionResult, editedPath: edited.files.mp4 }
   },
   format: ({ editedPath }) => `Finished: ${editedPath}`,
 }

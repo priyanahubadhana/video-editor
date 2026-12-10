@@ -63,15 +63,9 @@ export async function runZoom({ video, cutList, strength, focus, output, ffmpeg,
   }
   const plan = planZoom(list.parts, { strength: strength ?? ZOOM_STRENGTHS.get(list.style) ?? DEFAULT_STRENGTH, focus })
 
-  const claim = output.claim(basename(video, extname(video)), 'zoom', ['mp4'])
-  try {
-    await ffmpeg.zoom(video, plan, claim.partialPath('mp4'), signal)
-  } catch (error) {
-    claim.abandon()
-    throw error
-  }
-  const files = claim.commit({ source: resolve(video), cutList: resolve(listPath), fps: info.fps, ...plan } satisfies ZoomFile)
-  const videoPath = files.artifacts['mp4']
-  if (videoPath === undefined) throw new Error('The render finished but left no video to commit')
-  return { plan, videoPath, planPath: files.jsonPath, ...trimmedIf(ffmpeg.videoSize(video)) }
+  const made = await output.produce({ base: basename(video, extname(video)), step: 'zoom', artifacts: ['mp4'] }, async (partials) => {
+    await ffmpeg.zoom(video, plan, partials.partialPath('mp4'), signal)
+    return { source: resolve(video), cutList: resolve(listPath), fps: info.fps, ...plan } satisfies ZoomFile
+  })
+  return { plan, videoPath: made.files.mp4, planPath: made.dataPath, ...trimmedIf(ffmpeg.videoSize(video)) }
 }

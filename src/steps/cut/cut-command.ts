@@ -41,21 +41,13 @@ export async function runCut({ clip, output, ffmpeg, settings, signal, onProgres
   if (parts.length === 0) throw new UserError(`${clip} has only silence, so there is nothing to keep.`, 1)
   const outputSeconds = parts.reduce((sum, part) => sum + part.end - part.start, 0)
 
-  const claim = output.claim(basename(clip, extname(clip)), 'cut', ['mp4'])
-  try {
-    await ffmpeg.render(clip, planRender(parts, { fps: info.fps }), claim.partialPath('mp4'), { ...(signal === undefined ? {} : { signal }), ...(onProgress === undefined ? {} : { onProgress }) })
-  } catch (error) {
-    claim.abandon()
-    throw error
-  }
-  const list: CutList = {
-    source: resolve(clip), style: settings.style, noiseDb: settings.noiseDb,
-    minSilence: settings.minSilence, padding: settings.padding, joinFadeSeconds: JOIN_FADE_SECONDS,
-    sourceSeconds: info.seconds, outputSeconds, parts,
-  }
-  const files = claim.commit(list)
-
-  const videoPath = files.artifacts['mp4']
-  if (videoPath === undefined) throw new Error('The render finished but left no video to commit')
-  return { list, videoPath, listPath: files.jsonPath, nothingToCut: info.seconds - outputSeconds < 1 / info.fps, ...trimmedIf(ffmpeg.videoSize(clip)) }
+  const made = await output.produce({ base: basename(clip, extname(clip)), step: 'cut', artifacts: ['mp4'] }, async (partials) => {
+    await ffmpeg.render(clip, planRender(parts, { fps: info.fps }), partials.partialPath('mp4'), { ...(signal === undefined ? {} : { signal }), ...(onProgress === undefined ? {} : { onProgress }) })
+    return {
+      source: resolve(clip), style: settings.style, noiseDb: settings.noiseDb,
+      minSilence: settings.minSilence, padding: settings.padding, joinFadeSeconds: JOIN_FADE_SECONDS,
+      sourceSeconds: info.seconds, outputSeconds, parts,
+    } satisfies CutList
+  })
+  return { list: made.data, videoPath: made.files.mp4, listPath: made.dataPath, nothingToCut: info.seconds - outputSeconds < 1 / info.fps, ...trimmedIf(ffmpeg.videoSize(clip)) }
 }

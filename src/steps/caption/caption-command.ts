@@ -1,8 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { CAPTIONS_TEMP_PREFIX } from '../../adapters/stale-temp.ts'
 import { trimmedIf } from '../../domain/video-size.ts'
-import { basename, extname, join, resolve } from 'node:path'
+import { basename, extname, resolve } from 'node:path'
 import type { Ffmpeg, SilenceOptions } from '../../adapters/ffmpeg.ts'
 import type { OutputFolder } from '../../adapters/output-folder.ts'
 import type { Transcriber } from '../../adapters/whisper.ts'
@@ -53,9 +50,8 @@ export async function runCaption({ video, output, ffmpeg, transcriber, signal, f
   if (!ffmpeg.hasAudio(video)) throw new UserError(`${video} has no audio track, so there is nothing to caption.`, 1)
   const size = ffmpeg.videoSize(video)
 
-  const work = mkdtempSync(join(tmpdir(), CAPTIONS_TEMP_PREFIX))
-  try {
-    const wav = join(work, 'audio.wav')
+  return output.withWorkFolder(async (work) => {
+    const wav = work.path('audio.wav')
     await ffmpeg.extractAudio(video, wav, signal)
     const heard = await transcriber.transcribe(wav, signal, extraWords)
     // Whisper's times run on over silences; the real speech edges come from silence detection on the same audio
@@ -63,23 +59,13 @@ export async function runCaption({ video, output, ffmpeg, transcriber, signal, f
     const spoken = words.filter((word) => word.filler !== true)
     if (spoken.length === 0) throw new UserError(`${video} has no speech I could hear, so there is nothing to caption.`, 1)
     const lines = groupLines(spoken, [...CHANNEL_TERMS, ...extraWords], captionPlacementFor(size).layout.limits)
-    const ass = join(work, 'captions.ass')
-    writeFileSync(ass, buildAss(lines, size))
+    const ass = work.writeText('captions.ass', buildAss(lines, size))
 
-    const claim = output.claim(basename(video, extname(video)), 'captioned', ['mp4', 'srt'], 'words.json')
-    try {
-      await ffmpeg.burnSubtitles(video, ass, FONTS_DIR, claim.partialPath('mp4'), signal)
-      claim.writeText('srt', toSrt(lines))
-    } catch (error) {
-      claim.abandon()
-      throw error
-    }
-    const files = claim.commit({ source: resolve(video), words, lines } satisfies WordsFile)
-    const videoPath = files.artifacts['mp4']
-    const srtPath = files.artifacts['srt']
-    if (videoPath === undefined || srtPath === undefined) throw new Error('The render finished but left no video or subtitles to commit')
-    return { videoPath, srtPath, wordsPath: files.jsonPath, wordCount: spoken.length, lineCount: lines.length, ...trimmedIf(size) }
-  } finally {
-    rmSync(work, { recursive: true, force: true })
-  }
+    const made = await output.produce({ base: basename(video, extname(video)), step: 'captioned', artifacts: ['mp4', 'srt'], dataExtension: 'words.json' }, async (partials) => {
+      await ffmpeg.burnSubtitles(video, ass, FONTS_DIR, partials.partialPath('mp4'), signal)
+      partials.writeText('srt', toSrt(lines))
+      return { source: resolve(video), words, lines } satisfies WordsFile
+    })
+    return { videoPath: made.files.mp4, srtPath: made.files.srt, wordsPath: made.dataPath, wordCount: spoken.length, lineCount: lines.length, ...trimmedIf(size) }
+  })
 }
