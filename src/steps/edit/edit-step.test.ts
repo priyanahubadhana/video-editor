@@ -98,4 +98,17 @@ describe('edit', () => {
     await expect(failure).rejects.toThrow(/Refusing to write into inbox/)
     expect(readdirSync(join(dir, 'inbox'))).toEqual([])
   })
+
+  it('refuses an --out that is a symlink into inbox/ (a different spelling of the same folder)', async () => {
+    const dir = tempDir()
+    mkdirSync(join(dir, 'inbox'))
+    symlinkSync(join(dir, 'inbox'), join(dir, 'harmless'))
+
+    const failure = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'harmless')]).run({
+      ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello'])),
+    })
+
+    await expect(failure).rejects.toThrow(/Refusing to write into inbox/)
+    expect(readdirSync(join(dir, 'inbox'))).toEqual([])
+  })
 })
