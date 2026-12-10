@@ -226,25 +226,40 @@ export type CaptionDoubt = 'two lines' | 'unusual position' | 'unsteady band' | 
 /** What one video's sampled frames show: captions, titles (boxed text that stays on screen too long to be captions), or neither. */
 export type CaptionReading = { readonly kind: 'captions'; readonly captions: CaptionsSeen } | { readonly kind: 'titles' } | { readonly kind: 'none' }
 
-/** The sampled frames read as captions, titles or neither; `secondsApart` is the time between samples. Pure. */
-export function readCaptions(frames: readonly (FrameCaption | undefined)[], size: { readonly width: number; readonly height: number }, secondsApart: number = SAMPLE_SECONDS): CaptionReading {
-  const captions = captionsSeen(frames, size)
-  return captions === undefined ? { kind: 'none' } : { kind: 'captions', captions }
-}
-
 /** The time between sampled frames when none is given: two a second. */
 export const SAMPLE_SECONDS = 0.5
 
-/** The captions of one video from what each sampled frame showed (undefined: no caption), or undefined when it shows none. Pure. */
+/** The captions of one video from what each sampled frame showed (undefined: no caption), sampled two a second; undefined when it shows none. Pure. */
 export function captionsSeen(frames: readonly (FrameCaption | undefined)[], size: { readonly width: number; readonly height: number }): CaptionsSeen | undefined {
+  const reading = readCaptions(frames, size)
+  return reading.kind === 'captions' ? reading.captions : undefined
+}
+
+/** Captions change every 1 to 3 s: boxed text whose typical stay on screen is longer is a title. */
+const LONGEST_CAPTION = 3
+
+/** The sampled frames, `secondsApart` apart, read as captions, titles or neither. Pure. */
+export function readCaptions(frames: readonly (FrameCaption | undefined)[], size: { readonly width: number; readonly height: number }, secondsApart: number = SAMPLE_SECONDS): CaptionReading {
   const middle = (caption: FrameCaption): number => (caption.top + caption.bottom) / 2 / size.height
   const any = frames.filter((frame): frame is FrameCaption => frame !== undefined)
   // a steady band: the boxes near the middle height of all of them
   const band = median(any.map(middle))
-  const found = any.filter((caption) => Math.abs(middle(caption) - band) <= STEADY)
-  if (found.length < Math.max(2, SHOWING * frames.length)) return undefined
+  const inBand = (frame: FrameCaption | undefined): frame is FrameCaption => frame !== undefined && Math.abs(middle(frame) - band) <= STEADY
+  const found = any.filter(inBand)
+  if (found.length < Math.max(2, SHOWING * frames.length)) return { kind: 'none' }
   // captions change as the words go by, so the box changes width; a sign or logo stays the same
-  if (new Set(found.map((caption) => Math.round((caption.right - caption.left) / (0.01 * size.width)))).size < 2) return undefined
+  const widthStep = (caption: FrameCaption): number => Math.round((caption.right - caption.left) / (0.01 * size.width))
+  if (new Set(found.map(widthStep)).size < 2) return { kind: 'none' }
+  // how long each caption stays: a run of samples in the band with the same width and words
+  const same = (a: FrameCaption, b: FrameCaption): boolean => widthStep(a) === widthStep(b) && a.words === b.words
+  const stays: number[] = []
+  frames.forEach((frame, i) => {
+    if (!inBand(frame)) return
+    const before = frames[i - 1]
+    if (inBand(before) && same(before, frame)) stays[stays.length - 1] = (stays[stays.length - 1] ?? 0) + secondsApart
+    else stays.push(secondsApart)
+  })
+  if (median(stays) > LONGEST_CAPTION) return { kind: 'titles' }
   const channel = (colours: readonly Rgb[]): Rgb => ({ r: median(colours.map((c) => c.r)), g: median(colours.map((c) => c.g)), b: median(colours.map((c) => c.b)) })
   // the text colour most frames agree on: a frame showing mostly the spoken word's colour is outvoted
   const agreeing = (colour: Rgb): Rgb[] => found.map((caption) => caption.text).filter((text) => near(text, colour, FLAT))
@@ -253,7 +268,7 @@ export function captionsSeen(frames: readonly (FrameCaption | undefined)[], size
   const doubts: CaptionDoubt[] = [
     ...(found.filter((caption) => caption.lines >= 2).length > found.length / 2 ? ['two lines' as const] : []),
   ]
-  return {
+  return { kind: 'captions', captions: {
     layout: size.height > size.width ? 'shorts' : 'landscape',
     centerY: median(found.map(middle)),
     size: median(found.map((caption) => caption.capPx)) / CAP_EM / size.height,
@@ -262,7 +277,7 @@ export function captionsSeen(frames: readonly (FrameCaption | undefined)[], size
     // the most words seen in at least one frame in ten
     wordsPerLine: Math.max(...counts.filter((count) => counts.filter((other) => other >= count).length >= 0.1 * counts.length)),
     ...(doubts.length === 0 ? {} : { doubts }),
-  }
+  } }
 }
 
 /** The middle value (the mean of the two middle ones for an even count); 0 for none. */
