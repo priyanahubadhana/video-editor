@@ -48,4 +48,9 @@ describe('captionsSeen', () => {
 
     expect(captionsSeen(frames, { width: 960, height: 540 })).toBeUndefined()
   })
+  it('sees no captions in a box whose writing never changes (a name sign or logo)', () => {
+    const frames = Array.from({ length: 6 }, () => seen({ words: 2 }))
+
+    expect(captionsSeen(frames, { width: 960, height: 540 })).toBeUndefined()
+  })
 })
