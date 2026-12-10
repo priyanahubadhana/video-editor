@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CaptionLine } from '../domain/caption-lines.ts'
+import { textWidthPx } from '../domain/caption-style.ts'
 import { buildAss } from './captions-ass.ts'
 
 const line = (text: string, start: number, end: number): CaptionLine => ({ text, start, end, words: [] })
@@ -27,5 +28,25 @@ describe('buildAss', () => {
       'Dialogue: 1,0:00:00.50,0:00:01.25,Caption,,0,0,0,,{\\an5\\pos(960,896)}Hey everyone,',
       'Dialogue: 1,1:02:05.00,1:02:06.00,Caption,,0,0,0,,{\\an5\\pos(960,896)}welcome back',
     ])
+  })
+
+  it('draws a cream pill behind each line, centred on the text and wider than it, same times', () => {
+    const ass = buildAss([line('welcome back', 3, 4)], HD)
+
+    const pills = ass.split('\n').filter((row) => row.startsWith('Dialogue: 0,'))
+    expect(pills).toHaveLength(1)
+    const [, start, end, text = ''] = /^Dialogue: 0,([^,]+),([^,]+),Caption,,0,0,0,,(.*)$/.exec(pills[0] ?? '') ?? []
+    expect([start, end]).toEqual(['0:00:03.00', '0:00:04.00'])
+    expect(text).toContain('\\1c&HE1F0F7&') // cream #F7F0E1
+    const [left, top] = /\\pos\((-?\d+),(-?\d+)\)/.exec(text)?.slice(1).map(Number) ?? []
+    const drawing = text.slice(text.indexOf('}') + 1)
+    const xs = [...drawing.matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
+    const ys = [...drawing.matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[2]))
+    const width = Math.max(...xs) - Math.min(...xs)
+    const height = Math.max(...ys) - Math.min(...ys)
+    expect(width).toBeGreaterThan(textWidthPx('welcome back', 72) + 40)
+    expect((left ?? 0) + Math.min(...xs) + width / 2).toBeCloseTo(960, -1)
+    expect((top ?? 0) + Math.min(...ys) + height / 2).toBeCloseTo(896, -1)
+    expect(height).toBeGreaterThan(72)
   })
 })
