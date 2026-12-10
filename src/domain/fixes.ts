@@ -28,7 +28,7 @@ const matchesAt = (words: readonly Word[], at: number, fix: Fix): boolean =>
   fix.wrong.every((token, k) => {
     const word = words[at + k]
     const next = words[at + k + 1]
-    return word !== undefined && edges(word.text).core.toLowerCase() === token && (k === fix.wrong.length - 1 || (next !== undefined && !breaksBetween(word, next)))
+    return word !== undefined && edges(word.text.normalize('NFC')).core.toLowerCase() === token && (k === fix.wrong.length - 1 || (next !== undefined && !breaksBetween(word, next)))
   })
 
 /** Applies the fixes to the words: case-insensitive, whole words, wrong may be several words. At each place the first fix in the list that fits wins. Pure. */
