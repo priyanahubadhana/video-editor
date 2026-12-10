@@ -33,6 +33,7 @@ describe('parseStyle refusals', () => {
     ['a missing section', sampleWith('zoom', undefined), 'warm.json: zoom is missing'],
     ['a misspelt field (never silently defaulted)', sampleWith('cut.paddding', 0.15), 'warm.json: cut.paddding is not a style field'],
     ['an id with spaces or capitals', sampleWith('id', 'My Style'), 'warm.json: id must be a short name'],
+    ['an id that is a built-in style\'s name (the cut list could not tell them apart)', sampleWith('id', 'punchy'), 'warm.json: id must not be calm, normal or punchy'],
     ['a noise floor above 0 dB', sampleWith('cut.noiseDb', 3), 'warm.json: cut.noiseDb must be a number from -90 to 0'],
     ['a zero minimum silence', sampleWith('cut.minSilence', 0), 'warm.json: cut.minSilence must be a number above 0'],
     ['a number written as text', sampleWith('cut.padding', '0.1'), 'warm.json: cut.padding must be a number from 0 to 2'],
