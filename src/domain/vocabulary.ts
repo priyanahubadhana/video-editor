@@ -15,3 +15,9 @@ export function parseVocabulary(text: string, fileName: string): string[] {
     return content.split(/\s+/).join(' ')
   })
 }
+
+/** The prompt text that tells Whisper which words to expect: the channel's words, then the owner's extra ones. */
+export function whisperPrompt(extraWords: readonly string[] = []): string {
+  const [name = '', ...rest] = CHANNEL_TERMS
+  return `${name}. ${rest.join(', ')}.${extraWords.length === 0 ? '' : ` ${extraWords.join(', ')}.`}`
+}
