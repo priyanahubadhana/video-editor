@@ -54,6 +54,33 @@ describe('learnStep.run', () => {
   })
 })
 
+/**
+ * A fake ffmpeg for a 30 s reference edited with a small punch-in: the same cuts and pauses as calmReference, each a `strength` punch-in,
+ * which scdet scores `score` (0 to 100) from one frame to the next: a cut is only found when asked for changes at or under that score.
+ */
+function smallZoomReference(strength: number, score: number, overrides: Partial<Ffmpeg> = {}): Ffmpeg {
+  const cuts = [5.2, 10.1, 20.04]
+  return calmReference({
+    shotChanges: (_clip, threshold) => (threshold <= score ? cuts : []),
+    greyFrame: (_clip, seconds) => (cuts.some((cut) => seconds > cut - 1 / FPS && seconds <= cut) ? sceneFrame(strength) : sceneFrame()),
+    ...overrides,
+  })
+}
+
+describe('learnStep.run finds cuts that only a small punch-in shows', () => {
+  const tempDir = useTempDirs('learn-small-')
+
+  it('learns a 3% punch-in that scdet scores well under a hard cut', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    const env: StepEnv = { ffmpeg: smallZoomReference(1.03, 1), outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    const { preset } = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect({ cut: preset.cut, zoom: preset.zoom }).toEqual({ cut: { minSilence: 0.75, padding: 0.2 }, zoom: { strength: 1.03 } })
+  })
+})
+
 describe('learnStep.run with videos it cannot use', () => {
   const tempDir = useTempDirs('learn-skip-')
 
