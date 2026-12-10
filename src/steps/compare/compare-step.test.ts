@@ -77,6 +77,14 @@ describe('compareStep.run', () => {
     expect(readdirSync(dir).sort()).toEqual(['mine.mp4'])
   })
 
+  it('scores a video whose frames show no captions as "no captions", not "not seen"', async () => {
+    const { video, env } = setup()
+
+    const { comparison } = await compareStep.run(parseStepArgs(compareStep, [video, '--style', 'calm']), env)
+
+    expect(comparison.rows.find((row) => row.what === 'caption height')).toMatchObject({ video: 'no captions', verdict: 'add captions' })
+  })
+
   it('gives two compares running at once different report names', async () => {
     const { dir, video, env } = setup()
     const args = parseStepArgs(compareStep, [video, '--style', 'calm', '--out', join(dir, 'reports')])
