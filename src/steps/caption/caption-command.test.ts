@@ -112,6 +112,19 @@ describe('runCaption fixes', () => {
   })
 })
 
+describe('runCaption fixes that produce a filler-like word', () => {
+  it('shows the word in the captions: the owner asked for it', async () => {
+    const output = fakeOutputFolder<WordsFile>()
+
+    await runCaption({
+      video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ detectSilence: () => [] }), fixes: parseFixes('hum => Hmm', 'fixes.txt'),
+      transcriber: fakeTranscriber(spoken(['So', 'hum', 'we', 'begin.'])),
+    })
+
+    expect(output.saved[0]?.words.map((word) => [word.text, word.filler === true])).toEqual([['So', false], ['Hmm', false], ['we', false], ['begin.', false]])
+  })
+})
+
 describe('runCaption vocabulary', () => {
   it('tells the transcriber the extra words and keeps the channel name and the extra phrases on one line', async () => {
     const output = fakeOutputFolder<WordsFile>()
