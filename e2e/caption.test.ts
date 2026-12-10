@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
@@ -5,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { probeSeconds, makeClip } from '../src/testing/make-clip.ts'
 import { writeFakeModel, writeFakeTranscriber } from '../src/testing/fake-transcriber.ts'
 import { spoken } from '../src/testing/words.ts'
-import { caption, useTempDirs } from '../src/testing/run-cli.ts'
+import { caption, cliPath, useTempDirs } from '../src/testing/run-cli.ts'
 
 describe('caption command end to end (fake transcriber)', () => {
   const tempDir = useTempDirs('caption-e2e-')
@@ -65,5 +66,21 @@ describe('caption command end to end (fake transcriber)', () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('Refusing to write into inbox/')
     expect(readdirSync(join(dir, 'inbox'))).toEqual([])
+  })
+
+  it('never overwrites: a second run gets the -2 names and the first files stay as they were', () => {
+    const { dir, video, env } = setup()
+    caption(dir, video, env)
+    const first = readFileSync(join(dir, 'out/talk.cut.captioned.srt'), 'utf8')
+
+    const second = caption(dir, video, { ...env, VE_PYTHON: writeFakeTranscriber(dir, spoken(['Other'])) })
+
+    expect(second.status, second.stderr).toBe(0)
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual([
+      'talk.cut.captioned-2.json', 'talk.cut.captioned-2.mp4', 'talk.cut.captioned-2.srt',
+      'talk.cut.captioned.json', 'talk.cut.captioned.mp4', 'talk.cut.captioned.srt',
+    ])
+    expect(readFileSync(join(dir, 'out/talk.cut.captioned.srt'), 'utf8')).toBe(first)
+    expect(readFileSync(join(dir, 'out/talk.cut.captioned-2.srt'), 'utf8')).toContain('Other')
   })
 })
