@@ -68,7 +68,7 @@ describe('cutStep.usage', () => {
 describe('cutStep.parse with a style preset file', () => {
   it('reads a .json preset given to --style: the cut uses its numbers and saves its id as the style', () => {
     expect(parseStepArgs(cutStep, ['talk.mp4', '--style', SAMPLE_STYLE_PATH])).toEqual({
-      clip: 'talk.mp4', settings: { style: 'warm', noiseDb: -38, minSilence: 0.6, padding: 0.15 }, outDir: 'out',
+      clip: 'talk.mp4', settings: { style: 'warm', noiseDb: -38, minSilence: 0.6, padding: 0.15, zoomStrength: 1.1 }, outDir: 'out',
     })
   })
 })

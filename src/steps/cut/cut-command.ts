@@ -42,7 +42,7 @@ export async function runCut(clip: string, { settings, outDir }: CutOptions, { f
     await ffmpeg.render(clip, planRender(parts, { fps: info.fps }), partials.partialPath('mp4'), { ...(signal === undefined ? {} : { signal }), ...(onProgress === undefined ? {} : { onProgress }) })
     return {
       source: resolve(clip), style: settings.style, noiseDb: settings.noiseDb,
-      minSilence: settings.minSilence, padding: settings.padding, joinFadeSeconds: JOIN_FADE_SECONDS,
+      minSilence: settings.minSilence, padding: settings.padding, joinFadeSeconds: JOIN_FADE_SECONDS, zoomStrength: settings.zoomStrength,
       sourceSeconds: info.seconds, outputSeconds, parts,
     } satisfies CutList
   })
