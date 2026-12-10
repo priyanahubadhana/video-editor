@@ -161,4 +161,16 @@ describe('buildAss', () => {
     expect(x + Math.max(...xs)).toBeCloseTo(lineLeft + textWidthPx('Hey everyone', 72), -1)
     expect(x + Math.max(...xs)).toBeLessThan(lineLeft + textWidthPx('Hey everyone,', 72) - 10)
   })
+
+  it('puts the underline below the font\'s descender line (so y and p never touch it), 6% of the font size thick', () => {
+    const words = [{ text: 'everyone', start: 0, end: 1 }]
+    const ass = buildAss([{ text: 'everyone', start: 0, end: 1, words }], HD)
+
+    const bar = ass.split('\n').find((row) => row.includes('\\1c&HF4CCD9&')) ?? ''
+    const [, y = 0] = /\\pos\((-?\d+),(-?\d+)\)/.exec(bar)?.slice(1).map(Number) ?? []
+    const ys = [...bar.slice(bar.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[2]))
+    const baseline = 896 + (0.95 - 1.24 / 2) * 72 // text middle is the line box's middle; baseline sits 0.95 em below the box top
+    expect(y).toBeGreaterThanOrEqual(baseline + 0.29 * 72) // the font's descent
+    expect((Math.max(...ys) - Math.min(...ys)) / 72).toBeCloseTo(0.06, 2)
+  })
 })
