@@ -278,4 +278,12 @@ describe('buildAss', () => {
     expect(spot.pillRight).toBeLessThanOrEqual(769) // 830/1080 of 1000
     expect((spot.pillLeft + spot.pillRight) / 2).toBeCloseTo(435, -1)
   })
+
+  it('keeps pills inside x 110 to 830, centred at 470, on 1080x1920', () => {
+    const spot = placed(buildAss([line('Supercalifragilistic', 0, 1)], { width: 1080, height: 1920 }))
+
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(110)
+    expect(spot.pillRight).toBeLessThanOrEqual(830)
+    expect((spot.pillLeft + spot.pillRight) / 2).toBeCloseTo(470, -1)
+  })
 })
