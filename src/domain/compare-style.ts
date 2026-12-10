@@ -90,3 +90,17 @@ export function compareText(videoName: string, styleId: string, { rows, score }:
   const lines = table.map((line) => line.map((cell, column) => (column === 3 ? cell : cell.padEnd(widths[column] ?? 0))).join(''))
   return [`${videoName} against ${styleId}: ${score === undefined ? 'no score (nothing could be measured)' : `${score} out of 100`}`, '', ...lines].join('\n')
 }
+
+/** The comparison as a Markdown report: a heading, the score and a table. Pure. */
+export function compareMarkdown(videoName: string, styleId: string, { rows, score }: Comparison): string {
+  return [
+    `# Compare: ${videoName} against ${styleId}`,
+    '',
+    score === undefined ? 'No score: nothing could be measured.' : `Score: ${score} out of 100.`,
+    '',
+    '| What | Style | This video | Verdict |',
+    '| --- | --- | --- | --- |',
+    ...rows.map((each) => `| ${each.what} | ${each.style} | ${each.video} | ${each.verdict} |`),
+    '',
+  ].join('\n')
+}

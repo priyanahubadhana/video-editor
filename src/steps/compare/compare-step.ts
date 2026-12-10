@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
-import { basename } from 'node:path'
-import { compare, compareText, type Comparison } from '../../domain/compare-style.ts'
+import { basename, extname } from 'node:path'
+import { compare, compareMarkdown, compareText, type Comparison } from '../../domain/compare-style.ts'
 import type { Style } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { FLAG_HELP, outDirFrom, styleFrom, styleHelp, styleUsage } from '../flags.ts'
@@ -32,10 +32,19 @@ export const compareStep: Step<CompareArgs, CompareResult> = {
     if (!isFile) throw new UserError(`I cannot read the video ${video}. Check the path.`, 1)
     return { video, style: styleFrom(flags), outDir: flags.has('--out') ? outDirFrom(flags) : 'out', writeReport: flags.has('--out') }
   },
-  async run({ video, style }, env) {
-    const measures = await env.outputFolder('out').withWorkFolder((work) => measureVideo(video, work, env))
+  async run({ video, style, outDir, writeReport }, env) {
+    const output = env.outputFolder(outDir)
+    // refused before any measuring, so a wrong --out costs nothing
+    if (writeReport) output.assertWritable()
+    const measures = await output.withWorkFolder((work) => measureVideo(video, work, env))
     const comparison = compare(measures, style)
-    return { comparison, text: compareText(basename(video), style.id, comparison) }
+    const text = compareText(basename(video), style.id, comparison)
+    if (!writeReport) return { comparison, text }
+    const made = await output.produce({ base: basename(video, extname(video)), step: 'compare', artifacts: ['md'] }, async (partials) => {
+      partials.writeText('md', compareMarkdown(basename(video), style.id, comparison))
+      return comparison
+    })
+    return { comparison, text, reportPath: made.files.md }
   },
-  format: ({ text }) => text,
+  format: ({ text, reportPath }) => (reportPath === undefined ? text : `${text}\n\nReport: ${reportPath}`),
 }
