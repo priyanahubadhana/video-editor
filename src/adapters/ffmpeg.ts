@@ -2,7 +2,7 @@ import { isRecord } from '../domain/is-record.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { WORK_TEMP_PREFIX } from './stale-temp.ts'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 import { evenSize, type VideoSize } from '../domain/video-size.ts'
@@ -194,7 +194,19 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       if (!Number.isFinite(lufs)) throw new Error(`Cannot read the loudness of ${clip}: ffmpeg gave no summary`)
       return lufs
     },
-    greyFrame(_clip, _seconds, size) { return { ...size, pixels: new Uint8Array(size.width * size.height) } },
+    greyFrame(clip, seconds, { width, height }) {
+      // raw bytes cannot come back through the tool's text output, so they go through a private work file
+      const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
+      try {
+        const raw = join(work, 'frame.gray')
+        run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(seconds), '-i', clip, '-map', '0:v:0', '-frames:v', '1', '-vf', `scale=${width}:${height}:flags=area,format=gray`, '-f', 'rawvideo', raw])
+        const pixels = new Uint8Array(readFileSync(raw))
+        if (pixels.length !== width * height) throw new Error(`Cannot read the frame at ${seconds} s of ${clip}: got ${pixels.length} bytes, not ${width * height}`)
+        return { width, height, pixels }
+      } finally {
+        rmSync(work, { recursive: true, force: true })
+      }
+    },
     async extractAudio(clip, wav, signal) {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
     },
