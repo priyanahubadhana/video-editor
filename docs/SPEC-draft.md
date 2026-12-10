@@ -72,3 +72,16 @@ Drop raw footage into an "Inbox" folder and say "edit it" (or click one button).
 4. Where should the code live: a new private repo "video-editor" (my pick) or inside learning-notes?
 5. OK to install free tools on your PC (Python, ffmpeg, Whisper)?
 6. Your brand: name, colours, font, logo file?
+
+## Owner additions (10 Dec 2026)
+
+- **One-click AI editing driven by Claude.** The end goal is a Claude skill (`/edit-video`) and later a button: drop clips, say the style, Claude runs the whole pipeline, checks its own output (frames, loudness, sync) and hands back the video and thumbnails.
+- **Every pro feature, high quality.** The pro list we build toward, in order:
+  1. Cuts: silence (feature 1), filler words and retakes (Whisper), J and L cuts (sound leads or trails the picture).
+  2. Transitions and fades: audio micro-fades at every join (feature 1, ticket 04), video dip-to-black / crossfade / whip-pan / zoom transitions, fade in and out at start and end.
+  3. Audio: Adobe Enhance Speech, loudness to -14 LUFS for YouTube, music bed with auto-ducking under speech, SFX on cuts (whoosh, pop).
+  4. Look: auto colour balance and a light creator grade per style, optional LUT, sharpening, 4K/1080p/vertical exports.
+  5. Motion: punch-in zooms on emphasis, smooth Ken Burns on stills, animated word captions, lower thirds, text pop-ups, progress bar.
+  6. B-roll and screen: stock or own b-roll on key words, screen-recording layouts (Matt style).
+  7. Thumbnail: best face frame, background removal, auto tone, bold 3–4 word title, 2–3 variants.
+- Quality bar for every feature: frame-accurate, no clicks, audio and video in sync, export settings YouTube recommends.
