@@ -14,4 +14,10 @@ describe('groupLines', () => {
 
     expect(lines.map((line) => line.text)).toEqual(['wonderful tutorials', 'today'])
   })
+
+  it('ends a line after a word that ends a sentence (. ? !)', () => {
+    const lines = groupLines(spoken(['Go.', 'Then', 'why?', 'Now', 'wow!', 'ok']))
+
+    expect(lines.map((line) => line.text)).toEqual(['Go.', 'Then why?', 'Now wow!', 'ok'])
+  })
 })
