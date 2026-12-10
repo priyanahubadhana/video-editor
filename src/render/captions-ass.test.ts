@@ -49,4 +49,15 @@ describe('buildAss', () => {
     expect((top ?? 0) + Math.min(...ys) + height / 2).toBeCloseTo(896, -1)
     expect(height).toBeGreaterThan(72)
   })
+
+  it('turns the spoken word violet exactly while it is spoken, ink otherwise', () => {
+    const words = [{ text: 'welcome', start: 1, end: 1.4 }, { text: 'back', start: 1.5, end: 1.9 }]
+    const ass = buildAss([{ text: 'welcome back', start: 1, end: 2, words }], HD)
+
+    const lit = ass.split('\n').filter((row) => row.startsWith('Dialogue: 1,') && row.includes('\\1c&H66353A&')) // violet #3A3566, written blue-green-red
+    expect(lit.map((row) => [...row.split(',').slice(1, 3), /\\1c&H66353A&\}(\w+)/.exec(row)?.[1]])).toEqual([
+      ['0:00:01.00', '0:00:01.40', 'welcome'],
+      ['0:00:01.50', '0:00:01.90', 'back'],
+    ])
+  })
 })
