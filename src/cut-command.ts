@@ -1,16 +1,13 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve, sep } from 'node:path'
+import { CutError } from './cut-error.ts'
 import type { Ffmpeg } from './ffmpeg.ts'
 import { planCuts } from './planner/plan-cuts.ts'
 import { snapToFrames } from './planner/snap-to-frames.ts'
 import { parseSilences } from './silence/parse-silences.ts'
 import type { CutSettings, CutStyleName } from './settings.ts'
 
-/** A failure the owner should read about: 1 = bad input, 2 = ffmpeg failed. */
-export class CutError extends Error {
-  readonly exitCode: 1 | 2
-  constructor(message: string, exitCode: 1 | 2) { super(message); this.exitCode = exitCode }
-}
+export { CutError }
 
 export interface CutList {
   readonly source: string
