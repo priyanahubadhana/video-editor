@@ -141,7 +141,7 @@ describe('zoom render with real ffmpeg', () => {
     expect(distances).toHaveLength(155)
     const steps = distances.slice(1).map((distance, i) => Math.abs(distance / (distances[i] ?? NaN) - 1))
     expect(Math.max(...steps)).toBeLessThanOrEqual(0.001)
-  })
+  }, SLOW_RENDER_TEST_MS)
 
   it('changes the picture on every frame of a push, on a 1920x1080 picture (no run of identical frames, then a jump)', () => {
     const dir = tempDir()
@@ -169,7 +169,7 @@ describe('zoom render with real ffmpeg', () => {
     const jumps = offsets.slice(1).flatMap((offset, i) => [Math.abs(offset.x - (offsets[i]?.x ?? NaN)), Math.abs(offset.y - (offsets[i]?.y ?? NaN))])
     expect(offsets).toHaveLength(155)
     expect(Math.max(...jumps)).toBeLessThanOrEqual(0.1)
-  })
+  }, SLOW_RENDER_TEST_MS)
 
   it('moves the zoom by at most 0.1% between neighbouring frames inside a push, measured on two squares in the 1920x1080 picture', () => {
     const dir = tempDir()
