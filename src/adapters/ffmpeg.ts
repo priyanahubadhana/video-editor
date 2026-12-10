@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { WORK_TEMP_PREFIX } from './stale-temp.ts'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { UserError } from '../domain/user-error.ts'
+import { SetupError, UserError } from '../domain/user-error.ts'
 import { evenSize, type VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
 import type { GreyFrame } from '../domain/punch-in.ts'
@@ -87,13 +87,14 @@ export type RunToolAsync = (tool: 'ffmpeg', args: readonly string[], signal?: Ab
 /** How a tool that ended without an exit code is described. */
 const stoppedBy = (tool: string, signal: NodeJS.Signals): string => `${tool} was stopped by signal ${signal}`
 
+/** A tool that could not be started: this machine's problem (missing, or not runnable), whatever the clip. */
+const couldNotRun = (tool: string, error: Error): SetupError =>
+  new SetupError('code' in error && error.code === 'ENOENT' ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${error.message}`)
+
 /** Runs one tool; a missing tool or a non-zero exit becomes a UserError (exit 2) with the tool's last stderr lines. */
 const spawnTool: RunTool = (tool, args) => {
   const result = spawnSync(tool, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  if (result.error !== undefined) {
-    const missing = 'code' in result.error && result.error.code === 'ENOENT'
-    throw new UserError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${result.error.message}`, 2)
-  }
+  if (result.error !== undefined) throw couldNotRun(tool, result.error)
   if (result.signal !== null) throw new UserError(stoppedBy(tool, result.signal), 2)
   if (result.status !== 0) {
     const tail = result.stderr.trim().split('\n').slice(-5).join('\n')
@@ -109,8 +110,7 @@ const spawnToolAsync: RunToolAsync = (tool, args, signal) => new Promise((done, 
   child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-4000) })
   child.on('error', (error) => {
     if (stop.handleError(error)) return
-    const missing = 'code' in error && error.code === 'ENOENT'
-    fail(new UserError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${error.message}`, 2))
+    fail(couldNotRun(tool, error))
   })
   child.on('close', (status, killedBy) => {
     if (stop.wasStopped()) return fail(new UserError(`${tool} was stopped before it finished.`, 2))
