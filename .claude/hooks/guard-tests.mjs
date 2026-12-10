@@ -33,15 +33,28 @@ if (d.tool_name === 'Bash') {
     if (/^\.scratch-out(\/|$)/.test(f)) return false
     return testPathRe.test(f) || /(^|\/)(e2e|tests?)\/?$/.test(f) || /\*\.(spec|test)\b/.test(f)
   }
+  const root = process.env.CLAUDE_PROJECT_DIR || d.cwd || process.cwd()
+  const exists = (f) => [root, d.cwd, process.cwd()].some((b) => b && existsSync(`${String(b).replace(/\\/g, '/')}/${f}`)) || existsSync(f)
   const GONE = /^(rm|unlink|del|erase|rmdir|rd|remove-item|ri|mv|move|truncate|shred)$/
   const bad = commands(c).some(({ w }) => {
     if (!w.length) return false
     const c0 = w[0].replace(/\\/g, '/').split('/').pop().toLowerCase().replace(/\.exe$/, '')
     const rest = w.slice(1)
     const anyTest = rest.some(isTest)
-    if (GONE.test(c0) && anyTest) return true
+    // mv of non-test files that happen to live under e2e/ (fixtures) is fine.
+    const strict = (x) => isTest(x) && (/\.(spec|test)\.|(playwright|vitest)\.config|src\/testing\//.test(String(x).replace(/\\/g, '/')) || !/\.[a-z0-9]+$/i.test(x))
+    if (/^(mv|move)$/.test(c0) ? rest.some(strict) : GONE.test(c0) && anyTest) return true
     // Copying over a test (cp /dev/null x.test.ts): the destination is the last word.
-    if (/^(cp|copy|install|rsync|ln)$/.test(c0) && isTest(rest[rest.length - 1] || '')) return true
+    // Copying a test to a NEW file (a template) is fine; over an existing one, or from a non-test, is not.
+    if (/^(cp|copy|install|rsync|ln)$/.test(c0)) {
+      const plain = rest.filter((x) => !x.startsWith('-'))
+      const ti = rest.findIndex((x) => x === '-t' || /^--target-directory(=|$)/.test(x))
+      const dest = ti >= 0 ? (rest[ti].includes('=') ? rest[ti].split('=').slice(1).join('=') : rest[ti + 1]) : plain[plain.length - 1]
+      if (dest && isTest(dest)) {
+        const fromTest = plain.length >= 2 && plain.slice(0, -1).every(isTest)
+        if (!(c0 === 'cp' && ti < 0 && fromTest && !exists(dest))) return true
+      }
+    }
     if (c0 === 'tee' && anyTest) return true
     if (c0 === 'dd' && rest.some((x) => /^of=/.test(x) && isTest(x.slice(3)))) return true
     if (/^(sed|perl)$/.test(c0) && rest.some((x) => /^-[a-z]*i/.test(x)) && anyTest) return true

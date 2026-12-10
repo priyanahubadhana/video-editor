@@ -22,7 +22,7 @@ const readProject = (rel) => {
   return ''
 }
 
-const isInbox = (x) => /^inbox(\/|$)/.test(N(String(x).replace(/^[a-z-]+=/i, '')))
+const isInbox = (x) => /^inbox(\/|$)/.test(N(String(x).replace(/^[a-z-]+=/i, '').replace(/^file:(\/\/)?/i, '')))
 // Destination of cp/mv/install/rsync: the -t / --target-directory value, else the last non-option word.
 const destOf = (rest) => {
   const i = rest.findIndex((x) => x === '-t' || /^--target-directory(=|$)/.test(x))
@@ -87,7 +87,7 @@ function checkBash(w) {
   }
   if (/^(rm|unlink|del|erase|rmdir|rd|mv|move|truncate|remove-item|ri|shred)$/.test(c0) && rest.some(isInbox))
     fail('this deletes or moves raw footage in inbox/.')
-  if (/^(cp|copy|install|ln|rsync)$/.test(c0) && isInbox(rest[rest.length - 1]))
+  if (/^(cp|copy|install|ln|rsync|mv|move)$/.test(c0) && isInbox(destOf(rest)))
     fail('this copies over a file in inbox/, the raw footage folder.')
   if (c0 === 'tee' && rest.some(isInbox)) fail('this writes into inbox/, the raw footage folder.')
   if (c0 === 'dd' && rest.some((x) => /^of=/.test(x) && isInbox(x))) fail('this writes into inbox/, the raw footage folder.')
