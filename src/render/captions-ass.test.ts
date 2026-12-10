@@ -286,4 +286,14 @@ describe('buildAss', () => {
     expect(spot.pillRight).toBeLessThanOrEqual(830)
     expect((spot.pillLeft + spot.pillRight) / 2).toBeCloseTo(470, -1)
   })
+
+  it('never wraps on a landscape frame: a line too long for the band shrinks into one pill', () => {
+    const ass = buildAss([line('Supercalifragilistic expialidocious and then some more words here', 0, 1)], HD)
+
+    const rows = ass.split('\n')
+    expect(rows.filter((r) => r.startsWith('Dialogue: 0,'))).toHaveLength(1)
+    const spot = placed(ass)
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(96)
+    expect(spot.pillRight).toBeLessThanOrEqual(1824)
+  })
 })
