@@ -18,4 +18,10 @@ describe('compare', () => {
 
     expect(rows.find((row) => row.what === 'pause kept at a cut')?.verdict).toBe('pauses much shorter')
   })
+
+  it('says "zoom a bit big" for punch-ins somewhat closer than the style\'s', () => {
+    const { rows } = compare({ ...video([0.4]), punches: [1.08, 1.08] }, CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'punch-in zoom')).toMatchObject({ style: '6% closer', video: '8% closer', verdict: 'zoom a bit big' })
+  })
 })
