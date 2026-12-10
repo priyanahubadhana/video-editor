@@ -32,6 +32,12 @@ Tests:
 - Shared test data goes in `src/testing/` (grep before writing a new helper).
 - Before a new name (file, type, helper), grep for it first.
 
+Lessons from the silence cutter (10 Dec):
+- Any code that writes a file: test the path attacks: a symlink to a protected folder, upper/lower case (Windows), `..`, and two runs at once (claim names atomically, never `-y` or plain overwrite).
+- A test that passes on its first run proves nothing yet: break the code on purpose, see red, restore, and say so in the report.
+- A first red of "module not found" doesn't count: stub the module so the first red fails on an assertion.
+- One test per red commit. Two tests in one step is the most common slip.
+
 Stop and report (do not guess) when: the ticket is unclear; a file outside the ticket must change in a way the brief did not name; anything costs money, needs a login or uses a connector (Adobe, Drive); anything could touch `inbox/` or lose data; a red test survives 2 tries (paste the log lines).
 
 "PUSH BLOCKED by the push guard: <step>" means a local check failed: read it, fix the cause, push again. Never bypass it.

@@ -48,3 +48,18 @@ Format: step · what happened · problem → fix → did it work · severity (hi
 - Fix round: 5/5 fixed, red first each, 18 tests, ~1 min. Builder: "the clamp test passed by accident until I picked 6.03 s" (good: it noticed a test that couldn't fail).
 - **High (lost work risk):** builder and manager share one working copy. My uncommitted edit to ticket 03 was swept into the builder's branch commit even though the brief said "don't touch .scratch/", then conflicted at merge. Nothing lost this time (I resolved it), but the method has no rule for this. → fix: each builder gets its own `git worktree` (pstack's implement-spec does this), or the manager commits before starting a builder. Applying the second now.
 - Merge gate: full suite 18/18, typecheck clean after merging 01.
+
+### Build, tickets 02–04
+- **High (guards not live):** I probed the test guard live (`rm …/e2e/x.test.ts`): it ran. The project's hooks only load when Claude Code starts at the repo root, so in this session neither I nor any builder was guarded. Nothing bad happened, but nothing would have stopped it. → built `scripts/sandbox/replay-guards.mjs` (a lever): replays guard-tests over a branch's diff at merge time; proven to catch a `.skip` (exit 2). Every merge since ran it: 0 blocks. Suggest: make the replay part of the merge step in the original, since cloud and sub-folder sessions are common.
+- Ticket 02: 5/5 lines, red-first on assertions every time (the brief's new "stub first" line worked). Builder found a spec bug: "drop bits < 0.15 s after padding" can never fire; it measured before padding. Reviewer agreed → logged; spec, ticket and grilling corrected. **Good:** the process fixed its own spec.
+- Ticket 02 review: FAIL with small items, including one that predicted a future break (tests rereading the same output file would go red once ticket 03 adds never-overwrite). Fixed before 03 merged; 03 then merged clean. **Good:** cheap foresight.
+- Tickets 03 and 04 ran **in parallel in separate git worktrees** (the fix for the ticket-01 shared-copy problem). Merged with no conflict at all; 51/51 after both. On a 4-core / 15 GB machine, two ffmpeg-heavy builders ran fine (night test's 2-core machine ran out of memory).
+- Ticket 03 review: **FAIL on data safety, found only by the reviewer's real run:** a symlinked out/ wrote into inbox/; `Inbox`/`INBOX` slipped past on Windows; 3 runs at once overwrote each other. None of these were in the ticket or the builder's tests. Fixed test-first (48/48), and a "path attacks" lesson added to builder.md.
+- Ticket 04 review: PASS; measured clean joins (peak 0.002 vs hum 0.0125, A/V equal over 20 joins). Pro note: linear 10 ms fades make a 20 ms dip; a crossfade is the studio upgrade (logged).
+- Repeated slip: several "acceptance" tests passed on their first run (the behaviour already existed or the setup couldn't show the bug). Builders proved them by sabotage. /tdd has no step for this · medium: suggest a `/tdd` line "if the new test is green at once, break the code, see red, restore, and say so"; and a tiny `scripts/mutate.mjs` could automate it.
+- Acceptance-line mismatch: ticket 04's "click at a join" can't happen with padding (joins sit in silence), so the builder had to invent a "hum as pause" clip · low: tickets written before the planner existed can describe impossible states; the reviewer should flag those.
+
+### Changes to the copy (continued)
+- builder.md: "Lessons from the silence cutter" (path attacks; green-at-once tests; stub first; one test per red commit).
+- reviewer.md: "One real run", "Fail or pass" (a real bug = FAIL), "manager records findings", 300-word limit.
+- scripts/sandbox/replay-guards.mjs: new.
