@@ -43,4 +43,11 @@ describe('groupLines', () => {
     const times = lines.map((line) => [line.start, line.end].map((time) => Math.round(time * 1000) / 1000))
     expect(times).toEqual([[1, 1.3], [1.3, 1.8], [1.9, 2.4], [5, 5.5]])
   })
+
+  it('never holds a line more than 0.3 s past the end of its last word, even a very short one', () => {
+    const lines = groupLines([{ text: 'a', start: 1, end: 1.1 }])
+
+    expect(lines[0]?.end).toBeCloseTo(1.4, 9)
+  })
 })
+
