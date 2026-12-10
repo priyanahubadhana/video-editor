@@ -1,11 +1,13 @@
 import { mkdirSync, readFileSync, symlinkSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
 import type { Transcriber } from '../../adapters/whisper.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import { fakeFfmpeg, fakeTranscriber, isZoomPass, subtitlesIn } from '../../testing/fakes.ts'
-import type { ZoomFile } from '../zoom/zoom-command.ts'
+import { parseCutList } from '../../domain/cut-list.ts'
+import { DEFAULT_FOCUS, planZoom } from '../../domain/zoom-plan.ts'
+import { zoomFilter } from '../../render/zoom-filter.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { spoken } from '../../testing/words.ts'
 import { parseArgs } from '../../parse-args.ts'
@@ -54,12 +56,24 @@ describe('edit', () => {
   })
 
   it('follows --style: the cut uses the style and the zoom strength is the style\'s strength', async () => {
-    const { dir } = await runEdit(['--style', 'punchy'])
-    // the zoom pass renders the plan it saves; the saved plan says which strength it zoomed by
-    const strengths: number[] = [(JSON.parse(readFileSync(join(dir, 'out', 'talk.cut.zoom.json'), 'utf8')) as ZoomFile).strength]
+    const passes: (readonly string[])[] = []
+    const ffmpeg = fakeFfmpeg({
+      ...writingFfmpeg(),
+      // one pause in the middle, so the second part zooms in and the zoom filter carries the strength
+      detectSilence: () => [{ start: 1.5, end: 2.5 }],
+      // the cut video is as long as the parts the cut list kept
+      probe: (clip) => ({ seconds: clip.endsWith('talk.cut.mp4') ? parseCutList(readFileSync(join(dirname(clip), 'talk.cut.json'), 'utf8')).outputSeconds : 4, fps: 25 }),
+      reencode: async (_clip, filters, output) => { if (isZoomPass(filters)) passes.push(filters); writeFileSync(output, isZoomPass(filters) ? 'zoomed video' : 'captioned video') },
+    })
 
-    expect(strengths).toEqual([1.18])
-    expect(JSON.parse(readFileSync(join(dir, 'out', 'talk.cut.json'), 'utf8')).style).toBe('punchy')
+    const { dir } = await runEdit(['--style', 'punchy'], { ffmpeg })
+
+    const cutList = parseCutList(readFileSync(join(dir, 'out', 'talk.cut.json'), 'utf8'))
+    const plan = planZoom(cutList.parts, { strength: 1.18, focus: DEFAULT_FOCUS })
+    expect(plan.stretches.some((stretch) => stretch.to > 1)).toBe(true)
+    // the zoom pass rendered punchy's 1.18 when its filters are exactly the zoom filter of that plan
+    expect(passes.map((filters) => filters.join(','))).toEqual([zoomFilter(plan, 25)])
+    expect(cutList.style).toBe('punchy')
   })
 
   it('stops at a failing step with that step\'s plain error, keeping the finished steps\' files and making no edited file', async () => {
