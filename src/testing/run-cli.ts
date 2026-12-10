@@ -7,9 +7,21 @@ import { makeTempDir } from './make-clip.ts'
 /** Absolute path of the CLI entry point. */
 export const cliPath = resolve(import.meta.dirname, '../cli.ts')
 
-/** Runs the CLI with these arguments (no timeout yet). */
+/**
+ * How long a CLI run may take in a test before it is stopped. spawnSync blocks the test runner, so vitest's own timeout can never fire
+ * while the CLI runs: without this limit a hung CLI (and the tool it started) keeps running after the test is over.
+ */
+export const CLI_TIMEOUT_MS = 240_000
+
+/**
+ * Runs the CLI with these arguments and waits. After `timeoutMs` it is sent SIGTERM (the CLI's own Ctrl+C path, which stops the tool it started and
+ * cleans up); the result then has `error.code` ETIMEDOUT. `env` replaces the whole environment when given.
+ */
 export function runCli(args: readonly string[], options: { readonly cwd: string; readonly env?: NodeJS.ProcessEnv; readonly timeoutMs?: number }): SpawnSyncReturns<string> {
-  return spawnSync(process.execPath, [cliPath, ...args], { cwd: options.cwd, encoding: 'utf8', ...(options.env === undefined ? {} : { env: options.env }) })
+  return spawnSync(process.execPath, [cliPath, ...args], {
+    cwd: options.cwd, encoding: 'utf8', timeout: options.timeoutMs ?? CLI_TIMEOUT_MS, killSignal: 'SIGTERM',
+    ...(options.env === undefined ? {} : { env: options.env }),
+  })
 }
 
 /** Runs `cut <clip> ...options` in `cwd`; `env` replaces the whole environment when given. */
@@ -18,12 +30,12 @@ export function cut(cwd: string, clip: string, ...options: string[]): SpawnSyncR
 }
 
 export function cutWithEnv(cwd: string, clip: string, env: NodeJS.ProcessEnv | undefined, ...options: string[]): SpawnSyncReturns<string> {
-  return spawnSync(process.execPath, [cliPath, 'cut', clip, ...options], { cwd, encoding: 'utf8', ...(env === undefined ? {} : { env }) })
+  return runCli(['cut', clip, ...options], { cwd, ...(env === undefined ? {} : { env }) })
 }
 
 /** Runs `caption <video> ...options` in `cwd` with the given variables added to the environment. */
 export function caption(cwd: string, video: string, env: Readonly<Record<string, string>>, ...options: string[]): SpawnSyncReturns<string> {
-  return spawnSync(process.execPath, [cliPath, 'caption', video, ...options], { cwd, encoding: 'utf8', env: { ...process.env, ...env } })
+  return runCli(['caption', video, ...options], { cwd, env: { ...process.env, ...env } })
 }
 
 /** Call inside a `describe`: returns a function that makes a temp dir and removes all of them after each test. */
