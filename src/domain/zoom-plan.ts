@@ -44,6 +44,3 @@ export function planZoom(parts: readonly SpeechPart[], settings: ZoomSettings): 
   }
   return { ...settings, stretches }
 }
-
-/** How far each cut style zooms in at a join (1.12 = 12% closer), by style id. */
-export const ZOOM_STRENGTHS: ReadonlyMap<string, number> = new Map([['calm', 1.06], ['normal', 1.12], ['punchy', 1.18]])

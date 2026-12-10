@@ -1,6 +1,6 @@
 import type { CaptionLine } from '../domain/caption-lines.ts'
 import type { VideoSize } from '../domain/video-size.ts'
-import { CAPTION_COLOURS, CAPTION_FONT, LINE_BOX_EM, PILL, UNDERLINE, captionPlacementFor, textWidthPx, type CaptionLayout } from '../domain/caption-style.ts'
+import { CAPTION_FONT, DEFAULT_CAPTION_LOOK, LINE_BOX_EM, PILL, UNDERLINE, captionPlacementFor, textWidthPx, type CaptionLayout, type CaptionLook } from '../domain/caption-style.ts'
 
 /** ASS writes colours as &HAABBGGRR (alpha 00 = solid). */
 function assColour(rgbHex: string): string {
@@ -97,12 +97,13 @@ function rowsFor(line: CaptionLine, layout: CaptionLayout, centreY: number, safe
 }
 
 /** The captions as an ASS subtitle file for ffmpeg's `ass` filter. Pure. */
-export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeAreaOverride?: SafeArea): string {
-  const { layout, safeArea: placedArea } = captionPlacementFor(size)
+export function buildAss(lines: readonly CaptionLine[], size: VideoSize, { look = DEFAULT_CAPTION_LOOK, safeArea: safeAreaOverride }: { readonly look?: CaptionLook; readonly safeArea?: SafeArea } = {}): string {
+  const { layout, safeArea: placedArea } = captionPlacementFor(size, look)
+  const { colours } = look
   const safeArea = safeAreaOverride ?? placedArea
   const rows = lines.flatMap((line) => rowsFor(line, layout, Math.round(size.height * layout.centerY), safeArea))
   const styleFor = (sizePx: number): string => (sizePx === layout.sizePx ? 'Caption' : `Caption${sizePx}`)
-  const styleRow = (sizePx: number): string => `Style: ${styleFor(sizePx)},${CAPTION_FONT.family},${Math.round(sizePx * LINE_BOX_EM)},${assColour(CAPTION_COLOURS.ink)},${assColour(CAPTION_COLOURS.ink)},&H00000000,&H00000000,${CAPTION_FONT.bold ? -1 : 0},0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`
+  const styleRow = (sizePx: number): string => `Style: ${styleFor(sizePx)},${CAPTION_FONT.family},${Math.round(sizePx * LINE_BOX_EM)},${assColour(colours.ink)},${assColour(colours.ink)},&H00000000,&H00000000,${CAPTION_FONT.bold ? -1 : 0},0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`
   return [
     '[Script Info]',
     'ScriptType: v4.00+',
@@ -123,9 +124,9 @@ export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeAre
       const when = `${assTime(line.start)},${assTime(line.end)}`
       const pillWidth = Math.round(textWidthPx(line.text, sizePx) + 2 * PILL.padX * sizePx)
       const pillHeight = Math.round(PILL.height * sizePx)
-      const pill = `Dialogue: 0,${when},${style},,0,0,0,,{\\an7\\pos(${centreX - Math.round(pillWidth / 2)},${centreY - Math.round(pillHeight / 2)})\\bord0\\shad0\\1c${assColour(CAPTION_COLOURS.pill).replace('&H00', '&H')}&\\p1}${roundedRectangle(pillWidth, pillHeight, Math.round(PILL.radius * sizePx))}{\\p0}`
+      const pill = `Dialogue: 0,${when},${style},,0,0,0,,{\\an7\\pos(${centreX - Math.round(pillWidth / 2)},${centreY - Math.round(pillHeight / 2)})\\bord0\\shad0\\1c${assColour(colours.pill).replace('&H00', '&H')}&\\p1}${roundedRectangle(pillWidth, pillHeight, Math.round(PILL.radius * sizePx))}{\\p0}`
       const texts = stretches(line).map(({ start, end, active }) => {
-        const body = active === undefined ? assText(line.text) : line.words.map((word, i) => (i === active ? `${colourTag(CAPTION_COLOURS.active)}${assText(word.text)}${colourTag(CAPTION_COLOURS.ink)}` : assText(word.text))).join(' ')
+        const body = active === undefined ? assText(line.text) : line.words.map((word, i) => (i === active ? `${colourTag(colours.active)}${assText(word.text)}${colourTag(colours.ink)}` : assText(word.text))).join(' ')
         return `Dialogue: 1,${assTime(start)},${assTime(end)},${style},,0,0,0,,{\\an5\\pos(${centreX},${centreY})}${body}`
       })
       const lineLeft = centreX - textWidthPx(line.text, sizePx) / 2
@@ -136,7 +137,7 @@ export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeAre
         const left = lineLeft + textWidthPx(`${active === 0 ? '' : `${before} `}${leading}`, sizePx)
         const width = Math.round(textWidthPx(letters, sizePx))
         const thickness = Math.round(UNDERLINE.thickness * sizePx)
-        return [`Dialogue: 0,${assTime(start)},${assTime(end)},${style},,0,0,0,,{\\an7\\pos(${Math.round(left)},${centreY + Math.round(UNDERLINE.below * sizePx)})\\bord0\\shad0\\1c${assColour(CAPTION_COLOURS.underline).replace('&H00', '&H')}&\\p1}${roundedRectangle(width, thickness, Math.floor(thickness / 2))}{\\p0}`]
+        return [`Dialogue: 0,${assTime(start)},${assTime(end)},${style},,0,0,0,,{\\an7\\pos(${Math.round(left)},${centreY + Math.round(UNDERLINE.below * sizePx)})\\bord0\\shad0\\1c${assColour(colours.underline).replace('&H00', '&H')}&\\p1}${roundedRectangle(width, thickness, Math.floor(thickness / 2))}{\\p0}`]
       })
       return [pill, ...bars, ...texts]
     }),

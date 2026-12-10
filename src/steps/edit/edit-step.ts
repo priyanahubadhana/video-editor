@@ -1,20 +1,21 @@
 import { basename, extname } from 'node:path'
 import { UserError } from '../../domain/user-error.ts'
 import type { Fix } from '../../domain/fixes.ts'
-import { DEFAULT_FOCUS, ZOOM_STRENGTHS } from '../../domain/zoom-plan.ts'
+import { DEFAULT_FOCUS } from '../../domain/zoom-plan.ts'
+import type { Style } from '../../domain/style.ts'
 import type { Stage, Step, StepEnv } from '../step.ts'
 import { FLAG_HELP, outDirFrom, wordsAndFixesFrom } from '../flags.ts'
 import { captionStage } from '../caption/caption-command.ts'
 import { cutStage } from '../cut/cut-command.ts'
-import type { CutSettings } from '../cut/settings.ts'
-import { cutStep, cutStyleNamed } from '../cut/cut-step.ts'
+import { cutSettingsOf } from '../cut/settings.ts'
+import { cutStep, styleNamed } from '../cut/cut-step.ts'
 import { zoomStage } from '../zoom/zoom-command.ts'
 
 /** What the owner asked for, already checked. */
 export interface EditArgs {
   readonly clip: string
   readonly outDir: string
-  readonly settings: CutSettings
+  readonly style: Style
   readonly extraWords?: readonly string[]
   readonly fixes?: readonly Fix[]
 }
@@ -42,17 +43,12 @@ function bind<Options, Result extends { readonly videoPath: string }>(stage: Sta
 }
 
 /** The stages of an edit, in order: cut, then zoom, then caption (so the captions are never zoomed). Each finds what it needs next to the video before it (the zoom reads the cut list saved beside the cut video). */
-function stagesFor({ outDir, settings, extraWords, fixes }: EditArgs): readonly BoundStage[] {
+function stagesFor({ outDir, style, extraWords, fixes }: EditArgs): readonly BoundStage[] {
   return [
-    bind(cutStage, { settings, outDir }),
-    bind(zoomStage, { outDir, focus: DEFAULT_FOCUS, ...strengthOf(settings.style) }),
-    bind(captionStage, { outDir, ...(extraWords === undefined ? {} : { extraWords }), ...(fixes === undefined ? {} : { fixes }) }),
+    bind(cutStage, { settings: cutSettingsOf(style), outDir }),
+    bind(zoomStage, { outDir, focus: DEFAULT_FOCUS, strength: style.zoom.strength }),
+    bind(captionStage, { outDir, look: style.caption, terms: style.terms, ...(extraWords === undefined ? {} : { extraWords }), ...(fixes === undefined ? {} : { fixes }) }),
   ]
-}
-
-const strengthOf = (style: string): { readonly strength?: number } => {
-  const strength = ZOOM_STRENGTHS.get(style)
-  return strength === undefined ? {} : { strength }
 }
 
 /** The edit step: runs the stages in turn, each on the video the one before made, telling each as it starts and ends, then names the finished file. */
@@ -67,8 +63,8 @@ export const editStep: Step<EditArgs, EditResult> = {
   }),
   parse([clip], flags) {
     if (clip === undefined) throw new UserError(`Usage: node src/cli.ts ${this.usage()}`, 1)
-    const settings = cutStyleNamed(flags.get('--style'))
-    return { clip, outDir: outDirFrom(flags), settings, ...wordsAndFixesFrom(flags) }
+    const style = styleNamed(flags.get('--style'))
+    return { clip, outDir: outDirFrom(flags), style, ...wordsAndFixesFrom(flags) }
   },
   async run(args, env) {
     const say = env.log ?? (() => {})

@@ -6,8 +6,8 @@ import { TRIMMED_NOTE } from '../../domain/video-size.ts'
 import { groupLines, type CaptionLine } from '../../domain/caption-lines.ts'
 import { applyFixes, type Fix } from '../../domain/fixes.ts'
 import { fitWordsToSpeech } from '../../domain/fit-words.ts'
-import { captionPlacementFor } from '../../domain/caption-style.ts'
-import { CHANNEL_TERMS } from '../../domain/vocabulary.ts'
+import { captionPlacementFor, type CaptionLook } from '../../domain/caption-style.ts'
+import { DEFAULT_STYLE } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { buildAss } from '../../render/captions-ass.ts'
 import { toSrt } from '../../render/srt.ts'
@@ -20,6 +20,10 @@ export interface CaptionOptions {
   readonly fixes?: readonly Fix[]
   /** The owner's own words (from --words), told to Whisper and kept on one line. */
   readonly extraWords?: readonly string[]
+  /** How the captions look; the default style's when absent. */
+  readonly look?: CaptionLook
+  /** The channel's own words, told to Whisper and kept on one line; the default style's when absent. */
+  readonly terms?: readonly string[]
 }
 
 /** What a finished caption run saved in words.json: where the words came from, the words and the lines made from them. */
@@ -41,7 +45,7 @@ const SILENCE: SilenceOptions = { noiseDb: -35, minSilence: 0.2 }
 const FONTS_DIR = resolve(import.meta.dirname, '../../../assets/fonts')
 
 /** Listens to `video`, burns word captions into a copy, and writes <name>.captioned.mp4, .srt and .words.json into the output folder. */
-export async function runCaption(video: string, { outDir, fixes = [], extraWords = [] }: CaptionOptions, { ffmpeg, outputFolder, transcriber, signal }: StepEnv): Promise<CaptionResult> {
+export async function runCaption(video: string, { outDir, fixes = [], extraWords = [], look = DEFAULT_STYLE.caption, terms = DEFAULT_STYLE.terms }: CaptionOptions, { ffmpeg, outputFolder, transcriber, signal }: StepEnv): Promise<CaptionResult> {
   const output = outputFolder(outDir)
   output.assertWritable()
   const info = ffmpeg.probe(video)
@@ -51,13 +55,13 @@ export async function runCaption(video: string, { outDir, fixes = [], extraWords
   return output.withWorkFolder(async (work) => {
     const wav = work.path('audio.wav')
     await ffmpeg.extractAudio(video, wav, signal)
-    const heard = await transcriber.transcribe(wav, signal, extraWords)
+    const heard = await transcriber.transcribe(wav, signal, extraWords, terms)
     // Whisper's times run on over silences; the real speech edges come from silence detection on the same audio
     const words = applyFixes(markFillers(fitWordsToSpeech(heard, ffmpeg.detectSilence(video, SILENCE, info), info.seconds)), fixes)
     const spoken = words.filter((word) => word.filler !== true)
     if (spoken.length === 0) throw new UserError(`${video} has no speech I could hear, so there is nothing to caption.`, 1)
-    const lines = groupLines(spoken, [...CHANNEL_TERMS, ...extraWords], captionPlacementFor(size).layout.limits)
-    const ass = work.writeText('captions.ass', buildAss(lines, size))
+    const lines = groupLines(spoken, [...terms, ...extraWords], captionPlacementFor(size, look).layout.limits)
+    const ass = work.writeText('captions.ass', buildAss(lines, size, { look }))
 
     const made = await output.produce({ base: basename(video, extname(video)), step: 'captioned', artifacts: ['mp4', 'srt'], dataExtension: 'words.json' }, async (partials) => {
       await ffmpeg.burnSubtitles(video, ass, FONTS_DIR, partials.partialPath('mp4'), signal)

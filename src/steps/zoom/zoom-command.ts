@@ -7,17 +7,16 @@ import { readUserFile } from '../../adapters/user-file.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { parseCutList, type CutList } from '../../domain/cut-list.ts'
 import { frameAt, framesOfParts } from '../../render/join-frames.ts'
-import { planZoom, ZOOM_STRENGTHS, type Focus, type ZoomPlan } from '../../domain/zoom-plan.ts'
+import { planZoom, type Focus, type ZoomPlan } from '../../domain/zoom-plan.ts'
+import { DEFAULT_STYLE, STYLES } from '../../domain/style.ts'
 
-/** The strength for a cut list whose style is not one of the built-in ones. */
-const DEFAULT_STRENGTH = 1.12
 
 /** How to zoom, and where to put the result. */
 export interface ZoomOptions {
   readonly outDir: string
   /** The cut list to read; when absent, the one saved next to the video. */
   readonly cutList?: string
-  /** How far to zoom (1.12 = 12% closer); when absent, the one the cut list's style calls for. */
+  /** How far to zoom (1.12 = 12% closer); when absent, the one the cut list's built-in style calls for (the default style's for any other). */
   readonly strength?: number
   readonly focus: Focus
 }
@@ -60,7 +59,7 @@ export async function runZoom(video: string, { outDir, cutList, strength, focus 
     const partsSeconds = lengths.reduce((sum, length) => sum + length, 0)
     throw new UserError(`This cut list doesn't match the video: ${video} is ${info.seconds} s long, but the parts in ${listPath} add up to ${partsSeconds} s. Is this the video that list was made for? Use --cut-list to name the right one.`, 1)
   }
-  const plan = planZoom(list.parts, { strength: strength ?? ZOOM_STRENGTHS.get(list.style) ?? DEFAULT_STRENGTH, focus })
+  const plan = planZoom(list.parts, { strength: strength ?? (STYLES.get(list.style) ?? DEFAULT_STYLE).zoom.strength, focus })
 
   const made = await output.produce({ base: basename(video, extname(video)), step: 'zoom', artifacts: ['mp4'] }, async (partials) => {
     await ffmpeg.zoom(video, plan, partials.partialPath('mp4'), signal)

@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
 import { cutStep } from './cut-step.ts'
 import { parseStepArgs } from '../step.ts'
-import { CALM_SETTINGS, CUT_STYLES, NORMAL_SETTINGS, type CutSettings } from './settings.ts'
+import { CALM_SETTINGS, NORMAL_SETTINGS } from './settings.ts'
+import { NORMAL_STYLE, STYLES, type Style } from '../../domain/style.ts'
 
 const rejected = (argv: string[]): UserError => {
   try { parseStepArgs(cutStep, argv) } catch (error) { if (error instanceof UserError) return error; throw error }
@@ -43,10 +44,10 @@ describe('cutStep.parse', () => {
 
 describe('cutStep.usage', () => {
   const added: string[] = []
-  afterEach(() => { for (const id of added.splice(0)) (CUT_STYLES as Map<string, CutSettings>).delete(id) })
+  afterEach(() => { for (const id of added.splice(0)) (STYLES as Map<string, Style>).delete(id) })
 
   it('lists the style ids found in the styles data, so a new style shows up without touching the usage text', () => {
-    (CUT_STYLES as Map<string, CutSettings>).set('brisk', { ...NORMAL_SETTINGS, style: 'brisk' })
+    (STYLES as Map<string, Style>).set('brisk', { ...NORMAL_STYLE, id: 'brisk' })
     added.push('brisk')
 
     expect(cutStep.usage()).toContain('calm|normal|punchy|brisk')

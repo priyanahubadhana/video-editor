@@ -8,8 +8,8 @@ import { watchForStop } from './stop-aware.ts'
 
 /** The one place that listens to speech. */
 export interface Transcriber {
-  /** The words in a 16 kHz mono WAV, in time order (Whisper is told to expect the channel words and `extraWords`). Throws a UserError (exit 2) when Whisper is missing or gives nothing readable. */
-  transcribe(wav: string, signal?: AbortSignal, extraWords?: readonly string[]): Promise<Word[]>
+  /** The words in a 16 kHz mono WAV, in time order (Whisper is told to expect the channel's `terms`, the built-in ones when absent, and `extraWords`). Throws a UserError (exit 2) when Whisper is missing or gives nothing readable. */
+  transcribe(wav: string, signal?: AbortSignal, extraWords?: readonly string[], terms?: readonly string[]): Promise<Word[]>
 }
 
 const REPO = resolve(import.meta.dirname, '../..')
@@ -21,14 +21,14 @@ export function createTranscriber(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
   const pipInstall = platform === 'win32' && env.VE_PYTHON === undefined ? 'py -m pip install pywhispercpp' : 'pip install pywhispercpp'
   const model = resolve(REPO, env.VE_WHISPER_MODEL ?? 'models/ggml-base.en.bin')
   return {
-    transcribe: (wav, signal, extraWords) => new Promise((done, fail) => {
+    transcribe: (wav, signal, extraWords, terms) => new Promise((done, fail) => {
       if (!existsSync(model)) {
         return fail(new UserError(`The Whisper model file is missing (${model}). Download ggml-base.en.bin into the models folder, or set VE_WHISPER_MODEL to where it is.`, 2))
       }
       const child = spawn(python, [SCRIPT, model, wav], { stdio: ['pipe', 'pipe', 'pipe'], ...(signal === undefined ? {} : { signal }) })
       // the prompt goes in on stdin, not on the command line (Windows stops a command line at 32K characters); a Python that dies before reading it is reported by its exit below
       child.stdin.on('error', () => {})
-      child.stdin.end(whisperPrompt(extraWords))
+      child.stdin.end(whisperPrompt(extraWords, terms))
       const stop = watchForStop(child)
       let stdout = ''
       let stderr = ''
