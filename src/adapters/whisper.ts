@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { UserError } from '../domain/user-error.ts'
+import { SetupError, UserError } from '../domain/user-error.ts'
 import { whisperPrompt } from '../domain/vocabulary.ts'
 import { parseWords, type Word } from '../domain/words.ts'
 import { watchForStop } from './stop-aware.ts'
@@ -22,11 +22,17 @@ export function createTranscriber(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
   const python = env.VE_PYTHON ?? (platform === 'win32' ? 'py' : 'python3')
   const pipInstall = platform === 'win32' && env.VE_PYTHON === undefined ? 'py -m pip install pywhispercpp' : 'pip install pywhispercpp'
   const model = resolve(REPO, env.VE_WHISPER_MODEL ?? 'models/ggml-base.en.bin')
+  const modelMissing = (): SetupError | undefined => (existsSync(model)
+    ? undefined
+    : new SetupError(`The Whisper model file is missing (${model}). Download ggml-base.en.bin into the models folder, or set VE_WHISPER_MODEL to where it is.`))
   return {
+    check: async () => {
+      const missing = modelMissing()
+      if (missing !== undefined) throw missing
+    },
     transcribe: (wav, signal, extraWords, terms) => new Promise((done, fail) => {
-      if (!existsSync(model)) {
-        return fail(new UserError(`The Whisper model file is missing (${model}). Download ggml-base.en.bin into the models folder, or set VE_WHISPER_MODEL to where it is.`, 2))
-      }
+      const missing = modelMissing()
+      if (missing !== undefined) return fail(missing)
       const child = spawn(python, [SCRIPT, model, wav], { stdio: ['pipe', 'pipe', 'pipe'], ...(signal === undefined ? {} : { signal }) })
       // the prompt goes in on stdin, not on the command line (Windows stops a command line at 32K characters); a Python that dies before reading it is reported by its exit below
       child.stdin.on('error', () => {})
