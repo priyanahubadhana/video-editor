@@ -199,4 +199,13 @@ describe('buildAss', () => {
       expect(shown).toContain('\\{\\\u2060b1\\}x') // \{ then a backslash held apart from the b by a word joiner, then \}
     }
   })
+
+  it('uses the Shorts layout on a 9:16 frame: 96 px text at 55% of the height, centred between x 110 and 830', () => {
+    const ass = buildAss([line('Hi there', 0, 1)], { width: 1080, height: 1920 })
+
+    const style = ass.split('\n').find((row) => row.startsWith('Style: Caption,')) ?? ''
+    expect(style.split(',')[2]).toBe('119') // 96 px em x 1.24
+    const text = ass.split('\n').find((row) => row.startsWith('Dialogue: 1,')) ?? ''
+    expect(text).toContain('\\pos(470,1056)') // middle of 110..830, 55% of 1920
+  })
 })
