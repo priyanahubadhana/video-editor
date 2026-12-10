@@ -145,7 +145,15 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     async extractAudio(clip, wav, signal) {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
     },
-    async burnSubtitles() {},
+    async burnSubtitles(clip, ass, fontsDir, output, signal) {
+      await runAsync('ffmpeg', [
+        '-n', '-loglevel', 'error', '-i', clip,
+        '-vf', `ass=filename=${ass}:fontsdir=${fontsDir}`,
+        '-map', '0:v:0', '-map', '0:a?',
+        '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
+        output,
+      ], signal)
+    },
     async render(clip, plan, output, options = {}) {
       if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {
         throw new UserError('This ffmpeg has no libx264 encoder, so it cannot make H.264 video. Install a full ffmpeg build and try again.', 2)
