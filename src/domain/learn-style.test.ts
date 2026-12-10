@@ -170,3 +170,12 @@ describe('learnStyle captions one video reads oddly', () => {
     expect(report).not.toContain('Unsure: none')
   })
 })
+
+describe('learnStyle titles', () => {
+  it('says which videos showed titles, which are not read as captions', () => {
+    const { preset, report } = learnStyle('mine', [video({ name: 'theirs.mp4', titles: true }), video({ name: 'other.mp4' })])
+
+    expect(preset.caption).toBeUndefined()
+    expect(report).toContain('Titles seen in theirs.mp4 (text that stays more than 3 s is a title, not a caption).')
+  })
+})
