@@ -1,4 +1,8 @@
+import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { realOutputFolder } from '../../adapters/output-folder.ts'
+import { useTempDirs } from '../../testing/run-cli.ts'
 import type { CutList } from '../../domain/cut-list.ts'
 import { runCut } from './cut-command.ts'
 import { UserError } from '../../domain/user-error.ts'
@@ -47,3 +51,24 @@ describe('runCut with fakes', () => {
     await expect(runCut({ clip: 'talk.mp4', output, ffmpeg, settings: NORMAL_SETTINGS })).rejects.toThrow(/inbox/)
   })
 })
+
+describe('runCut path attacks', () => {
+  const tempDir = useTempDirs('cut-attack-')
+
+  it('never writes through a dangling symlink planted at the partial name: the render goes to the next free name and the target stays missing', async () => {
+    const dir = tempDir()
+    const target = join(dir, 'inbox', 'victim.mp4') // does not exist: the symlink dangles
+    mkdirSync(join(dir, 'inbox'))
+    mkdirSync(join(dir, 'out'))
+    symlinkSync(target, join(dir, 'out', 'talk.cut.partial.mp4'))
+    // like ffmpeg: opens the path it is given and writes, following any symlink
+    const ffmpeg = fakeFfmpeg({ render: async (_clip, _plan, path) => { writeFileSync(path, 'video') } })
+
+    const result = await runCut({ clip: 'talk.mp4', output: realOutputFolder(join(dir, 'out')), ffmpeg, settings: NORMAL_SETTINGS })
+
+    expect(existsSync(target)).toBe(false)
+    expect(readdirSync(join(dir, 'inbox'))).toEqual([])
+    expect(result.videoPath).toBe(join(dir, 'out', 'talk.cut-2.mp4'))
+  })
+})
+
