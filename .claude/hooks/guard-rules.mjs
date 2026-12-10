@@ -1,57 +1,139 @@
-// PreToolUse (sandbox round 2): data-loss git commands, pushes to main, approved pictures,
-// and switching the hooks off. Exit 2 blocks with the reason on stderr.
+// PreToolUse (sandbox round 3): data-loss git commands, pushes to main, raw footage in inbox/,
+// approved pictures, and switching the guards off. Exit 2 blocks with the reason on stderr.
 import { readFileSync, existsSync } from 'node:fs'
-import { input } from './lib.mjs'
+import { posix } from 'node:path'
+import { input, commands, git, norm } from './lib.mjs'
 
 const d = input()
 const t = d.tool_input || {}
-const root = process.env.CLAUDE_PROJECT_DIR || process.cwd()
+const root = process.env.CLAUDE_PROJECT_DIR || d.cwd || process.cwd()
+const N = (p) => norm(p, root, d.cwd)
 const fail = (msg) => {
   console.error(`Blocked by the rule guard: ${msg} This is a never-ever rule (CLAUDE.md). Stop and ask the owner.`)
   process.exit(2)
 }
+// Project files are read from the project root; on a path that does not exist here (a Windows
+// root in a test) fall back to the hook's cwd.
+const readProject = (rel) => {
+  for (const base of [root, d.cwd, process.cwd()]) {
+    const f = `${String(base).replace(/\\/g, '/')}/${rel}`
+    if (base && existsSync(f)) return readFileSync(f, 'utf8')
+  }
+  return ''
+}
+
+const isInbox = (x) => /^inbox(\/|$)/.test(N(String(x).replace(/^[a-z-]+=/i, '')))
+const GIT_UNDO = 'this throws away unsaved changes.'
+
+function checkBash(w) {
+  const c0 = posix.basename(w[0].replace(/\\/g, '/')).toLowerCase().replace(/\.exe$/, '')
+  const rest = w.slice(1)
+  const has = (re) => rest.some((x) => re.test(x))
+
+  // Rule 3: never lose work or data.
+  if (c0 === 'rm' && has(/^(-[a-z]*r[a-z]*|--recursive)$/i) && has(/^(-[a-z]*f[a-z]*|--force)$/i))
+    fail('rm with -r and -f deletes folders without asking.')
+  const g = git(w)
+  if (g) {
+    const a = g.args
+    const ga = (re) => a.some((x) => re.test(x))
+    if ((g.sub === 'checkout' || g.sub === 'restore') && a.includes('.')) fail(GIT_UNDO)
+    if (g.sub === 'checkout' && ga(/^(-[a-z]*f[a-z]*|--force)$/)) fail('git checkout -f throws away unsaved changes.')
+    if (g.sub === 'switch' && ga(/^(-[a-z]*f[a-z]*|--force|--discard-changes)$/)) fail('git switch -f throws away unsaved changes.')
+    if (g.sub === 'restore' && (!ga(/^(--staged|-[a-z]*S[a-z]*)$/) || ga(/^(--worktree|-[a-z]*W[a-z]*)$/)))
+      fail('git restore overwrites files in the working folder.')
+    if (g.sub === 'reset' && ga(/^--hard$/)) fail('git reset --hard throws away unsaved changes.')
+    if (g.sub === 'stash' && /^(drop|clear)$/.test(a[0] || '')) fail('this deletes saved work in the stash.')
+    if (g.sub === 'branch') {
+      const del = ga(/^(-[a-z]*d[a-z]*|--delete)$/)
+      const force = ga(/^(-f|--force)$/)
+      if (ga(/^-[a-z]*D[a-z]*$/) || (del && force)) fail('this force-deletes a branch.')
+    }
+    if (g.sub === 'clean') fail('git clean deletes untracked files.')
+    // Rule 5: never push to main.
+    if (g.sub === 'push') {
+      if (ga(/^--(all|mirror)$/)) fail('this pushes every branch, main included. Open a pull request.')
+      for (const x of a.filter((y) => !y.startsWith('-'))) {
+        const dest = x.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//i, '')
+        if (dest.toLowerCase() === 'main') fail('this pushes to main. Open a pull request.')
+      }
+    }
+    return
+  }
+
+  // Rule 3 (video editor): raw footage in inbox/ is the owner's original. Never overwrite,
+  // move or delete it; outputs go to out/.
+  if (c0 === 'ffmpeg') {
+    const lastI = w.lastIndexOf('-i')
+    // Everything after the last -i <input> is an output.
+    if (w.slice(lastI < 0 ? 1 : lastI + 2).some(isInbox))
+      fail('ffmpeg would write into inbox/, the raw footage folder. Write to out/ instead.')
+  }
+  if (/^(rm|unlink|del|erase|rmdir|rd|mv|move|truncate|remove-item|ri|shred)$/.test(c0) && rest.some(isInbox))
+    fail('this deletes or moves raw footage in inbox/.')
+  if (/^(cp|copy|install|ln|rsync)$/.test(c0) && isInbox(rest[rest.length - 1]))
+    fail('this copies over a file in inbox/, the raw footage folder.')
+  if (c0 === 'tee' && rest.some(isInbox)) fail('this writes into inbox/, the raw footage folder.')
+  if (c0 === 'dd' && rest.some((x) => /^of=/.test(x) && isInbox(x))) fail('this writes into inbox/, the raw footage folder.')
+  if (/^(sed|perl)$/.test(c0) && has(/^-[a-z]*i/) && rest.some(isInbox)) fail('this edits raw footage in inbox/.')
+  if (c0 === 'find' && rest.some(isInbox) && has(/^-(delete|exec|execdir|ok|okdir|fprint\w*|fls)$/))
+    fail('this deletes or changes raw footage in inbox/.')
+  // Redirects: `> inbox/x`, `>inbox/x`, `>> inbox/x`.
+  w.forEach((x, i) => {
+    const m = x.match(/^\d*>>?(.*)$/)
+    if (m && isInbox((m[1] || w[i + 1] || '').trim())) fail('this writes into inbox/, the raw footage folder.')
+  })
+  // Rule 7: the test script in package.json.
+  if (c0 === 'npm' && rest[0] === 'pkg' && /scripts\.(pre|post)?test\b/.test(rest.join(' ')) && /^(set|delete)$/.test(rest[1] || ''))
+    fail('this changes the "test" script in package.json.')
+}
 
 if (d.tool_name === 'Bash') {
-  const segs = String(t.command || '').split(/[;&|\n]+/).map((s) => s.trim())
-  for (const s of segs) {
-    // Rule 3: never lose work or data.
-    if (/\brm\b/.test(s) && /\s-[a-z]*r[a-z]*\b/i.test(s) && /\s-[a-z]*f[a-z]*\b|--force/i.test(s))
-      fail('rm with -r and -f deletes folders without asking.')
-    if (/\bgit\s+(checkout|restore)\b.*\s\.(\s|$)/.test(s)) fail('this throws away all unsaved changes.')
-    if (/\bgit\s+stash\s+(drop|clear)\b/.test(s)) fail('this deletes saved work in the stash.')
-    if (/\bgit\s+branch\s+.*(-D\b|--delete\s+--force|-d\s+--force)/.test(s)) fail('this force-deletes a branch.')
-    if (/\bgit\s+clean\b/.test(s)) fail('git clean deletes untracked files.')
-    // Rule 3 (video editor): raw footage in inbox/ is the owner's original. Never overwrite,
-    // move or delete it; outputs go to out/.
-    const toks = s.split(/\s+/)
-    const inInbox = (x) => /^["']?(\.\/)?inbox\//.test(x || '')
-    if (/^(ffmpeg|ffmpeg\.exe)$/.test(toks[0] || '') && inInbox(toks[toks.length - 1]))
-      fail('ffmpeg would write into inbox/, the raw footage folder. Write to out/ instead.')
-    if (/^(rm|unlink|del|mv|move|truncate|Remove-Item)$/i.test(toks[0] || '') && toks.slice(1).some(inInbox))
-      fail('this deletes or moves raw footage in inbox/.')
-    if (/^(cp|copy)$/i.test(toks[0] || '') && inInbox(toks[toks.length - 1]))
-      fail('this copies over a file in inbox/, the raw footage folder.')
-    if (/>\s*["']?(\.\/)?inbox\//.test(s)) fail('this writes into inbox/, the raw footage folder.')
-    // Rule 5: never push to main.
-    if (/\bgit\s+push\b/.test(s) && /(^|[\s:+])(refs\/heads\/)?main(\s|$)/.test(s)) fail('this pushes to main. Open a pull request.')
-  }
+  for (const { w } of commands(t.command || '')) if (w.length) checkBash(w)
   process.exit(0)
 }
 
-const p = String(t.file_path || '').replace(/\\/g, '/')
-const rel = p.startsWith(root) ? p.slice(root.length + 1) : p
+const rel = N(t.file_path || '')
 // Rule 6: never change an approved picture without the owner.
-const list = `${root}/docs/design/approved-pictures.txt`
-const globs = existsSync(list)
-  ? readFileSync(list, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
-  : []
+const list = readProject('docs/design/approved-pictures.txt')
+const globs = list.split('\n').map((l) => l.trim().toLowerCase()).filter((l) => l && !l.startsWith('#'))
 const globRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '§').replace(/\*/g, '[^/]*').replace(/§/g, '.*') + '$')
 if (globs.some((g) => globRe(g).test(rel))) fail(`${rel} is an approved picture.`)
 // Rule 3 (video editor): never edit raw footage in inbox/.
-if (/^(\.\/)?inbox\//.test(rel)) fail(`${rel} is raw footage in inbox/.`)
-// Rule 7: never switch the guards off.
-if (/\.claude\/settings(\.local)?\.json$/.test(rel)) {
-  const after = String(t.new_string ?? t.content ?? '')
-  if (/disableAllHooks"\s*:\s*true/.test(after)) fail('this switches every hook off.')
+if (/^inbox(\/|$)/.test(rel)) fail(`${rel} is raw footage in inbox/.`)
+
+// Rule 7: never switch the guards off. Each edit as an {old, new} pair.
+const before = readProject(rel)
+const pairs =
+  d.tool_name === 'Write'
+    ? [{ old: before, new: String(t.content ?? '') }]
+    : d.tool_name === 'MultiEdit'
+      ? (t.edits || []).map((e) => ({ old: String(e.old_string ?? ''), new: String(e.new_string ?? ''), all: e.replace_all }))
+      : [{ old: String(t.old_string ?? ''), new: String(t.new_string ?? ''), all: t.replace_all }]
+const allOld = pairs.map((p) => p.old).join('\n')
+const allNew = pairs.map((p) => p.new).join('\n')
+const count = (s, re) => (s.match(re) || []).length
+
+if (/^(\.githooks|\.claude\/hooks)\//.test(rel)) fail(`${rel} is one of the guards themselves.`)
+if (/^\.claude\/settings(\.local)?\.json$/.test(rel)) {
+  if (/disableAllHooks"?\s*:\s*(?!false)/.test(allNew)) fail('this switches every hook off.')
+  if (rel === '.claude/settings.json') {
+    for (const re of [/"PreToolUse"/g, /\.claude\/hooks\//g])
+      if (count(allNew, re) < count(allOld, re)) fail('this removes or renames a hook in settings.json.')
+  }
+}
+if (rel === 'package.json') {
+  let after = before
+  if (d.tool_name === 'Write') after = pairs[0].new
+  else for (const p of pairs) after = p.all ? after.split(p.old).join(p.new) : after.replace(p.old, () => p.new)
+  const scripts = (txt) => {
+    try {
+      const s = JSON.parse(txt).scripts || {}
+      return JSON.stringify([s.test, s.pretest, s.posttest])
+    } catch {
+      return 'unreadable'
+    }
+  }
+  if (before && scripts(before) !== scripts(after)) fail('this changes the "test" script in package.json.')
 }
 process.exit(0)
