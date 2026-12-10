@@ -130,4 +130,23 @@ describe('edit', () => {
     expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4'])
     expect(burned).toBe(false)
   })
+
+  it('Ctrl+C right after the cut finishes starts no zoom: the cut files stay and nothing else is made', async () => {
+    const dir = tempDir()
+    const stop = new AbortController()
+    let zoomed = false
+    const ffmpeg = fakeFfmpeg({
+      ...writingFfmpeg(),
+      render: async (_clip, _plan, output) => { writeFileSync(output, 'cut video'); stop.abort() },
+      zoom: async () => { zoomed = true },
+    })
+
+    const failure = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out')]).run({
+      ffmpeg, outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello'])), signal: stop.signal,
+    })
+
+    await expect(failure).rejects.toThrow()
+    expect(zoomed).toBe(false)
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4'])
+  })
 })
