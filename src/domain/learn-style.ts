@@ -76,7 +76,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
     '',
     cut === undefined || pause === undefined
       ? `- Pauses kept at cuts: not seen (no pause at a cut), so the cut comes from ${base.id}.`
-      : `- Pauses kept at cuts: about ${seconds(pause.value)}, so padding ${seconds(cut.padding)}; pauses from ${seconds(cut.minSilence)} are cut.`,
+      : `- Pauses kept at cuts: about ${seconds(pause.value)}, so padding ${seconds(cut.padding)}; pauses from ${seconds(cut.minSilence)} are cut. That one is estimated from the kept pause, not measured: a finished video no longer has the pauses that were cut.`,
     cutEvery === undefined ? '- Cuts: none seen.' : `- A cut every ${cutEvery.value.toFixed(1)} s (${Math.round(60 / cutEvery.value)} a minute).`,
     strength === undefined
       ? `- Punch-in zoom at cuts: not seen, so the zoom comes from ${base.id}.`
