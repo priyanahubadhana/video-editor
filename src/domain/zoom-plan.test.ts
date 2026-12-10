@@ -42,4 +42,14 @@ describe('planZoom', () => {
 
     expect(plan.segments).toEqual([{ start: 0, end: 17, from: 1, to: 1 }])
   })
+
+  it('never eases across a join: a 7 s part followed by a 0.5 s part pushes only the 7 s part', () => {
+    const plan = planZoom(partsOf(2, 7, 0.5), settings)
+
+    expect(plan.segments).toEqual([
+      { start: 0, end: 2, from: 1, to: 1 },
+      { start: 2, end: 9, from: 1.12, to: 1.12 * 1.03 },
+      { start: 9, end: 9.5, from: 1.12 * 1.03, to: 1.12 * 1.03 },
+    ])
+  })
 })
