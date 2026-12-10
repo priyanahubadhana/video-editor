@@ -236,3 +236,22 @@ describe('learnStep.run learns the caption look', () => {
     expect(preset.caption).toEqual({ colours: { pill: '#F7F0E1', ink: '#1B1F2E', active: '#1B1F2E' }, landscape: { sizePx: 71, centerY: 0.7, limits: { maxWords: 3 } } })
   })
 })
+
+describe('learnStep.run on pictures of odd shapes', () => {
+  const tempDir = useTempDirs('learn-shapes-')
+
+  it('reads the frames of a very wide video no more than 1920 pixels wide', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    const widths: number[] = []
+    const ffmpeg = calmReference({
+      videoSize: () => ({ width: 3840, height: 960 }),
+      colourFrames: (_clip, _span, size) => { widths.push(size.width); return [] },
+    })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(Math.max(...widths)).toBeLessThanOrEqual(1920)
+  })
+})
