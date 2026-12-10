@@ -61,7 +61,10 @@ export const learnStep: Step<LearnArgs, LearnResult> = {
       for (const [i, video] of videos.entries()) {
         say(`Measuring ${i + 1} of ${videos.length}: ${basename(video)}`)
         try {
-          measured.push(await measureVideo(video, work, env))
+          const kept = env.measureCache?.read(video)
+          const measures = kept ?? await measureVideo(video, work, env)
+          if (kept === undefined) env.measureCache?.write(video, measures)
+          measured.push(measures)
         } catch (error) {
           // a stop, a missing tool or a full disk is not a broken video: those are thrown on
           const reason = skipReason(error, env.signal)
