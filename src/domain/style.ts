@@ -43,6 +43,8 @@ export const STYLES: ReadonlyMap<string, Style> = new Map([CALM_STYLE, NORMAL_ST
 /** A style id: what the cut list saves as its style, so short and plain. */
 const STYLE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
 const HEX_COLOUR = /^#[0-9A-Fa-f]{6}$/
+/** Unicode format characters: zero-width spaces and joiners, the byte-order mark, soft hyphen and every bidi embedding, override and isolate. Invisible in a preset, but they change what Whisper and the captions get. */
+const INVISIBLE = /\p{Cf}/u
 
 /**
  * Reads a style preset file (JSON with every field of a Style, and nothing else) at the boundary.
@@ -82,6 +84,7 @@ export function parseStyle(text: string, fileName: string): Style {
   const terms = (value: unknown): string[] => {
     if (!Array.isArray(value) || value.length === 0 || value.length > MAX_TERMS) return fail('terms', `must be a list of 1 to ${MAX_TERMS} words or phrases, the channel's name first`)
     const list = value.map((term: unknown, i) => (typeof term === 'string' && term.trim() !== '' && !unfit(term) ? term.trim().split(/\s+/).join(' ') : fail(`terms[${i}]`, 'must be a word or phrase on one line')))
+    list.forEach((term, i) => { if (INVISIBLE.test(term)) fail(`terms[${i}]`, 'must not hold invisible or direction-control characters (zero-width spaces, bidi marks)') })
     // the same word in another case or Unicode form (é as one character or as e + accent) is the same word to Whisper
     const keys = list.map((term) => term.normalize('NFC').toLowerCase())
     keys.forEach((key, i) => { const first = keys.indexOf(key); if (first < i) fail(`terms[${i}]`, `repeats terms[${first}]; list each word once`) })
