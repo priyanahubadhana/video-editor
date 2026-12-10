@@ -20,4 +20,14 @@ describe('groupLines', () => {
 
     expect(lines.map((line) => line.text)).toEqual(['Go.', 'Then why?', 'Now wow!', 'ok'])
   })
+
+  it('breaks at a pause of 0.30 s or more, but not at a shorter one', () => {
+    const lines = groupLines([
+      { text: 'we', start: 0, end: 0.3 }, { text: 'write', start: 0.5, end: 0.8 }, // 0.20 s gap: stays
+      { text: 'the', start: 1.1, end: 1.4 }, // 0.30 s gap: breaks
+      { text: 'prompt', start: 1.45, end: 1.9 },
+    ])
+
+    expect(lines.map((line) => line.text)).toEqual(['we write', 'the prompt'])
+  })
 })
