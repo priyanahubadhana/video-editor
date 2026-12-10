@@ -45,15 +45,12 @@ async function measureCaptions(ffmpeg: Ffmpeg, clip: string, seconds: number, si
   const seen: (FrameCaption | undefined)[] = []
   for (let from = 0; from < seconds; from += stretch) {
     await heardStop(signal)
-    for (const frame of ffmpeg.colourFrames(clip, { from, seconds: stretch, fps }, frameSize)) seen.push(readCaption(frame))
+    for (const frame of await ffmpeg.colourFrames(clip, { from, seconds: stretch, fps }, frameSize, signal)) seen.push(readCaption(frame))
   }
   return { reading: readCaptions(seen, frameSize, 1 / fps), boxSeen: seen.some((frame) => frame !== undefined) }
 }
 
-/**
- * Lets a stop that came in (Ctrl+C) be heard, and throws it. A frame read is short but blocks while it runs, and a signal is only handled
- * between two turns of the event loop, so the long run of frame reads gives the loop a turn before each one.
- */
+/** Lets a stop that came in (Ctrl+C) be heard, and throws it, before each of a long run of frame reads (a fake ffmpeg in a test may answer at once, never giving the loop a turn). */
 async function heardStop(signal: AbortSignal | undefined): Promise<void> {
   await new Promise<void>((resume) => { setImmediate(resume) })
   signal?.throwIfAborted()
@@ -105,7 +102,8 @@ export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, tra
   const joins: { readonly time: number; readonly punch: number | undefined }[] = []
   for (const time of await ffmpeg.shotChanges(clip, POSSIBLE_JOIN_SCORE, signal)) {
     await heardStop(signal)
-    const join = readJoin(ffmpeg.greyFrame(clip, Math.max(0, time - 1.5 * frame), frameSize), ffmpeg.greyFrame(clip, Math.max(0, time - 0.5 * frame), frameSize), inPause(time))
+    const before = await ffmpeg.greyFrame(clip, Math.max(0, time - 1.5 * frame), frameSize, signal)
+    const join = readJoin(before, await ffmpeg.greyFrame(clip, Math.max(0, time - 0.5 * frame), frameSize, signal), inPause(time))
     if (join !== undefined) joins.push({ time, ...join })
   }
   const cuts = joins.map((join) => join.time)

@@ -23,7 +23,7 @@ export type Awaitable<T> = T | Promise<T>
 const andThen = <T, U>(value: Awaitable<T>, next: (value: T) => U): Awaitable<U> => (value instanceof Promise ? value.then(next) : next(value))
 
 /**
- * The one place that talks to ffmpeg and ffprobe. The reads that pass over a whole clip (silences, shot changes, loudness) take the stop signal:
+ * The one place that talks to ffmpeg and ffprobe. The reads that pass over a clip (silences, shot changes, loudness, frames) take the stop signal:
  * aborting it ends the tool at once.
  */
 export interface Ffmpeg {
@@ -39,9 +39,9 @@ export interface Ffmpeg {
   /** Integrated loudness (EBU R128) of the first audio track, LUFS. */
   loudness(clip: string, signal?: AbortSignal): Awaitable<number>
   /** The frame showing at `seconds`, scaled to `size`, in shades of grey. */
-  greyFrame(clip: string, seconds: number, size: VideoSize): GreyFrame
+  greyFrame(clip: string, seconds: number, size: VideoSize, signal?: AbortSignal): Awaitable<GreyFrame>
   /** The frames from `from` for `seconds` seconds, `fps` a second, scaled to `size`, in colour. */
-  colourFrames(clip: string, span: { readonly from: number; readonly seconds: number; readonly fps: number }, size: VideoSize): RgbFrame[]
+  colourFrames(clip: string, span: { readonly from: number; readonly seconds: number; readonly fps: number }, size: VideoSize, signal?: AbortSignal): Awaitable<RgbFrame[]>
   /** Writes the first audio track of `clip` as a 16 kHz mono WAV at `wav` (a path that does not exist yet; never overwrites). */
   extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
   /**
@@ -134,10 +134,14 @@ const spawnToolRead = (tool: 'ffmpeg', args: readonly string[], signal?: AbortSi
     fail(couldNotRun(tool, error))
   })
   child.on('close', (status, killedBy) => {
-    if (stop.wasStopped()) return fail(new UserError(`${tool} was stopped before it finished.`, 2))
-    if (killedBy !== null) return fail(new SetupError(stoppedBy(tool, killedBy)))
-    if (status === 0) return done({ stdout, stderr })
-    fail(toolFailed(tool, status, stderr))
+    if (status === 0 && killedBy === null) return done({ stdout, stderr })
+    // Ctrl+C in a terminal reaches the tool too, and it may exit (ffmpeg: 255, saying nothing) before our own handler has heard the stop:
+    // let the event loop turn once, so a stop is told as a stop and never as a broken clip
+    setImmediate(() => {
+      if (stop.wasStopped() || signal?.aborted === true) return fail(new UserError(`${tool} was stopped before it finished.`, 2))
+      if (killedBy !== null) return fail(new SetupError(stoppedBy(tool, killedBy)))
+      fail(toolFailed(tool, status, stderr))
+    })
   })
 })
 
@@ -148,6 +152,17 @@ const spawnToolAsync: RunToolAsync = async (tool, args, signal) => { await spawn
  * which it reads as a file; a plain name goes as it is.
  */
 const input = (clip: string): string => (clip.startsWith('-') || clip.includes(':') ? resolve(clip) : clip)
+
+/** Runs `use` with a private work folder, removed once `use` is done (at once, or when its promise settles). */
+function inWorkFolder<T>(use: (work: string) => Awaitable<T>): Awaitable<T> {
+  const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
+  const remove = (): void => { rmSync(work, { recursive: true, force: true }) }
+  let result: Awaitable<T>
+  try { result = use(work) } catch (error) { remove(); throw error }
+  if (result instanceof Promise) return result.finally(remove)
+  remove()
+  return result
+}
 
 /** The longest filter graph passed on the command line; a longer one goes in a script file. */
 const INLINE_GRAPH_LIMIT = 1000
@@ -226,36 +241,31 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync, read: RunTool
         return lufs
       })
     },
-    greyFrame(clip, seconds, { width, height }) {
+    greyFrame(clip, seconds, { width, height }, signal) {
       // raw bytes cannot come back through the tool's text output, so they go through a private work file
-      const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
-      try {
+      return inWorkFolder((work) => {
         const raw = join(work, 'frame.gray')
-        run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(seconds), '-i', input(clip), '-map', '0:v:0', '-frames:v', '1', '-vf', `scale=${width}:${height}:flags=area,format=gray`, '-f', 'rawvideo', raw])
-        // checked on disk first, like colourFrames
-        const bytes = statSync(raw).size
-        if (bytes !== width * height) throw new Error(`Cannot read the frame at ${seconds} s of ${clip}: got ${bytes} bytes, not ${width * height}`)
-        const pixels = new Uint8Array(readFileSync(raw))
-        return { width, height, pixels }
-      } finally {
-        rmSync(work, { recursive: true, force: true })
-      }
+        return andThen(read('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(seconds), '-i', input(clip), '-map', '0:v:0', '-frames:v', '1', '-vf', `scale=${width}:${height}:flags=area,format=gray`, '-f', 'rawvideo', raw], signal), () => {
+          // checked on disk first, like colourFrames
+          const bytes = statSync(raw).size
+          if (bytes !== width * height) throw new Error(`Cannot read the frame at ${seconds} s of ${clip}: got ${bytes} bytes, not ${width * height}`)
+          return { width, height, pixels: new Uint8Array(readFileSync(raw)) }
+        })
+      })
     },
-    colourFrames(clip, { from, seconds, fps }, { width, height }) {
+    colourFrames(clip, { from, seconds, fps }, { width, height }, signal) {
       // like greyFrame: raw bytes go through a private work file
-      const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
-      try {
+      return inWorkFolder((work) => {
         const raw = join(work, 'frames.rgb')
-        run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(from), '-t', String(seconds), '-i', input(clip), '-map', '0:v:0', '-vf', `fps=${fps},scale=${width}:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', raw])
-        const size = width * height * 3
-        // checked on disk first, so a picture far bigger than asked for is never read into memory
-        const most = Math.ceil(seconds * fps) + 1
-        if (statSync(raw).size > most * size) throw new Error(`Cannot read the frames from ${from} s of ${clip}: ffmpeg gave more than the ${most} frames asked for`)
-        const bytes = readFileSync(raw)
-        return Array.from({ length: Math.floor(bytes.length / size) }, (_, i) => ({ width, height, pixels: new Uint8Array(bytes.subarray(i * size, (i + 1) * size)) }))
-      } finally {
-        rmSync(work, { recursive: true, force: true })
-      }
+        return andThen(read('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(from), '-t', String(seconds), '-i', input(clip), '-map', '0:v:0', '-vf', `fps=${fps},scale=${width}:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', raw], signal), () => {
+          const size = width * height * 3
+          // checked on disk first, so a picture far bigger than asked for is never read into memory
+          const most = Math.ceil(seconds * fps) + 1
+          if (statSync(raw).size > most * size) throw new Error(`Cannot read the frames from ${from} s of ${clip}: ffmpeg gave more than the ${most} frames asked for`)
+          const bytes = readFileSync(raw)
+          return Array.from({ length: Math.floor(bytes.length / size) }, (_, i) => ({ width, height, pixels: new Uint8Array(bytes.subarray(i * size, (i + 1) * size)) }))
+        })
+      })
     },
     async extractAudio(clip, wav, signal) {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', input(clip), '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
