@@ -102,6 +102,11 @@ describe('captionsSeen', () => {
 
     expect(captionsSeen(frames, { width: 960, height: 540 })?.doubts).toEqual(['unsteady band'])
   })
+  it('doubts a reading whose letters change size a lot from frame to frame (low confidence)', () => {
+    const frames = [25, 40, 25, 40, 25, 40].map((capPx, i) => seen({ capPx, words: 1 + (i % 3) }))
+
+    expect(captionsSeen(frames, { width: 960, height: 540 })?.doubts).toEqual(['uneven size'])
+  })
 })
 
 describe('readCaptions', () => {
