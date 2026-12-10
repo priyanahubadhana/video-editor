@@ -1,4 +1,4 @@
-import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess, type SpawnSyncReturns } from 'node:child_process'
 import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach } from 'vitest'
@@ -24,15 +24,26 @@ export function runCli(args: readonly string[], options: { readonly cwd: string;
   })
 }
 
+const strays = new Set<ChildProcess>()
+
 /** Starts the CLI without waiting; resolves with its exit status. It is stopped after each test if still running. */
 export function startCli(args: readonly string[], options: { readonly cwd: string; readonly env?: NodeJS.ProcessEnv }): Promise<number | null> {
   return new Promise((done) => {
-    spawn(process.execPath, [cliPath, ...args], { cwd: options.cwd, stdio: 'ignore', ...(options.env === undefined ? {} : { env: options.env }) }).on('close', done)
+    const child = spawn(process.execPath, [cliPath, ...args], { cwd: options.cwd, stdio: 'ignore', ...(options.env === undefined ? {} : { env: options.env }) })
+    strays.add(child)
+    child.on('close', (status) => { strays.delete(child); done(status) })
   })
 }
 
-/** Stops every CLI started with `startCli` that is still running (also called after each test). */
-export async function stopStrayClis(): Promise<void> {}
+/** Stops every CLI started with `startCli` that is still running: SIGTERM (its own stop path, which stops its tool), SIGKILL after 5 s. Runs after each test. */
+export async function stopStrayClis(): Promise<void> {
+  await Promise.all([...strays].map((child) => new Promise<void>((gone) => {
+    child.on('close', () => gone())
+    const hardKill = setTimeout(() => child.kill('SIGKILL'), 5000)
+    child.on('close', () => clearTimeout(hardKill))
+    child.kill('SIGTERM')
+  })))
+}
 
 /** Runs `cut <clip> ...options` in `cwd`; `env` replaces the whole environment when given. */
 export function cut(cwd: string, clip: string, ...options: string[]): SpawnSyncReturns<string> {
@@ -51,6 +62,9 @@ export function caption(cwd: string, video: string, env: Readonly<Record<string,
 /** Call inside a `describe`: returns a function that makes a temp dir and removes all of them after each test. */
 export function useTempDirs(prefix: string): () => string {
   const dirs: string[] = []
-  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+  afterEach(async () => {
+    await stopStrayClis()
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+  })
   return () => { const dir = makeTempDir(prefix); dirs.push(dir); return dir }
 }

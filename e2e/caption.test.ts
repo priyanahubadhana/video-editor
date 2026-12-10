@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -6,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { probeSeconds, makeClip, makeVideoOnlyClip } from '../src/testing/make-clip.ts'
 import { writeFakeModel, writeFakePython, writeFakeTranscriber } from '../src/testing/fake-transcriber.ts'
 import { spoken } from '../src/testing/words.ts'
-import { caption, cliPath, useTempDirs } from '../src/testing/run-cli.ts'
+import { caption, startCli, useTempDirs } from '../src/testing/run-cli.ts'
 
 describe('caption command end to end (fake transcriber)', () => {
   const tempDir = useTempDirs('caption-e2e-')
@@ -114,9 +113,7 @@ describe('caption command end to end (fake transcriber)', () => {
 
   it('two runs at once each get their own names and both finish', async () => {
     const { dir, video, env } = setup()
-    const run = (): Promise<number | null> => new Promise((done) => {
-      spawn(process.execPath, [cliPath, 'caption', video], { cwd: dir, env: { ...process.env, ...env }, stdio: 'ignore' }).on('close', done)
-    })
+    const run = (): Promise<number | null> => startCli(['caption', video], { cwd: dir, env: { ...process.env, ...env } })
 
     const statuses = await Promise.all([run(), run()])
 
