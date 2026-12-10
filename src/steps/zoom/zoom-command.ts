@@ -1,6 +1,12 @@
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import type { OutputFolder } from '../../adapters/output-folder.ts'
-import type { Focus, ZoomPlan } from '../../domain/zoom-plan.ts'
+import { readUserFile } from '../../adapters/user-file.ts'
+import { parseCutList } from '../../domain/cut-list.ts'
+import { planZoom, ZOOM_STRENGTHS, type Focus, type ZoomPlan } from '../../domain/zoom-plan.ts'
+
+/** The strength for a cut list whose style is not one of the built-in ones. */
+const DEFAULT_STRENGTH = 1.12
 
 export interface ZoomRequest {
   readonly video: string
@@ -23,7 +29,25 @@ export interface ZoomResult {
   readonly planPath: string
 }
 
+/** Where the cut step saved the list for `video`: the same name with `.json` in place of the video's extension (talk.cut.mp4 -> talk.cut.json). */
+const listNextTo = (video: string): string => join(dirname(video), `${basename(video, extname(video))}.json`)
+
 /** Zooms into the cut video at each join, writes <name>.zoom.mp4 and .zoom.json into the output folder, returns what was made. */
-export async function runZoom(_request: ZoomRequest): Promise<ZoomResult> {
-  return { plan: { strength: 1, focus: { x: 0, y: 0 }, segments: [] }, videoPath: '', planPath: '' }
+export async function runZoom({ video, cutList, strength, focus, output, ffmpeg, signal }: ZoomRequest): Promise<ZoomResult> {
+  output.assertWritable()
+  const listPath = cutList ?? listNextTo(video)
+  const list = parseCutList(readUserFile(listPath, '--cut-list'))
+  const plan = planZoom(list.parts, { strength: strength ?? ZOOM_STRENGTHS.get(list.style) ?? DEFAULT_STRENGTH, focus })
+
+  const claim = output.claim(basename(video, extname(video)), 'zoom', ['mp4'])
+  try {
+    await ffmpeg.zoom(video, plan, claim.partialPath('mp4'), signal)
+  } catch (error) {
+    claim.abandon()
+    throw error
+  }
+  const files = claim.commit({ source: resolve(video), cutList: resolve(listPath), ...plan } satisfies ZoomFile)
+  const videoPath = files.artifacts['mp4']
+  if (videoPath === undefined) throw new Error('The render finished but left no video to commit')
+  return { plan, videoPath, planPath: files.jsonPath }
 }
