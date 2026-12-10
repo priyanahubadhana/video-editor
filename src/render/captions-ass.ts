@@ -93,8 +93,9 @@ function rowsFor(line: CaptionLine, layout: CaptionLayout, centreY: number, safe
 }
 
 /** The captions as an ASS subtitle file for ffmpeg's `ass` filter. Pure. */
-export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeArea: SafeArea = captionPlacementFor(size).safeArea): string {
-  const layout = captionPlacementFor(size).layout
+export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeAreaOverride?: SafeArea): string {
+  const { layout, safeArea: placedArea } = captionPlacementFor(size)
+  const safeArea = safeAreaOverride ?? placedArea
   const rows = lines.flatMap((line) => rowsFor(line, layout, Math.round(size.height * layout.centerY), safeArea))
   const styleFor = (sizePx: number): string => (sizePx === layout.sizePx ? 'Caption' : `Caption${sizePx}`)
   const styleRow = (sizePx: number): string => `Style: ${styleFor(sizePx)},${CAPTION_FONT.family},${Math.round(sizePx * LINE_BOX_EM)},${assColour(CAPTION_COLOURS.ink)},${assColour(CAPTION_COLOURS.ink)},&H00000000,&H00000000,${CAPTION_FONT.bold ? -1 : 0},0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`

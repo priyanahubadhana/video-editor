@@ -7,6 +7,7 @@ import type { Transcriber } from '../../adapters/whisper.ts'
 import { groupLines, type CaptionLine } from '../../domain/caption-lines.ts'
 import { applyFixes, type Fix } from '../../domain/fixes.ts'
 import { fitWordsToSpeech } from '../../domain/fit-words.ts'
+import { captionPlacementFor } from '../../domain/caption-style.ts'
 import { CHANNEL_TERMS } from '../../domain/vocabulary.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { buildAss } from '../../render/captions-ass.ts'
@@ -57,7 +58,7 @@ export async function runCaption({ video, output, ffmpeg, transcriber, signal, f
     const words = applyFixes(markFillers(fitWordsToSpeech(heard, ffmpeg.detectSilence(video, SILENCE, info), info.seconds)), fixes)
     const spoken = words.filter((word) => word.filler !== true)
     if (spoken.length === 0) throw new UserError(`${video} has no speech I could hear, so there is nothing to caption.`, 1)
-    const lines = groupLines(spoken, [...CHANNEL_TERMS, ...extraWords])
+    const lines = groupLines(spoken, [...CHANNEL_TERMS, ...extraWords], captionPlacementFor(size).layout.limits)
     const ass = join(work, 'captions.ass')
     writeFileSync(ass, buildAss(lines, size))
 
