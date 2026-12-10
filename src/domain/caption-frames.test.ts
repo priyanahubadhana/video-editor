@@ -16,6 +16,14 @@ describe('readCaption', () => {
   it('counts the words in the box by the wide gaps between them', () => {
     expect([1, 3, 5].map((words) => readCaption(captionFrame({ words }))?.words)).toEqual([1, 3, 5])
   })
+  it('does not count a speck inside the box edge (video noise) as a word', () => {
+    const frame = captionFrame({ words: 3 })
+    // a 2 x 2 speck of another colour just inside the box's right edge, in the middle row (the text ends at x 583; the box at 594)
+    for (const [x, y] of [[592, 447], [593, 447], [592, 448], [593, 448]] as const) frame.pixels.set([90, 90, 200], 3 * (y * frame.width + x))
+
+    expect(readCaption(frame)?.words).toBe(3)
+  })
+
   it.each([
     ['a plain frame', captionFrame({ words: 0 })],
     ['a box in a corner (a timestamp)', captionFrame({ centreX: 0.1, centreY: 0.05 })],
