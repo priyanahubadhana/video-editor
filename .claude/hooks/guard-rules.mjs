@@ -60,6 +60,8 @@ function checkBash(w) {
     // Rule 5: never push to main.
     if (g.sub === 'push') {
       if (ga(/^--(all|mirror)$/)) fail('this pushes every branch, main included. Open a pull request.')
+      if (ga(/^(--force|--force-with-lease(=.*)?|--force-if-includes|-[a-z]*f[a-z]*)$/) || a.some((y) => y.startsWith('+')))
+        fail('a force push can overwrite the remote history.')
       for (const x of a.filter((y) => !y.startsWith('-'))) {
         const dest = x.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//i, '')
         if (dest.toLowerCase() === 'main') fail('this pushes to main. Open a pull request.')
