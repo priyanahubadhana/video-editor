@@ -1,4 +1,4 @@
-import { basename, extname } from 'node:path'
+import { basename, extname, resolve } from 'node:path'
 import type { CutList } from './cut-list.ts'
 import { CutError } from './cut-error.ts'
 import type { Ffmpeg, RenderOptions } from './ffmpeg.ts'
@@ -39,7 +39,7 @@ export async function runCut({ clip, output, ffmpeg, settings, signal, onProgres
     throw error
   }
   const list: CutList = {
-    source: clip, style: settings.style, noiseDb: settings.noiseDb,
+    source: resolve(clip), style: settings.style, noiseDb: settings.noiseDb,
     minSilence: settings.minSilence, padding: settings.padding, joinFadeSeconds: JOIN_FADE_SECONDS,
     sourceSeconds: info.seconds, outputSeconds, parts,
   }
