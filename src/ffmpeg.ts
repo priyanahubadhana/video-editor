@@ -7,6 +7,7 @@ export interface ClipInfo { readonly seconds: number; readonly fps: number }
 /** The one place that talks to ffmpeg and ffprobe. */
 export interface Ffmpeg {
   probe(clip: string): ClipInfo
+  hasAudio(clip: string): boolean
   /** Raw `silencedetect` stderr for the clip. */
   detectSilence(clip: string, settings: CutSettings): string
   render(clip: string, parts: readonly SpeechPart[], output: string): void
@@ -49,6 +50,12 @@ export const realFfmpeg: Ffmpeg = {
       '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
     ]).toString()
     return parseProbe(out, clip)
+  },
+  hasAudio(clip) {
+    const out = execFileSync('ffprobe', [
+      '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip,
+    ]).toString()
+    return out.trim() !== ''
   },
   detectSilence(clip, settings) {
     const run = spawnSync('ffmpeg', [

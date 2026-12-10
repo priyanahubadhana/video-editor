@@ -33,6 +33,7 @@ function freeName(outDir: string, base: string): string {
 export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: CutSettings): string {
   if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
   const info = ffmpeg.probe(clip)
+  if (!ffmpeg.hasAudio(clip)) throw new CutError(`${clip} has no audio track, so there are no pauses to cut.`, 1)
   const silences = parseSilences(ffmpeg.detectSilence(clip, settings), info.seconds)
   const parts = snapToFrames(planCuts(info.seconds, silences, settings), info.fps, info.seconds)
   const outputSeconds = parts.reduce((sum, part) => sum + part.end - part.start, 0)
