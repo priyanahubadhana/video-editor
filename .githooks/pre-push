@@ -1,6 +1,7 @@
 #!/bin/sh
-# Push guard: never push to main; typecheck and tests must pass on the commits being pushed.
-# The check runs in a temporary detached worktree of each pushed commit, so uncommitted work
+# Push guard: never push to main; typecheck and tests must pass on the newest commit of each pushed branch.
+# Only the tip is checked (owner pick, 10 Dec 2026), so test-first "red" commits below a green tip can be pushed.
+# The check runs in a temporary detached worktree of that commit, so uncommitted work
 # in the working folder is neither tested nor touched.
 # Install once: git config core.hooksPath .githooks
 ROOT=$(git rev-parse --show-toplevel) || exit 1
@@ -11,11 +12,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     refs/heads/main) echo "PUSH BLOCKED by the push guard: pushing to main. Open a pull request." >&2; exit 1;;
   esac
   [ "$local_sha" = "$ZERO" ] && continue
-  # Every commit that is new on the remote is checked; a skip marker covers only its own commit.
-  if [ "$remote_sha" = "$ZERO" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then RANGE="$local_sha --not --remotes"; else RANGE="$remote_sha..$local_sha"; fi
-  for c in $(git rev-list --reverse $RANGE); do
-    case " $SHAS " in *" $c "*) ;; *) SHAS="$SHAS $c";; esac
-  done
+  # Only the tip of each pushed branch is checked; a skip marker counts only on that tip.
+  case " $SHAS " in *" $local_sha "*) ;; *) SHAS="$SHAS $local_sha";; esac
 done
 
 TMP=""
@@ -23,7 +21,7 @@ cleanup() { [ -n "$TMP" ] && git worktree remove --force "$TMP" >/dev/null 2>&1;
 trap cleanup EXIT INT TERM
 
 for sha in $SHAS; do
-  # The skip marker is read from each commit itself: one marker never covers another commit.
+  # The skip marker is read from the tip commit itself: a marker lower down never covers it.
   if git log -1 --format=%B "$sha" | grep -q '^push-guard-skip: \([^ ]* \)\{4,\}'; then continue; fi
   TMP=$(mktemp -d) || exit 1
   git worktree add -q --detach "$TMP" "$sha" >/dev/null 2>&1 || { echo "PUSH BLOCKED by the push guard: cannot check out $sha" >&2; exit 1; }
