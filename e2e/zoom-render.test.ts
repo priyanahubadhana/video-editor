@@ -33,6 +33,18 @@ describe('zoom render with real ffmpeg', () => {
     expect(zoomed).toEqual(Array.from({ length: 110 }, (_, frame) => frame >= 30 && frame < 75))
   })
 
+  it('keeps the zoom on the very last frame of a video that ends inside a zoom', async () => {
+    const dir = tempDir()
+    const clip = makeBoxClip(dir, 'talk.cut.mp4', 2)
+    const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0.5, y: 0.4 } })
+
+    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+
+    const widths = boxPlaces(join(dir, 'talk.cut.zoom.mp4')).map((box) => box.width)
+    expect(widths).toHaveLength(50)
+    expect(widths[49]).toBeGreaterThan(BOX_SIZE * 1.15)
+  })
+
   it('centres the zoom on the focus and keeps the crop inside the picture at the top edge (focus y 0)', async () => {
     const dir = tempDir()
     const clip = makeBoxClip(dir, 'talk.cut.mp4', 2)
