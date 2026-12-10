@@ -48,4 +48,22 @@ describe('caption command end to end (fake transcriber)', () => {
     expect(readdirSync(join(dir, 'edits')).sort()).toEqual(['talk.captioned.json', 'talk.captioned.mp4', 'talk.captioned.srt'])
     expect(existsSync(join(dir, 'out'))).toBe(false)
   })
+
+  it.each([
+    ['inbox/', 'inbox'],
+    ['INBOX/ in capitals (Windows)', 'INBOX'],
+    ['a folder that reaches inbox/ through ..', 'edits/../inbox'],
+    ['a symlink to inbox/', 'shortcut'],
+  ])('refuses --out %s with exit 1 and writes nothing there', (_what, outDir) => {
+    const { dir, video, env } = setup()
+    mkdirSync(join(dir, 'inbox'))
+    mkdirSync(join(dir, 'edits'))
+    symlinkSync(join(dir, 'inbox'), join(dir, 'shortcut'))
+
+    const result = caption(dir, video, env, '--out', outDir)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('Refusing to write into inbox/')
+    expect(readdirSync(join(dir, 'inbox'))).toEqual([])
+  })
 })
