@@ -10,6 +10,8 @@ import { watchForStop } from './stop-aware.ts'
 export interface Transcriber {
   /** The words in a 16 kHz mono WAV, in time order (Whisper is told to expect the channel's `terms`, the built-in ones when absent, and `extraWords`). Throws a UserError (exit 2) when Whisper is missing or gives nothing readable. */
   transcribe(wav: string, signal?: AbortSignal, extraWords?: readonly string[], terms?: readonly string[]): Promise<Word[]>
+  /** Resolves when transcribe could run (Python, Whisper and the model are there); rejects with a SetupError saying what is missing. Optional: a fake need not have it. */
+  check?(signal?: AbortSignal): Promise<void>
 }
 
 const REPO = resolve(import.meta.dirname, '../..')

@@ -1,8 +1,9 @@
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
+import type { Transcriber } from '../../adapters/whisper.ts'
 import { parseStyle } from '../../domain/style.ts'
 import { SetupError, UserError } from '../../domain/user-error.ts'
 import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
@@ -296,6 +297,22 @@ describe('learnStep.run when the machine, not a video, is the problem', () => {
     const env: StepEnv = { ffmpeg: calmReference({ extractAudio: async () => { throw full } }), outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
 
     await expect(learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)).rejects.toMatchObject({ exitCode: 2, message: 'The disk is full (no space left on device). Free some space and run it again.' })
+  })
+
+  it('checks the transcriber once, before measuring any video, so a missing Whisper is told at once and not after hours', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    writeFileSync(join(folder, 'b.mp4'), 'x')
+    const events: string[] = []
+    const real = calmReference()
+    const ffmpeg = calmReference({ probe: (clip) => { events.push(`probe ${basename(clip)}`); return real.probe(clip) } })
+    const transcriber: Transcriber = { transcribe: async () => [], check: async () => { events.push('check') } }
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber }
+
+    await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(events.filter((event) => event === 'check' || event.startsWith('probe')).slice(0, 2)).toEqual(['check', 'probe a.mp4'])
+    expect(events.filter((event) => event === 'check')).toHaveLength(1)
   })
 })
 
