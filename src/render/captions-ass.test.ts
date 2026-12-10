@@ -196,6 +196,7 @@ describe('buildAss', () => {
       const shown = row.slice(row.indexOf('}') + 1) // after the our own leading \\an5\\pos override block
       expect(shown).not.toMatch(/\{[^}]*\\b1/) // no tag block made from the word
       expect(shown).not.toMatch(/(?<!\\)\\b1/) // the backslash is escaped
+      expect(shown).toContain('\\{\\\u2060b1\\}x') // \{ then a backslash held apart from the b by a word joiner, then \}
     }
   })
 })

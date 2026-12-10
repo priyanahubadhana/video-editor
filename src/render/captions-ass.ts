@@ -28,6 +28,9 @@ function roundedRectangle(width: number, height: number, radius: number): string
   ].join(' ')
 }
 
+/** Text as ASS shows it literally: braces escaped, and a word joiner after each backslash so "\\N" or "\\h" in a word can't become a line break or space. */
+const assText = (text: string): string => text.replace(/[{}]/g, (c) => `\\${c}`).replace(/\\/g, '\\\u2060')
+
 /** An inline colour override for the text that follows (\1c takes BBGGRR with no alpha). */
 const colourTag = (rgbHex: string): string => `{\\1c${assColour(rgbHex).replace('&H00', '&H')}&}`
 
@@ -90,7 +93,7 @@ export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeAre
       const pillHeight = Math.round(PILL.height * sizePx)
       const pill = `Dialogue: 0,${when},${style},,0,0,0,,{\\an7\\pos(${centreX - Math.round(pillWidth / 2)},${centreY - Math.round(pillHeight / 2)})\\bord0\\shad0\\1c${assColour(CAPTION_COLOURS.pill).replace('&H00', '&H')}&\\p1}${roundedRectangle(pillWidth, pillHeight, Math.round(PILL.radius * sizePx))}{\\p0}`
       const texts = stretches(line).map(({ start, end, active }) => {
-        const body = active === undefined ? line.text : line.words.map((word, i) => (i === active ? `${colourTag(CAPTION_COLOURS.active)}${word.text}${colourTag(CAPTION_COLOURS.ink)}` : word.text)).join(' ')
+        const body = active === undefined ? assText(line.text) : line.words.map((word, i) => (i === active ? `${colourTag(CAPTION_COLOURS.active)}${assText(word.text)}${colourTag(CAPTION_COLOURS.ink)}` : assText(word.text))).join(' ')
         return `Dialogue: 1,${assTime(start)},${assTime(end)},${style},,0,0,0,,{\\an5\\pos(${centreX},${centreY})}${body}`
       })
       const lineLeft = centreX - textWidthPx(line.text, sizePx) / 2
