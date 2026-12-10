@@ -19,9 +19,9 @@ describe('a render that is still running', () => {
   })
 
   /** Starts the CLI with an ffmpeg that hangs at the final join; resolves once that join has started. */
-  async function startHangingCut(dir: string): Promise<{ child: ChildProcess; exited: Promise<{ status: number | null; stderr: string }> }> {
+  async function startHangingCut(dir: string, secondsToStop?: number): Promise<{ child: ChildProcess; exited: Promise<{ status: number | null; stderr: string }> }> {
     const clip = makeClip(dir, 'talk.mp4', pause)
-    const bin = makeHangingJoinBin(dir)
+    const bin = makeHangingJoinBin(dir, secondsToStop === undefined ? {} : { secondsToStop })
     const pidFile = join(bin, 'hanging.pid')
     strays.push(pidFile)
     const child = spawn(process.execPath, [cliPath, 'cut', clip], {
@@ -56,6 +56,19 @@ describe('a render that is still running', () => {
     const { status } = await exited
 
     expect(status).toBe(signal === 'SIGINT' ? 130 : 143)
+    expect(readdirSync(join(dir, 'out'))).toEqual([])
+  }, 60_000)
+
+  it('SIGINT waits for ffmpeg to be gone: no ffmpeg of the cut is alive and no work folder is left when the CLI exits', async () => {
+    const dir = tempDir()
+    const { child, exited } = await startHangingCut(dir, 1)
+    const pid = Number(readFileSync(strays[0] ?? '', 'utf8'))
+
+    child.kill('SIGINT')
+    await exited
+
+    const alive = (() => { try { process.kill(pid, 0); return true } catch { return false } })()
+    expect(alive).toBe(false)
     expect(readdirSync(join(dir, 'out'))).toEqual([])
   }, 60_000)
 

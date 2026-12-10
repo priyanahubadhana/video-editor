@@ -47,12 +47,15 @@ export function makeRenderFailingBin(dir: string): string {
 
 /**
  * A bin whose final join (the `concat` call) writes half a file to its output, notes its pid in `<dir>/fake-bin/hanging.pid`,
- * and then hangs for 20 s, like a long render. Returns the bin folder; read the pid file to see that the render has started.
+ * and then hangs for 20 s, like a long render (with `secondsToStop`, it takes that long to exit after SIGTERM). Returns the bin folder; read the pid file to see that the render has started.
  */
-export function makeHangingJoinBin(dir: string): string {
+export function makeHangingJoinBin(dir: string, options: { readonly secondsToStop?: number } = {}): string {
+  // a slow stopper: SIGTERM is heard, but the process needs a while to let go of its file, as ffmpeg does when it finishes the write
+  const slowStop = options.secondsToStop === undefined ? '' : `
+  process.on('SIGTERM', () => setTimeout(() => process.exit(255), ${options.secondsToStop * 1000}))`
   return writeFakeBin(dir, "args.includes('concat')", `
   writeFileSync(args[args.length - 1], 'half a file')
-  writeFileSync(__dirname + '/hanging.pid', String(process.pid))
+  writeFileSync(__dirname + '/hanging.pid', String(process.pid))${slowStop}
   setTimeout(() => process.exit(1), 20000)
   return`)
 }
