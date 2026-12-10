@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, symlinkSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
@@ -85,5 +85,17 @@ describe('edit', () => {
     expect(final).toBe(`Finished: ${join(dir, 'out', 'talk.edited-2.mp4')}`)
     expect(readFileSync(join(dir, 'out', 'talk.edited.mp4'), 'utf8')).toBe("the owner's own file")
     expect(readFileSync(join(dir, 'out', 'talk.edited-2.mp4'), 'utf8')).toBe('captioned video')
+  })
+
+  it('refuses an --out that is inside inbox/ before any step makes a file', async () => {
+    const dir = tempDir()
+    mkdirSync(join(dir, 'inbox'))
+
+    const failure = command(editStep).prepare([join(dir, 'inbox', 'talk.mov'), '--out', join(dir, 'inbox')]).run({
+      ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello'])),
+    })
+
+    await expect(failure).rejects.toThrow(/Refusing to write into inbox/)
+    expect(readdirSync(join(dir, 'inbox'))).toEqual([])
   })
 })
