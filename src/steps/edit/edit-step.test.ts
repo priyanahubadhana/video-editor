@@ -47,4 +47,17 @@ describe('edit', () => {
       'talk.cut.zoom.captioned.mp4', 'talk.cut.zoom.captioned.srt', 'talk.cut.zoom.captioned.words.json', 'talk.edited.json', 'talk.edited.mp4',
     ].sort())
   })
+
+  it('follows --style: the cut uses the style and the zoom strength is the style\'s strength', async () => {
+    const strengths: number[] = []
+    const ffmpeg = fakeFfmpeg({
+      ...writingFfmpeg(),
+      zoom: async (_clip, plan, output) => { strengths.push(plan.strength); writeFileSync(output, 'zoomed video') },
+    })
+
+    const { dir } = await runEdit(['--style', 'punchy'], { ffmpeg })
+
+    expect(strengths).toEqual([1.18])
+    expect(JSON.parse(readFileSync(join(dir, 'out', 'talk.cut.json'), 'utf8')).style).toBe('punchy')
+  })
 })
