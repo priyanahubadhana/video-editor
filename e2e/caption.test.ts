@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { probeSeconds, makeClip } from '../src/testing/make-clip.ts'
+import { probeSeconds, makeClip, makeVideoOnlyClip } from '../src/testing/make-clip.ts'
 import { writeFakeModel, writeFakePython, writeFakeTranscriber } from '../src/testing/fake-transcriber.ts'
 import { spoken } from '../src/testing/words.ts'
 import { caption, cliPath, useTempDirs } from '../src/testing/run-cli.ts'
@@ -125,6 +125,17 @@ describe('caption command end to end (fake transcriber)', () => {
       'talk.cut.captioned-2.mp4', 'talk.cut.captioned-2.srt', 'talk.cut.captioned-2.words.json',
       'talk.cut.captioned.mp4', 'talk.cut.captioned.srt', 'talk.cut.captioned.words.json',
     ])
+  })
+
+  it('exits 1 with one plain sentence and no files for a video with no audio', () => {
+    const { dir, env } = setup()
+    const video = makeVideoOnlyClip(dir, 'silent.mp4', 1)
+
+    const result = caption(dir, video, env)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toBe(`${video} has no audio track, so there is nothing to caption.\n`)
+    expect(existsSync(join(dir, 'out'))).toBe(false)
   })
 
   it.each([
