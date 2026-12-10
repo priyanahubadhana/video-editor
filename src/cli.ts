@@ -1,4 +1,4 @@
-import { runCut } from './cut-command.ts'
+import { CutError, runCut } from './cut-command.ts'
 import { realFfmpeg } from './ffmpeg.ts'
 import { CUT_STYLES, isCutStyleName } from './settings.ts'
 
@@ -27,4 +27,10 @@ if (noiseText?.trim() === '' || !Number.isFinite(noiseDb)) {
   console.error("--noise needs a number in dB, for example --noise -30")
   process.exit(1)
 }
-console.log(runCut(clip, 'out', realFfmpeg, { ...CUT_STYLES[style], noiseDb }))
+try {
+  console.log(runCut(clip, 'out', realFfmpeg, { ...CUT_STYLES[style], noiseDb }))
+} catch (error) {
+  if (!(error instanceof CutError)) throw error
+  console.error(error.message)
+  process.exit(error.exitCode)
+}

@@ -6,6 +6,12 @@ import { snapToFrames } from './planner/snap-to-frames.ts'
 import { parseSilences } from './silence/parse-silences.ts'
 import type { CutSettings, CutStyleName } from './settings.ts'
 
+/** A failure the owner should read about: 1 = bad input, 2 = ffmpeg failed. */
+export class CutError extends Error {
+  readonly exitCode: 1 | 2
+  constructor(message: string, exitCode: 1 | 2) { super(message); this.exitCode = exitCode }
+}
+
 export interface CutList {
   readonly source: string
   readonly style: CutStyleName
@@ -25,6 +31,7 @@ function freeName(outDir: string, base: string): string {
 
 /** Cuts the silences out of `clip`, writes out/<name>.cut.mp4 and .cut.json under `outDir`, returns the summary line. */
 export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: CutSettings): string {
+  if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
   const info = ffmpeg.probe(clip)
   const silences = parseSilences(ffmpeg.detectSilence(clip, settings), info.seconds)
   const parts = snapToFrames(planCuts(info.seconds, silences, settings), info.fps, info.seconds)
