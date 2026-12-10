@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
-import { UserError } from '../../domain/user-error.ts'
+import { SetupError, UserError } from '../../domain/user-error.ts'
 import { describe, expect, it } from 'vitest'
 import { calmReference } from '../../testing/calm-reference.ts'
 import { fakeOutputFolder, fakeTranscriber } from '../../testing/fakes.ts'
@@ -93,6 +93,15 @@ describe('compareStep.run', () => {
     const { comparison } = await compareStep.run(parseStepArgs(compareStep, [video, '--style', 'calm']), hardCuts)
 
     expect(comparison.rows.find((row) => row.what === 'punch-in zoom')).toMatchObject({ video: 'no zoom', verdict: 'add punch-in zooms' })
+  })
+
+  it('stops with the tool\'s own sentence when ffprobe is missing, instead of calling the video unreadable', async () => {
+    const { video, env } = setup()
+    const missing = new SetupError('ffprobe is not installed or not on PATH. Install ffmpeg and try again.')
+
+    const run = compareStep.run(parseStepArgs(compareStep, [video, '--style', 'calm']), { ...env, ffmpeg: calmReference({ probe: () => { throw missing } }) })
+
+    await expect(run).rejects.toBe(missing)
   })
 
   it('gives two compares running at once different report names', async () => {
