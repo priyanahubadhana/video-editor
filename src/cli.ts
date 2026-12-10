@@ -22,7 +22,7 @@ let outDir = 'out'
 try {
   const prepared = parseArgs(STEPS, process.argv.slice(2))
   outDir = prepared.outDir
-  console.log(await prepared.run({ ffmpeg: realFfmpeg, outputFolder: realOutputFolder, transcriber: createTranscriber(process.env), signal: stop.signal, onProgress: reportProgress }))
+  console.log(await prepared.run({ ffmpeg: realFfmpeg, outputFolder: realOutputFolder, transcriber: createTranscriber(process.env), signal: stop.signal, log: (line) => console.log(line), onProgress: reportProgress }))
 } catch (error) {
   if (stoppedBy !== undefined) {
     console.error(`Stopped by ${stoppedBy}. Nothing was left half-made in ${outDir}.`)
