@@ -1,55 +1,9 @@
 import { runCut } from './cut-command.ts'
-import { formatCutSummary } from './cut-summary.ts'
 import { explainFailure } from './cut-error.ts'
+import { formatCutSummary } from './cut-summary.ts'
 import { realFfmpeg } from './ffmpeg.ts'
 import { realOutputFolder } from './output-folder.ts'
-import { CUT_STYLES } from './settings.ts'
-
-/** Every flag the cut command accepts, with what to say when its value is missing or bad. */
-const FLAGS = {
-  '--style': `--style needs a style name: ${[...CUT_STYLES.keys()].join(', ')}`,
-  '--noise': '--noise needs a number in dB, for example --noise -30',
-  '--out': '--out needs a folder, for example --out edits',
-} as const
-type Flag = keyof typeof FLAGS
-
-const isFlag = (option: string): option is Flag => Object.hasOwn(FLAGS, option)
-
-function fail(message: string): never {
-  console.error(message)
-  process.exit(1)
-}
-
-/** Reads `--flag value` pairs into a map; stops with exit 1 on an unknown flag or a missing value. */
-function parseFlags(options: readonly string[]): Map<Flag, string> {
-  const values = new Map<Flag, string>()
-  for (let i = 0; i < options.length; i += 2) {
-    const option = options[i] ?? ''
-    if (!isFlag(option)) return fail(`Unknown option "${option}". Valid flags: ${Object.keys(FLAGS).join(', ')}`)
-    const value = options[i + 1]
-    if (value === undefined || value.startsWith('--')) return fail(FLAGS[option])
-    if (values.has(option)) return fail(`${option} given twice`)
-    values.set(option, value)
-  }
-  return values
-}
-
-const [command, clip, ...rest] = process.argv.slice(2)
-if (command !== 'cut' || clip === undefined) {
-  fail('Usage: node src/cli.ts cut <clip> [--style calm|normal|punchy] [--noise <dB>] [--out <folder>]')
-}
-const flags = parseFlags(rest)
-
-const styleId = flags.get('--style') ?? 'normal'
-const style = CUT_STYLES.get(styleId)
-if (style === undefined) fail(`Unknown style "${styleId}". Styles: ${[...CUT_STYLES.keys()].join(', ')}`)
-
-const noiseText = flags.get('--noise')
-const noiseDb = noiseText === undefined ? style.noiseDb : Number(noiseText)
-if (noiseText?.trim() === '' || !Number.isFinite(noiseDb)) fail(FLAGS['--noise'])
-
-const outDir = flags.get('--out') ?? 'out'
-if (outDir === '') fail(FLAGS['--out'])
+import { parseArgs } from './parse-args.ts'
 
 const stop = new AbortController()
 let stoppedBy: 'SIGINT' | 'SIGTERM' | undefined
@@ -64,9 +18,12 @@ function reportProgress(part: number, parts: number): void {
   console.error(`rendering part ${part} of ${parts}`)
 }
 
+let outDir = 'out'
 try {
+  const invocation = parseArgs(process.argv.slice(2))
+  outDir = invocation.outDir
   console.log(formatCutSummary(await runCut({
-    clip, output: realOutputFolder(outDir), ffmpeg: realFfmpeg, settings: { ...style, noiseDb },
+    clip: invocation.clip, output: realOutputFolder(outDir), ffmpeg: realFfmpeg, settings: invocation.settings,
     signal: stop.signal, onProgress: reportProgress,
   })))
 } catch (error) {
