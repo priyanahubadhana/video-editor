@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, symlinkSync, readdirSync, writeFileSync } from
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
+import type { Transcriber } from '../../adapters/whisper.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
@@ -157,5 +158,19 @@ describe('edit', () => {
     expect(error).toBeInstanceOf(UserError)
     expect((error as UserError).exitCode).toBe(1)
     expect((error as UserError).message).toContain('calm, normal, punchy')
+  })
+
+  it('passes --words to the listening step and applies --fix to the captions it makes', async () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'words.txt'), 'Pocock\n')
+    writeFileSync(join(dir, 'fixes.txt'), 'hello => hi\n')
+    const heardWith: (readonly string[])[] = []
+    const transcriber: Transcriber = { transcribe: async (_wav, _signal, extraWords) => { heardWith.push(extraWords ?? []); return spoken(['hello', 'there']) } }
+
+    await command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out'), '--words', join(dir, 'words.txt'), '--fix', join(dir, 'fixes.txt')])
+      .run({ ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber })
+
+    expect(heardWith).toEqual([['Pocock']])
+    expect(readFileSync(join(dir, 'out', 'talk.cut.zoom.captioned.srt'), 'utf8')).toContain('hi there')
   })
 })
