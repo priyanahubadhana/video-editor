@@ -37,3 +37,18 @@ describe('learnStyle zoom', () => {
     expect(parseStyle(JSON.stringify(preset), 'style.json').zoom.strength).toBeCloseTo(1.18, 3)
   })
 })
+
+describe('learnStyle report', () => {
+  it('says in plain words what it found and what it set', () => {
+    const { report } = learnStyle('mine', [video({ name: 'fast.mp4', seconds: 60, cutPauses: [0.12], shotChanges: 28, punches: [1.18], words: 150, lufs: -14.2 })])
+
+    expect(report).toContain('Learned from 1 video: fast.mp4')
+    expect(report).toContain('Pauses kept at cuts: about 0.12 s, so padding 0.06 s; pauses from 0.3 s are cut')
+    expect(report).toContain('A cut every 2.1 s (28 a minute)')
+    expect(report).toContain('Punch-in zoom at cuts: 1.18 (18% closer)')
+    expect(report).toContain('Speech: about 150 words a minute')
+    expect(report).toContain('Loudness: about -14 LUFS (in this report only: the editor has no voice setting yet)')
+    expect(report).toContain('Built on: punchy, the closest built-in style in pace')
+    expect(report).toContain('Unsure: none')
+  })
+})
