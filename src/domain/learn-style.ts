@@ -1,4 +1,4 @@
-import { STYLE_PRESET_VERSION } from './style.ts'
+import { STYLES, STYLE_PRESET_VERSION, type CutNumbers } from './style.ts'
 
 /** What was measured in one reference video. A number that could not be seen (no audio, no cuts) is absent. Times in seconds. */
 export interface VideoMeasures {
@@ -32,8 +32,28 @@ export interface LearnedStyle { readonly preset: LearnedPreset; readonly report:
 /** Turns the measures of the reference videos into a preset and a report. Pure. */
 export function learnStyle(id: string, videos: readonly VideoMeasures[]): LearnedStyle {
   const pause = median(videos.map((video) => median(video.cutPauses)).filter(isNumber))
-  const cut = pause === undefined ? {} : { cut: { minSilence: 0.5, padding: round(pause / 2) } }
+  const padding = pause === undefined ? undefined : pause / 2
+  const cut = padding === undefined ? {} : { cut: { minSilence: round(minSilenceFor(padding)), padding: round(padding) } }
   return { preset: { id, version: STYLE_PRESET_VERSION, extends: 'normal', ...cut }, report: '' }
+}
+
+/** The built-ins' cut numbers, by padding. */
+const BUILT_IN_CUTS: readonly CutNumbers[] = [...STYLES.values()].map((style) => style.cut).sort((a, b) => a.padding - b.padding)
+
+/**
+ * The shortest pause to cut, for a padding. A finished video never shows the pauses that were cut, so this follows the built-in styles:
+ * on the straight line between the two built-ins whose paddings lie either side, and past the end ones at the end one's ratio.
+ */
+function minSilenceFor(padding: number): number {
+  const first = BUILT_IN_CUTS[0]
+  const last = BUILT_IN_CUTS[BUILT_IN_CUTS.length - 1]
+  if (first === undefined || last === undefined) throw new Error('There are no built-in styles')
+  if (padding <= first.padding) return padding * (first.minSilence / first.padding)
+  if (padding >= last.padding) return padding * (last.minSilence / last.padding)
+  const above = BUILT_IN_CUTS.findIndex((cut) => cut.padding >= padding)
+  const low = BUILT_IN_CUTS[above - 1] ?? first
+  const high = BUILT_IN_CUTS[above] ?? last
+  return low.minSilence + ((padding - low.padding) / (high.padding - low.padding)) * (high.minSilence - low.minSilence)
 }
 
 const isNumber = (value: number | undefined): value is number => value !== undefined
