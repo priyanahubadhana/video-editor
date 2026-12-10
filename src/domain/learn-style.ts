@@ -99,6 +99,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
       : `- Punch-in zoom at cuts: ${strength} (${Math.round((strength - 1) * 100)}% closer).`,
     pace === undefined ? '- Speech: not heard.' : `- Speech: about ${Math.round(pace.value)} words a minute.`,
     lufs === undefined ? '- Loudness: not measured (no sound).' : `- Loudness: about ${Math.round(lufs.value)} LUFS (in this report only: the editor has no voice setting yet).`,
+    ...captionLines(caption, base.id),
     `- Built on: ${base.id}, the closest built-in style in pace.`,
     '',
     ...unsureLines(base.id, [
@@ -158,6 +159,35 @@ function learnCaption(videos: readonly VideoMeasures[]): LearnedCaption | undefi
     ...(landscape === undefined ? {} : { landscape }),
     ...(shorts === undefined ? {} : { shorts }),
   }
+}
+
+/** The report's caption lines: what each layout looks like in plain words, and what was not learned. */
+function captionLines(caption: LearnedCaption | undefined, base: string): string[] {
+  if (caption === undefined) return []
+  const { pill, ink } = caption.colours
+  const look = (layout: LearnedLayout, frameHeight: number): string => {
+    const words = layout.limits.maxWords
+    return `${words} ${words === 1 ? 'word' : 'words'} at a time, ${Math.round(layout.centerY * 100)}% down the screen, ${colourName(ink)} text on a ${colourName(pill)} box; text ${layout.sizePx} px on a ${frameHeight}-high frame.`
+  }
+  return [
+    ...(caption.landscape === undefined ? [] : [`- Captions: ${look(caption.landscape, LAYOUT_HEIGHT.landscape)}`]),
+    ...(caption.shorts === undefined ? [] : [`- Shorts captions: ${look(caption.shorts, LAYOUT_HEIGHT.shorts)}`]),
+    `- Captions, not learned (unsure): the spoken word's colour (set to the text colour, so it stays readable), the bar under it and the longest line in letters come from ${base}.`,
+  ]
+}
+
+/** A colour's plain name, for the report: white, cream, dark, grey, or a hue (dark or light when it is). */
+function colourName(colour: string): string {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16))
+  const high = Math.max(r, g, b)
+  const low = Math.min(r, g, b)
+  const light = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  if (light > 0.8 && high - low < 50 && r - b >= 12) return 'cream'
+  if (high - low < 30) return light > 0.85 ? 'white' : light < 0.25 ? 'dark' : 'grey'
+  const hue = high === r ? (60 * ((g - b) / (high - low)) + 360) % 360 : high === g ? 60 * ((b - r) / (high - low)) + 120 : 60 * ((r - g) / (high - low)) + 240
+  const name = [[15, 'red'], [45, 'orange'], [70, 'yellow'], [170, 'green'], [200, 'teal'], [260, 'blue'], [300, 'purple'], [345, 'pink'], [360, 'red']] as const
+  const found = name.find(([limit]) => hue < limit)?.[1] ?? 'red'
+  return light < 0.3 ? `dark ${found}` : light > 0.8 ? `light ${found}` : found
 }
 
 /** A colour as #RRGGBB. */
