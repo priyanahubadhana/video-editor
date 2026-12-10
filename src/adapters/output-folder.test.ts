@@ -41,4 +41,15 @@ describe('realOutputFolder: giving a name back', () => {
     expect(readdirSync(dir).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4'])
     expect(existsSync(join(dir, 'talk.cut.mp4'))).toBe(true)
   })
+
+  it('commits a step that makes no video: only its .json is written', () => {
+    const dir = tempDir()
+    const claim = realOutputFolder(dir).claim('talk', 'note')
+
+    const files = claim.commit({ words: 3 })
+
+    expect(readdirSync(dir)).toEqual(['talk.note.json'])
+    expect(files.jsonPath).toBe(join(dir, 'talk.note.json'))
+    expect(JSON.parse(readFileSync(files.jsonPath, 'utf8'))).toEqual({ words: 3 })
+  })
 })
