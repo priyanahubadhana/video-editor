@@ -282,3 +282,20 @@ describe('a machine without ffmpeg', () => {
   })
 })
 
+describe('ffmpeg on a full disk', () => {
+  const path = process.env.PATH
+  const tempDir = useTempDirs('full-disk-')
+  afterEach(() => { process.env.PATH = path })
+
+  it('gives a SetupError saying the disk is full, not that the clip is broken', async () => {
+    const bin = tempDir()
+    writeFileSync(join(bin, 'ffmpeg'), `#!${process.execPath}\nconsole.error('/tmp/x/audio.wav: No space left on device')\nprocess.exit(1)\n`, { mode: 0o755 })
+    writeFileSync(join(bin, 'ffmpeg.cmd'), `@"${process.execPath}" "%~dp0ffmpeg" %*\r\n`)
+    process.env.PATH = bin
+
+    const failure = await realFfmpeg.extractAudio('talk.mp4', join(bin, 'audio.wav')).then(() => undefined, (error: unknown) => error)
+
+    expect(failure instanceof SetupError ? failure.message : failure).toBe('The disk is full (no space left on device). Free some space and run it again.')
+  })
+})
+
