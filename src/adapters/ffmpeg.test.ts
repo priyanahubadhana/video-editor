@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createFfmpeg, parseProbe } from './ffmpeg.ts'
+import { createFfmpeg, parseProbe, realFfmpeg } from './ffmpeg.ts'
 import { planRender } from '../render/plan-render.ts'
-import { makeTempDir } from '../testing/make-clip.ts'
+import { mkdirSync, copyFileSync, existsSync } from 'node:fs'
+import { buildAss } from '../render/captions-ass.ts'
+import { makeClip, makeTempDir, probeSeconds } from '../testing/make-clip.ts'
+
 
 describe('parseProbe', () => {
   it('takes the length from the video stream, not the container', () => {
@@ -125,5 +128,24 @@ describe('burnSubtitles', () => {
       '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
       '/out/talk.captioned.partial.mp4',
     ]])
+  })
+
+  it("works with real ffmpeg when the folders have spaces, quotes, colons, commas and brackets in their names", async () => {
+    const dir = makeTempDir('burn-paths-')
+    try {
+      const clip = makeClip(dir, 'talk.mp4', [{ kind: 'tone', seconds: 1 }])
+      const odd = join(dir, "it's: a [odd], dir;")
+      const fonts = join(odd, 'fonts')
+      mkdirSync(fonts, { recursive: true })
+      copyFileSync(join(import.meta.dirname, '../../assets/fonts/AtkinsonHyperlegible-Bold.ttf'), join(fonts, 'AtkinsonHyperlegible-Bold.ttf'))
+      const ass = join(odd, 'captions.ass')
+      writeFileSync(ass, buildAss([{ text: 'Hi there', start: 0, end: 1, words: [] }], { width: 320, height: 180 }))
+      const output = join(dir, 'talk.captioned.mp4')
+
+      await realFfmpeg.burnSubtitles(clip, ass, fonts, output)
+
+      expect(existsSync(output)).toBe(true)
+      expect(probeSeconds(output)).toBeCloseTo(1, 1)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })
