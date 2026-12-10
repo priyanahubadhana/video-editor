@@ -12,4 +12,10 @@ describe('compare', () => {
 
     expect(rows.find((row) => row.what === 'pause kept at a cut')).toMatchObject({ style: '0.4 s', video: '0.5 s', verdict: 'pauses a bit long' })
   })
+
+  it('says "pauses much shorter" for a video that keeps far shorter pauses than the style', () => {
+    const { rows } = compare(video([0.12, 0.12, 0.12]), CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'pause kept at a cut')?.verdict).toBe('pauses much shorter')
+  })
 })
