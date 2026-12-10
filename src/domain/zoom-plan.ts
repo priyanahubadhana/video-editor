@@ -19,7 +19,7 @@ const PUSH_AFTER_SECONDS = 6
 /** How much closer a slow push ends than it began (1.03 = 3% closer, on top of the part's own zoom). */
 const PUSH_FACTOR = 1.03
 
-/** Turns the cut list's speech parts into a zoom plan: each join flips between no zoom and the strength, and a stretch over 6 s pushes in 3% (`to` above `from`, eased by the renderer). Pure. */
+/** Turns the cut list's speech parts into a zoom plan: each join flips between no zoom and the strength, and a stretch over 6 s pushes in 3% (`to` above `from`, eased by the renderer); strength 1 plans no zoom at all. Pure. */
 export function planZoom(parts: readonly SpeechPart[], settings: ZoomSettings): ZoomPlan {
   const segments: ZoomSegment[] = []
   let planned = 0
@@ -33,7 +33,8 @@ export function planZoom(parts: readonly SpeechPart[], settings: ZoomSettings): 
     if (last !== undefined && last.to === zoom) segments[segments.length - 1] = { ...last, end: planned }
     else segments.push({ start, end: planned, from: zoom, to: zoom })
   }
-  const pushed = segments.map((segment) => (segment.end - segment.start > PUSH_AFTER_SECONDS ? { ...segment, to: segment.from * PUSH_FACTOR } : segment))
+  // strength 1 means no zoom at all, so no push either
+  const pushed = segments.map((segment) => (settings.strength > 1 && segment.end - segment.start > PUSH_AFTER_SECONDS ? { ...segment, to: segment.from * PUSH_FACTOR } : segment))
   return { ...settings, segments: pushed }
 }
 
