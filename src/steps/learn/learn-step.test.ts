@@ -222,9 +222,10 @@ describe('learnStep.run learns the caption look', () => {
     writeFileSync(join(folder, 'ref.mp4'), 'x')
     const asked: number[] = []
     const ffmpeg = calmReference({
-      colourFrames: (_clip, { from, seconds, fps }, size) => {
+      colourFrames: (_clip, { from }, size) => {
         asked.push(from)
-        return Array.from({ length: seconds * fps }, (_, i) => captionFrame({ ...size, centreY: 0.7, capPx: 25, words: 2 + (i % 2) }))
+        // two frames a stretch (not seconds * fps): each one is read in full, and that is slow
+        return Array.from({ length: 2 }, (_, i) => captionFrame({ ...size, centreY: 0.7, capPx: 25, words: 2 + (i % 2) }))
       },
     })
     const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
