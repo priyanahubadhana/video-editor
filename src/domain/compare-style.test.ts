@@ -48,4 +48,10 @@ describe('compare', () => {
 
     expect(rows.find((row) => row.what === 'caption size')).toMatchObject({ style: '72 px', video: '100 px', verdict: 'captions a bit big' })
   })
+
+  it('says the "caption box colour differs" when the box is a different colour from the style\'s', () => {
+    const { rows } = compare({ ...video([0.4]), captions: seenCaptions({ box: { r: 27, g: 31, b: 46 } }) }, CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'caption box colour')).toMatchObject({ style: '#F7F0E1', video: '#1B1F2E', verdict: 'caption box colour differs' })
+  })
 })
