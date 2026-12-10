@@ -1,9 +1,15 @@
+import { LANDSCAPE_LIMITS, SHORTS_LIMITS, type LineLimits } from './caption-lines.ts'
+import type { VideoSize } from './video-size.ts'
 /** How captions look. Values copied from the brand kit (brand.json, "captions"); nothing is read from outside the repo at run time. */
 export interface CaptionLayout {
   /** Text size, pixels (the font's em). */
   readonly sizePx: number
   /** Where the middle of the text sits, as a fraction of the video height from the top. */
   readonly centerY: number
+  /** How many words and characters one caption line may hold. */
+  readonly limits: LineLimits
+  /** Whether a line that will not fit at 80% size may be split into two stacked pills (Shorts only; landscape shrinks instead). */
+  readonly wraps: boolean
 }
 
 export const CAPTION_FONT = {
@@ -23,7 +29,37 @@ export const CAPTION_COLOURS = {
 } as const
 
 /** The 16:9 layout: 72 px, centred at 83% of the height. */
-export const LANDSCAPE_LAYOUT: CaptionLayout = { sizePx: 72, centerY: 0.83 }
+export const LANDSCAPE_LAYOUT: CaptionLayout = { sizePx: 72, centerY: 0.83, limits: LANDSCAPE_LIMITS, wraps: false }
+
+/** The 9:16 Shorts layout on a 1920-high frame: 96 px, centred at 55% of the height, clear of the buttons. */
+export const SHORTS_LAYOUT: CaptionLayout = { sizePx: 96, centerY: 0.55, limits: SHORTS_LIMITS, wraps: true }
+/** The Shorts layout's reference frame and the band the pills must stay in on it (x 110 to 830 of 1080). */
+const SHORTS_FRAME = { width: 1080, height: 1920, left: 110, right: 830 } as const
+const LANDSCAPE_FRAME_HEIGHT = 1080
+
+/** A portrait frame counts as 9:16 Shorts when its width/height is within this share of 9/16. */
+const SHORTS_ASPECT_TOLERANCE = 0.05
+
+/** The sideways margin of every layout that is not the Shorts band, as a share of the width. */
+const SIDE_MARGIN = 0.05
+
+/**
+ * Where captions go on a video of this size: the layout in pixels and the horizontal band the pills must stay inside.
+ * Sizes scale with the height. The Shorts band (x 110 to 830 of 1080) is used only on a frame within 5% of 9:16 and scales with the width;
+ * every other frame, portrait or not, gets a centred band with 5% margins.
+ */
+export function captionPlacementFor(size: VideoSize): { readonly layout: CaptionLayout; readonly safeArea: { readonly left: number; readonly right: number } } {
+  const centred = { left: Math.round(size.width * SIDE_MARGIN), right: Math.round(size.width * (1 - SIDE_MARGIN)) }
+  if (size.height > size.width) {
+    const scale = size.height / SHORTS_FRAME.height
+    const layout = { ...SHORTS_LAYOUT, sizePx: Math.round(SHORTS_LAYOUT.sizePx * scale) }
+    const isShorts = Math.abs(size.width / size.height / (SHORTS_FRAME.width / SHORTS_FRAME.height) - 1) <= SHORTS_ASPECT_TOLERANCE
+    const wide = size.width / SHORTS_FRAME.width
+    return { layout, safeArea: isShorts ? { left: Math.round(SHORTS_FRAME.left * wide), right: Math.round(SHORTS_FRAME.right * wide) } : centred }
+  }
+  const scale = size.height / LANDSCAPE_FRAME_HEIGHT
+  return { layout: { ...LANDSCAPE_LAYOUT, sizePx: Math.round(LANDSCAPE_LAYOUT.sizePx * scale) }, safeArea: centred }
+}
 
 /** The font's line box (ascent 0.95 + descent 0.29) in em. ASS and libass size text by this box, so the ASS font size for an em of N px is N times this. */
 export const LINE_BOX_EM = 1.24

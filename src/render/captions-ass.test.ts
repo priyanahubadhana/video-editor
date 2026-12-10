@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import type { CaptionLine } from '../domain/caption-lines.ts'
-import { CAPTION_COLOURS, LINE_BOX_EM, textWidthPx } from '../domain/caption-style.ts'
+import { CAPTION_COLOURS, LINE_BOX_EM, PILL, textWidthPx } from '../domain/caption-style.ts'
 import { buildAss } from './captions-ass.ts'
 
 const line = (text: string, start: number, end: number): CaptionLine => ({ text, start, end, words: [] })
 const HD = { width: 1920, height: 1080 }
+const SHORTS = { width: 1080, height: 1920 }
+
+/** The cream pill rows (not the underline bars). */
+const pillRows = (ass: string): string[] => ass.split('\n').filter((r) => r.startsWith('Dialogue: 0,') && r.includes('\\1c&HE1F0F7&'))
+
+/** A two-word Shorts line that needs about `share` of the 96 px size to fit x 110-830 (found by search, so no hand-measured magic). */
+function shortsLineNeeding(share: number): CaptionLine {
+  let best: { text: string; error: number } = { text: '', error: Infinity }
+  for (let wide = 1; wide <= 8; wide++) for (let narrow = 0; narrow <= 30; narrow++) {
+    const text = `${'m'.repeat(wide)} ${'i'.repeat(narrow + 1)}`
+    const needed = 720 / (textWidthPx(text, 1) + 2 * PILL.padX) / 96
+    if (Math.abs(needed - share) < best.error) best = { text, error: Math.abs(needed - share) }
+  }
+  expect(best.error).toBeLessThan(0.006)
+  const [first = '', second = ''] = best.text.split(' ')
+  return { text: best.text, start: 0, end: 1, words: [{ text: first, start: 0, end: 0.5 }, { text: second, start: 0.5, end: 1 }] }
+}
 
 /** Where a line's pill and text land on screen, read back from the ASS (the text's em comes from the style its row names). */
 function placed(ass: string): { pillLeft: number; pillRight: number; textLeft: number; textRight: number } {
@@ -198,5 +215,125 @@ describe('buildAss', () => {
       expect(shown).not.toMatch(/(?<!\\)\\b1/) // the backslash is escaped
       expect(shown).toContain('\\{\\\u2060b1\\}x') // \{ then a backslash held apart from the b by a word joiner, then \}
     }
+  })
+
+  it('uses the Shorts layout on a 9:16 frame: 96 px text at 55% of the height, centred between x 110 and 830', () => {
+    const ass = buildAss([line('Hi there', 0, 1)], { width: 1080, height: 1920 })
+
+    const style = ass.split('\n').find((row) => row.startsWith('Style: Caption,')) ?? ''
+    expect(style.split(',')[2]).toBe('119') // 96 px em x 1.24
+    const text = ass.split('\n').find((row) => row.startsWith('Dialogue: 1,')) ?? ''
+    expect(text).toContain('\\pos(470,1056)') // middle of 110..830, 55% of 1920
+  })
+
+  it('wraps a long Shorts line at a word boundary into two stacked pills, each inside x 110 to 830, at 80% size or more', () => {
+    const words = ['Prompt', 'to', 'Product,', 'AI'].map((text, i) => ({ text, start: i * 0.3, end: i * 0.3 + 0.3 }))
+    const ass = buildAss([{ text: 'Prompt to Product, AI', start: 0, end: 1.2, words }], { width: 1080, height: 1920 })
+
+    const rows = ass.split('\n')
+    const pills = rows.filter((r) => r.startsWith('Dialogue: 0,') && r.includes('\\1c&HE1F0F7&'))
+    expect(pills).toHaveLength(2)
+    const tops = pills.map((r) => Number(/\\pos\(-?\d+,(-?\d+)\)/.exec(r)?.[1]))
+    expect(tops[1]).toBeGreaterThan(tops[0] ?? Infinity) // stacked, not side by side
+    const shown = rows.filter((r) => r.startsWith('Dialogue: 1,') && r.startsWith('Dialogue: 1,0:00:00.00')).map((r) => r.slice(r.indexOf('}') + 1))
+    expect(shown.join(' ').replace(/\{[^}]*\}/g, '')).toBe('Prompt to Product, AI')
+    for (const pill of pills) {
+      const [x = 0] = /\\pos\((-?\d+),/.exec(pill)?.slice(1).map(Number) ?? []
+      const xs = [...pill.slice(pill.indexOf('\\p1}')).matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
+      expect(x + Math.min(...xs)).toBeGreaterThanOrEqual(110)
+      expect(x + Math.max(...xs)).toBeLessThanOrEqual(830)
+    }
+    const sizes = rows.filter((r) => r.startsWith('Style: ')).map((r) => Number(r.split(',')[2]) / LINE_BOX_EM)
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(0.8 * 96 - 1)
+  })
+
+  it('shrinks one word too long for the Shorts band, since it cannot wrap, to stay inside x 110 to 830', () => {
+    const spot = placed(buildAss([line('Supercalifragilistic', 0, 1)], { width: 1080, height: 1920 }))
+
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(110)
+    expect(spot.pillRight).toBeLessThanOrEqual(830)
+    expect(spot.textLeft).toBeGreaterThanOrEqual(110)
+    expect(spot.textRight).toBeLessThanOrEqual(830)
+  })
+
+  it('scales the landscape layout by height on 720p: 48 px at 83% of the height, margins 5% of the width', () => {
+    const ass = buildAss([line('Hi there', 0, 1), line('W'.repeat(30), 2, 3)], { width: 1280, height: 720 })
+
+    const style = ass.split('\n').find((row) => row.startsWith('Style: Caption,')) ?? ''
+    expect(style.split(',')[2]).toBe('60') // 48 px em x 1.24, rounded
+    const texts = ass.split('\n').filter((row) => row.startsWith('Dialogue: 1,'))
+    expect(texts[0]).toContain('\\pos(640,598)') // 83% of 720
+    const long = placed(ass.replace(/^Dialogue: [01],0:00:00.*$/gm, '')) // the second line only
+    expect(long.pillLeft).toBeGreaterThanOrEqual(64) // 5% of 1280
+    expect(long.pillRight).toBeLessThanOrEqual(1216)
+  })
+
+  it.each([
+    ['4K landscape', { width: 3840, height: 2160 }, '179', '1793', 192],
+    ['720p Shorts', { width: 720, height: 1280 }, '79', '704', 73],
+  ])('scales by height on %s', (_name, size, fontSize, y, left) => {
+    const ass = buildAss([line('Hi there', 0, 1)], size)
+
+    const style = ass.split('\n').find((row) => row.startsWith('Style: Caption,')) ?? ''
+    expect(style.split(',')[2]).toBe(fontSize)
+    expect(ass).toContain(`,${y})}Hi there`)
+    expect(placed(ass).pillLeft).toBeGreaterThanOrEqual(left)
+  })
+
+  it('puts a 4:5 frame (1080x1350) in a centred band with 5% side margins, not the Shorts band', () => {
+    const spot = placed(buildAss([line('Supercalifragilistic', 0, 1)], { width: 1080, height: 1350 }))
+
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(54) // 5% of 1080
+    expect(spot.pillRight).toBeLessThanOrEqual(1026)
+    expect((spot.pillLeft + spot.pillRight) / 2).toBeCloseTo(540, -1) // centred on the frame
+  })
+
+  it('scales the Shorts band by the width: 1000x1800 (9:16 within 5%) keeps pills inside x 102 to 769', () => {
+    const spot = placed(buildAss([line('Supercalifragilistic', 0, 1)], { width: 1000, height: 1800 }))
+
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(102) // 110/1080 of 1000
+    expect(spot.pillRight).toBeLessThanOrEqual(769) // 830/1080 of 1000
+    expect((spot.pillLeft + spot.pillRight) / 2).toBeCloseTo(435, -1)
+  })
+
+  it('keeps pills inside x 110 to 830, centred at 470, on 1080x1920', () => {
+    const spot = placed(buildAss([line('Supercalifragilistic', 0, 1)], { width: 1080, height: 1920 }))
+
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(110)
+    expect(spot.pillRight).toBeLessThanOrEqual(830)
+    expect((spot.pillLeft + spot.pillRight) / 2).toBeCloseTo(470, -1)
+  })
+
+  it('never wraps on a landscape frame: a line too long for the band shrinks into one pill', () => {
+    const ass = buildAss([line('Supercalifragilistic expialidocious and then some more words here', 0, 1)], HD)
+
+    const rows = ass.split('\n')
+    expect(rows.filter((r) => r.startsWith('Dialogue: 0,'))).toHaveLength(1)
+    const spot = placed(ass)
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(96)
+    expect(spot.pillRight).toBeLessThanOrEqual(1824)
+  })
+
+  it('shrinks, and does not wrap, a Shorts line that fits at about 81% of the size', () => {
+    const ass = buildAss([shortsLineNeeding(0.81)], SHORTS)
+
+    expect(pillRows(ass)).toHaveLength(1)
+  })
+
+  it('wraps into two stacked pills a Shorts line that would fit only at about 79% of the size', () => {
+    const ass = buildAss([shortsLineNeeding(0.79)], SHORTS)
+
+    expect(pillRows(ass)).toHaveLength(2)
+  })
+
+  it('keeps one size (96) for lines that fit and a few shared steps for lines that miss, not a size per line', () => {
+    const at = (l: CaptionLine, start: number): CaptionLine => ({ ...l, start, end: start + 1, words: [] })
+    const ass = buildAss([at(line('Hi there', 0, 1), 0), at(shortsLineNeeding(0.95), 2), at(shortsLineNeeding(0.93), 4), at(shortsLineNeeding(0.85), 6), at(shortsLineNeeding(0.81), 8)], SHORTS)
+
+    const styles = ass.split('\n').filter((r) => r.startsWith('Dialogue: 1,')).map((r) => r.split(',')[3])
+    expect(styles[0]).toBe('Caption')
+    expect(styles[1]).toBe(styles[2])
+    expect(styles[3]).toBe(styles[4])
+    expect(new Set(styles).size).toBe(3)
   })
 })

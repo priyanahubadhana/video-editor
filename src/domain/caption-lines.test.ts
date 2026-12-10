@@ -72,3 +72,11 @@ describe('groupLines with phrases to keep together', () => {
     expect(groupLines(words, ['prompt to product']).map((line) => line.text)).toEqual(['Prompt', 'to product'])
   })
 })
+
+describe('groupLines with limits from the layout', () => {
+  it('puts at most 2 words on a line when the limits say 2 words, 14 characters (Shorts)', () => {
+    const lines = groupLines(spoken(['one', 'two', 'six', 'ten', 'one']), [], { maxWords: 2, maxCharacters: 14 })
+
+    expect(lines.map((line) => line.text)).toEqual(['one two', 'six ten', 'one'])
+  })
+})

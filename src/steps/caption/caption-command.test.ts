@@ -175,5 +175,16 @@ describe('runCaption path attacks', () => {
     expect(readdirSync(join(dir, 'inbox'))).toEqual([])
     expect(result.videoPath).toBe(join(dir, 'out', 'talk.captioned-3.mp4'))
   })
-})
 
+  it('makes lines of at most 2 words on a 9:16 video and 3 words on a landscape one (the layout\'s limits)', async () => {
+    const heard = spoken(['one', 'two', 'six', 'ten'])
+    const linesOn = async (width: number, height: number): Promise<string[]> => {
+      const output = fakeOutputFolder<WordsFile>()
+      await runCaption({ video: 'talk.mp4', output, ffmpeg: fakeFfmpeg({ videoSize: () => ({ width, height }), detectSilence: () => [] }), transcriber: fakeTranscriber(heard) })
+      return output.saved[0]?.lines.map((line) => line.text) ?? []
+    }
+
+    expect(await linesOn(1080, 1920)).toEqual(['one two', 'six ten'])
+    expect(await linesOn(1920, 1080)).toEqual(['one two six', 'ten'])
+  })
+})
