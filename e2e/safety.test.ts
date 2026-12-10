@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { makeClip, makeTempDir, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
+import { makeAudioOnlyClip, makeClip, makeTempDir, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
 
 const cli = resolve(import.meta.dirname, '../src/cli.ts')
 
@@ -76,6 +76,18 @@ describe('cut command safety (end to end)', () => {
 
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('no audio')
+    expect(result.stderr).not.toContain('    at ')
+    expect(existsSync(join(dir, 'out'))).toBe(false)
+  })
+
+  it.each(['talk.wav', 'talk.mp3'])('an audio-only file (%s) exits 1 with "no video in this file" and writes nothing', (name) => {
+    const dir = tempDir()
+    const clip = makeAudioOnlyClip(dir, name, 2)
+
+    const result = cut(dir, clip)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('no video in this file')
     expect(result.stderr).not.toContain('    at ')
     expect(existsSync(join(dir, 'out'))).toBe(false)
   })

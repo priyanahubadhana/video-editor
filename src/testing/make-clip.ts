@@ -57,3 +57,12 @@ export function makeVideoOnlyClip(dir: string, name: string, seconds: number): s
   ])
   return path
 }
+
+/** Writes a clip with an audio track only (no video); the file type follows `name` (.wav, .mp3). */
+export function makeAudioOnlyClip(dir: string, name: string, seconds: number): string {
+  const path = join(dir, name)
+  execFileSync('ffmpeg', [
+    '-y', '-loglevel', 'error', '-f', 'lavfi', '-t', String(seconds), '-i', 'sine=frequency=440:sample_rate=48000', path,
+  ])
+  return path
+}
