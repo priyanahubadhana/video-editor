@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createFfmpeg, parseProbe } from './ffmpeg.ts'
 import { planRender } from '../render/plan-render.ts'
@@ -66,6 +66,26 @@ describe('render without libx264', () => {
 
       await expect(render).rejects.toThrow(/libx264.*H\.264/)
       expect(started).toEqual([])
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
+describe('detectSilence', () => {
+  it('reuses the length the caller already probed: no second ffprobe run, and an open silence ends at that length', () => {
+    const dir = makeTempDir('detect-silence-')
+    try {
+      const clip = join(dir, 'talk.mp4')
+      writeFileSync(clip, 'x')
+      const tools: string[] = []
+      const ffmpeg = createFfmpeg((tool) => {
+        tools.push(tool)
+        return { stdout: '', stderr: '[silencedetect @ 0x1] silence_start: 3\n' }
+      }, async () => {})
+
+      const silences = ffmpeg.detectSilence(clip, { noiseDb: -35, minSilence: 0.5 }, { seconds: 4, fps: 25 })
+
+      expect(tools).toEqual(['ffmpeg'])
+      expect(silences).toEqual([{ start: 3, end: 4 }])
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })
