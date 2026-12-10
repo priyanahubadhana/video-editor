@@ -1,21 +1,13 @@
-import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { rmSync } from 'node:fs'
-import { afterEach, describe, expect, it } from 'vitest'
-import { makeClip, makeTempDir, probeSeconds, probeStreamSeconds } from '../src/testing/make-clip.ts'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { makeClip, probeSeconds, probeStreamSeconds } from '../src/testing/make-clip.ts'
+import { cut, useTempDirs } from '../src/testing/run-cli.ts'
 
-const cli = resolve(import.meta.dirname, '../src/cli.ts')
 const frame = 1 / 25
 
-function cut(cwd: string, clip: string, ...options: string[]) {
-  return spawnSync('node', [cli, 'cut', clip, ...options], { cwd, encoding: 'utf8' })
-}
-
 describe('cut command end to end', () => {
-  const dirs: string[] = []
-  const tempDir = (): string => { const dir = makeTempDir('cut-e2e-'); dirs.push(dir); return dir }
-  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+  const tempDir = useTempDirs('cut-e2e-')
 
   it('removes a 2 s pause: output length is the planned length within one frame, JSON lists the parts', () => {
     const dir = tempDir()

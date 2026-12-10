@@ -1,27 +1,16 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
 import { makeRenderFailingBin } from '../src/testing/fake-ffmpeg.ts'
-import { makeAudioOnlyClip, makeClip, makeTempDir, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
+import { makeAudioOnlyClip, makeClip, makeVideoOnlyClip, probeSeconds } from '../src/testing/make-clip.ts'
+import { cliPath, cut, cutWithEnv, useTempDirs } from '../src/testing/run-cli.ts'
 
-const cli = resolve(import.meta.dirname, '../src/cli.ts')
-
-/** Runs the CLI with an empty PATH, so ffmpeg and ffprobe cannot be found (nothing is uninstalled). */
-function cutWithoutFfmpeg(cwd: string, clip: string, emptyBin: string) {
-  return spawnSync(process.execPath, [cli, 'cut', clip], { cwd, encoding: 'utf8', env: { PATH: emptyBin } })
-}
-
-function cut(cwd: string, clip: string, ...options: string[]) {
-  return spawnSync('node', [cli, 'cut', clip, ...options], { cwd, encoding: 'utf8' })
-}
 const sha = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex')
 
 describe('cut command safety (end to end)', () => {
-  const dirs: string[] = []
-  const tempDir = (): string => { const dir = makeTempDir('cut-safety-'); dirs.push(dir); return dir }
-  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+  const tempDir = useTempDirs('cut-safety-')
   const pause = [{ kind: 'tone', seconds: 1 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 1 }] as const
 
   it('running twice writes .cut.mp4 and .cut-2.mp4 and leaves the first file unchanged', () => {
@@ -42,7 +31,7 @@ describe('cut command safety (end to end)', () => {
     const dir = tempDir()
     const clip = makeClip(dir, 'talk.mp4', pause)
     const run = () => new Promise<number | null>((done) => {
-      spawn('node', [cli, 'cut', clip], { cwd: dir, stdio: 'ignore' }).on('close', done)
+      spawn('node', [cliPath, 'cut', clip], { cwd: dir, stdio: 'ignore' }).on('close', done)
     })
 
     const codes = await Promise.all([run(), run(), run()])
@@ -237,7 +226,7 @@ describe('cut command safety (end to end)', () => {
     const emptyBin = join(dir, 'empty-bin')
     mkdirSync(emptyBin)
 
-    const result = cutWithoutFfmpeg(dir, clip, emptyBin)
+    const result = cutWithEnv(dir, clip, { PATH: emptyBin })
 
     expect(result.status).toBe(2)
     expect(result.stderr).toContain('ffprobe')
@@ -265,9 +254,7 @@ describe('cut command safety (end to end)', () => {
     const clip = makeClip(dir, 'talk.mp4', pause)
     const bin = makeRenderFailingBin(dir)
 
-    const result = spawnSync('node', [cli, 'cut', clip], {
-      cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` },
-    })
+    const result = cutWithEnv(dir, clip, { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` })
 
     expect(result.status).toBe(2)
     expect(result.stderr).toContain('fake render failed')
