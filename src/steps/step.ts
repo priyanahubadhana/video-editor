@@ -1,4 +1,5 @@
 import type { Ffmpeg } from '../adapters/ffmpeg.ts'
+import type { Transcriber } from '../adapters/whisper.ts'
 import type { OutputFolder } from '../adapters/output-folder.ts'
 import { UserError } from '../domain/user-error.ts'
 
@@ -6,6 +7,8 @@ import { UserError } from '../domain/user-error.ts'
 export interface StepEnv {
   readonly ffmpeg: Ffmpeg
   readonly outputFolder: (dir: string) => OutputFolder
+  /** Listens to speech; only steps that need words use it (the CLI always hands one in). */
+  readonly transcriber?: Transcriber
   /** Aborting stops the step's work and gives back anything it claimed. */
   readonly signal?: AbortSignal
   /** Called with (done, total) as the step's long work goes on. */

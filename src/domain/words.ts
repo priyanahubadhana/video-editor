@@ -1,0 +1,31 @@
+import { isRecord } from './is-record.ts'
+import { UserError } from './user-error.ts'
+
+/** One spoken word with its time in the video, seconds. */
+export interface Word { readonly text: string; readonly start: number; readonly end: number }
+
+const unreadable = (why: string): never => {
+  throw new UserError(`The transcriber gave an answer I cannot read (${why}). Check that the Whisper install works, then try again.`, 2)
+}
+
+/** Reads the transcriber's JSON output at the boundary: a list of words in time order, or a UserError (exit 2). */
+export function parseWords(json: string): Word[] {
+  let data: unknown
+  try { data = JSON.parse(json) } catch { return unreadable('it is not JSON') }
+  if (!Array.isArray(data)) return unreadable('it is not a list of words')
+  const words: Word[] = []
+  for (const [i, item] of data.entries()) {
+    if (!isRecord(item) || typeof item.text !== 'string' || typeof item.start !== 'number' || typeof item.end !== 'number') {
+      return unreadable(`word ${i + 1} has no text or no times`)
+    }
+    const { text, start, end } = item
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) return unreadable(`word ${i + 1} has bad times`)
+    const previous = words[words.length - 1]
+    if (previous !== undefined && start < previous.start) return unreadable(`word ${i + 1} comes before the word before it`)
+    words.push({ text, start, end })
+  }
+  return words
+}
+
+/** True when the word ends a sentence (. ? ! , possibly followed by a closing quote or bracket). */
+export const endsSentence = (word: Word): boolean => /[.?!]["')\]]*$/.test(word.text)

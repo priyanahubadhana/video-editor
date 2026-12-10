@@ -53,3 +53,34 @@ describe('realOutputFolder: giving a name back', () => {
     expect(JSON.parse(readFileSync(files.jsonPath, 'utf8'))).toEqual({ words: 3 })
   })
 })
+
+describe('realOutputFolder: writing text artifacts', () => {
+  const tempDir = useTempDirs('output-folder-text-')
+
+  it('writes text as the partial file, which becomes the final file on commit', () => {
+    const dir = tempDir()
+    const claim = realOutputFolder(dir).claim('talk', 'captioned', ['mp4', 'srt'])
+
+    claim.writeText('srt', '1\nhello\n')
+
+    expect(readFileSync(join(dir, 'talk.captioned.partial.srt'), 'utf8')).toBe('1\nhello\n')
+    claim.commit({})
+    expect(readFileSync(join(dir, 'talk.captioned.srt'), 'utf8')).toBe('1\nhello\n')
+    expect(existsSync(join(dir, 'talk.captioned.partial.srt'))).toBe(false)
+  })
+})
+
+describe('realOutputFolder: naming the data file', () => {
+  const tempDir = useTempDirs('output-folder-data-')
+
+  it('saves the data under <name>.words.json when the step asks for that data extension', () => {
+    const dir = tempDir()
+    const claim = realOutputFolder(dir).claim('talk', 'captioned', ['mp4'], 'words.json')
+
+    const files = claim.commit({ words: [] })
+
+    expect(files.jsonPath).toBe(join(dir, 'talk.captioned.words.json'))
+    expect(readdirSync(dir)).toEqual(['talk.captioned.words.json'])
+  })
+})
+

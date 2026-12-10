@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import type { CaptionLine } from '../domain/caption-lines.ts'
+import { textWidthPx } from '../domain/caption-style.ts'
+import { buildAss } from './captions-ass.ts'
+
+const line = (text: string, start: number, end: number): CaptionLine => ({ text, start, end, words: [] })
+const HD = { width: 1920, height: 1080 }
+
+describe('buildAss', () => {
+  it('sets the canvas to the video size and styles the text Atkinson Hyperlegible Bold 72 px in ink, centred', () => {
+    const ass = buildAss([line('Hey everyone,', 0.5, 1.25)], HD)
+
+    expect(ass).toContain('PlayResX: 1920')
+    expect(ass).toContain('PlayResY: 1080')
+    const style = ass.split('\n').find((row) => row.startsWith('Style: Caption,'))
+    const fields = (style ?? '').replace('Style: ', '').split(',')
+    expect(fields[1]).toBe('Atkinson Hyperlegible')
+    expect(fields[2]).toBe('89') // 72 px em = 72 x 1.24 (the font's line box) in ASS size units; see the render test
+    expect(fields[3]).toBe('&H002E1F1B') // ink #1B1F2E, ASS writes blue-green-red
+    expect(fields[7]).toBe('-1') // bold
+  })
+
+  it('shows each line as text centred at 83% of the height, between its start and end in H:MM:SS.cc', () => {
+    const ass = buildAss([line('Hey everyone,', 0.5, 1.25), line('welcome back', 3725.0049, 3726)], HD)
+
+    const texts = ass.split('\n').filter((row) => row.startsWith('Dialogue: 1,'))
+    expect(texts).toEqual([
+      'Dialogue: 1,0:00:00.50,0:00:01.25,Caption,,0,0,0,,{\\an5\\pos(960,896)}Hey everyone,',
+      'Dialogue: 1,1:02:05.00,1:02:06.00,Caption,,0,0,0,,{\\an5\\pos(960,896)}welcome back',
+    ])
+  })
+
+  it('draws a cream pill behind each line, centred on the text and wider than it, same times', () => {
+    const ass = buildAss([line('welcome back', 3, 4)], HD)
+
+    const pills = ass.split('\n').filter((row) => row.startsWith('Dialogue: 0,'))
+    expect(pills).toHaveLength(1)
+    const [, start, end, text = ''] = /^Dialogue: 0,([^,]+),([^,]+),Caption,,0,0,0,,(.*)$/.exec(pills[0] ?? '') ?? []
+    expect([start, end]).toEqual(['0:00:03.00', '0:00:04.00'])
+    expect(text).toContain('\\1c&HE1F0F7&') // cream #F7F0E1
+    const [left, top] = /\\pos\((-?\d+),(-?\d+)\)/.exec(text)?.slice(1).map(Number) ?? []
+    const drawing = text.slice(text.indexOf('}') + 1)
+    const xs = [...drawing.matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[1]))
+    const ys = [...drawing.matchAll(/(-?\d+) (-?\d+)/g)].map((m) => Number(m[2]))
+    const width = Math.max(...xs) - Math.min(...xs)
+    const height = Math.max(...ys) - Math.min(...ys)
+    expect(width).toBeGreaterThan(textWidthPx('welcome back', 72) + 40)
+    expect((left ?? 0) + Math.min(...xs) + width / 2).toBeCloseTo(960, -1)
+    expect((top ?? 0) + Math.min(...ys) + height / 2).toBeCloseTo(896, -1)
+    expect(height).toBeGreaterThan(72)
+  })
+})

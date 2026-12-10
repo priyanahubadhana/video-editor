@@ -1,0 +1,73 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { UserError } from '../domain/user-error.ts'
+import { writeFakeModel, writeFakePython, writeFakeTranscriber } from '../testing/fake-transcriber.ts'
+import { useTempDirs } from '../testing/run-cli.ts'
+import { createTranscriber } from './whisper.ts'
+
+describe('createTranscriber', () => {
+  const tempDir = useTempDirs('whisper-')
+
+  it('runs the interpreter in VE_PYTHON on scripts/transcribe.py with the model in VE_WHISPER_MODEL and the wav, and returns the words it prints', async () => {
+    const dir = tempDir()
+    const words = [{ text: 'Hey', start: 0.5, end: 0.8 }, { text: 'there', start: 0.9, end: 1.2 }]
+    const python = writeFakeTranscriber(dir, words)
+    const model = writeFakeModel(dir)
+
+    const heard = await createTranscriber({ VE_PYTHON: python, VE_WHISPER_MODEL: model }).transcribe('/work/audio.wav')
+
+    expect(heard).toEqual(words)
+    const args = JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8')) as string[]
+    expect(args[0]).toMatch(/scripts[\\/]transcribe\.py$/)
+    expect(args.slice(1, 3)).toEqual([model, '/work/audio.wav'])
+  })
+
+  it('says in one plain sentence (exit 2) that the Whisper model is missing, before running anything', async () => {
+    const dir = tempDir()
+    const python = writeFakeTranscriber(dir, [])
+    const model = join(dir, 'ggml-base.en.bin')
+
+    const failure = await createTranscriber({ VE_PYTHON: python, VE_WHISPER_MODEL: model }).transcribe('/work/audio.wav').catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(UserError)
+    expect((failure as UserError).exitCode).toBe(2)
+    expect((failure as UserError).message).toBe(`The Whisper model file is missing (${model}). Download ggml-base.en.bin into the models folder, or set VE_WHISPER_MODEL to where it is.`)
+    expect(existsSync(join(dir, 'fake-python.args'))).toBe(false)
+  })
+
+  it('says in one plain sentence (exit 2) that Python is missing, naming what it looked for', async () => {
+    const dir = tempDir()
+    const model = writeFakeModel(dir)
+    const python = join(dir, 'no-such-python')
+
+    const failure = await createTranscriber({ VE_PYTHON: python, VE_WHISPER_MODEL: model }).transcribe('/work/audio.wav').catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(UserError)
+    expect((failure as UserError).exitCode).toBe(2)
+    expect((failure as UserError).message).toBe(`Python was not found (${python}). Install Python 3 and then run: pip install pywhispercpp. Or set VE_PYTHON to the Python that has it.`)
+  })
+
+  it('says in one plain sentence (exit 2) when the script fails, with the last line it printed and how to install Whisper', async () => {
+    const dir = tempDir()
+    const model = writeFakeModel(dir)
+    const python = writeFakePython(dir, { output: '', exitCode: 1, stderr: "Traceback...\nModuleNotFoundError: No module named 'pywhispercpp'\n" })
+
+    const failure = await createTranscriber({ VE_PYTHON: python, VE_WHISPER_MODEL: model }).transcribe('/work/audio.wav').catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(UserError)
+    expect((failure as UserError).exitCode).toBe(2)
+    expect((failure as UserError).message).toBe("Whisper could not listen to the video: ModuleNotFoundError: No module named 'pywhispercpp'. Install it with: pip install pywhispercpp")
+  })
+
+  it('fails with the plain unreadable-answer sentence (exit 2) when the script prints something that is not words', async () => {
+    const dir = tempDir()
+    const model = writeFakeModel(dir)
+    const python = writeFakePython(dir, { output: 'whisper says hi' })
+
+    const failure = await createTranscriber({ VE_PYTHON: python, VE_WHISPER_MODEL: model }).transcribe('/work/audio.wav').catch((error: unknown) => error)
+
+    expect((failure as UserError).exitCode).toBe(2)
+    expect((failure as UserError).message).toMatch(/^The transcriber gave an answer I cannot read/)
+  })
+})

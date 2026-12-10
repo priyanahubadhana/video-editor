@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
+import type { VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
 import type { Silence } from '../domain/speech-part.ts'
 import { parseSilences } from './parse-silences.ts'
@@ -14,8 +15,14 @@ export interface Ffmpeg {
   /** Throws a UserError (exit 1) when the file is missing or has no video. */
   probe(clip: string): ClipInfo
   hasAudio(clip: string): boolean
+  /** Picture size in pixels of the first video stream (after any rotation flag is applied by players, as stored). */
+  videoSize(clip: string): VideoSize
   /** The silences in the clip's first audio track (an open one at the end runs to the clip's end, from `info`, the caller's own probe of the clip). */
   detectSilence(clip: string, options: SilenceOptions, info: ClipInfo): Silence[]
+  /** Writes the first audio track of `clip` as a 16 kHz mono WAV at `wav` (a path that does not exist yet; never overwrites). */
+  extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
+  /** Burns the ASS subtitle file onto the picture (fonts from `fontsDir`), re-encoding the video and copying the audio, into `output` (a path that does not exist yet; never overwrites). */
+  burnSubtitles(clip: string, ass: string, fontsDir: string, output: string, signal?: AbortSignal): Promise<void>
   /**
    * Makes the output from the plan. Aborting `signal` kills the running ffmpeg and rejects; `onProgress` hears "part N of M" as each part starts.
    * Leaves no work files behind; the half-made `output` itself is the caller's to remove.
@@ -118,6 +125,12 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
   }
   return {
     probe,
+    videoSize(clip) {
+      const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', clip])
+      const [width, height] = stdout.trim().split(',').map(Number)
+      if (width === undefined || height === undefined || !(width > 0) || !(height > 0)) throw new Error(`Cannot read ${clip}: no picture size`)
+      return { width, height }
+    },
     hasAudio(clip) {
       const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
       return stdout.trim() !== ''
@@ -128,6 +141,18 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
         '-af', `silencedetect=noise=${noiseDb}dB:d=${minSilence}`, '-f', 'null', '-',
       ])
       return parseSilences(stderr, info.seconds)
+    },
+    async extractAudio(clip, wav, signal) {
+      await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
+    },
+    async burnSubtitles(clip, ass, fontsDir, output, signal) {
+      await runAsync('ffmpeg', [
+        '-n', '-loglevel', 'error', '-i', clip,
+        '-vf', `ass=filename=${escapeFilterValue(ass)}:fontsdir=${escapeFilterValue(fontsDir)}`,
+        '-map', '0:v:0', '-map', '0:a?',
+        '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
+        output,
+      ], signal)
     },
     async render(clip, plan, output, options = {}) {
       if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {
@@ -161,6 +186,11 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       }
     },
   }
+}
+
+/** A path as a filter option value: escaped for the option level (\ ' :) and then for the filter graph level (\ ' , ; [ ]), as the ffmpeg-filters manual says. Windows backslashes become slashes first. */
+function escapeFilterValue(path: string): string {
+  return path.replace(/\\/g, '/').replace(/[\\':]/g, '\\$&').replace(/[\\',;[\]]/g, '\\$&')
 }
 
 /** Sample rate of the clip's first audio stream (the one the render maps). */

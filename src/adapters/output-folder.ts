@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 
@@ -12,6 +12,8 @@ export interface OutputFiles { readonly jsonPath: string; readonly artifacts: Re
 export interface OutputClaim {
   /** Where to write the declared artifact `ext`; throws for an extension the step did not declare. */
   partialPath(ext: string): string
+  /** Writes text into the declared artifact `ext` (as its partial file; never overwrites). It becomes final when the claim is committed. */
+  writeText(ext: string, text: string): void
   /** Renames each partial artifact that exists to its final name (declared but never made: skipped), then saves `data` as JSON; the claim is then final. */
   commit(data: unknown): OutputFiles
   /** Gives the name back: removes the JSON and any partial artifact, but only files this run created. */
@@ -22,8 +24,8 @@ export interface OutputClaim {
 export interface OutputFolder {
   /** Throws a UserError (exit 1) when the folder is, or leads into, `inbox/`. Touches nothing. */
   assertWritable(): void
-  /** Creates the folder if needed and claims a free `<base>.<step>`, `<base>.<step>-2`, ... name; `extensions` are the artifacts besides the .json (for example `['mp4']`). */
-  claim(base: string, step: string, extensions?: readonly string[]): OutputClaim
+  /** Creates the folder if needed and claims a free `<base>.<step>`, `<base>.<step>-2`, ... name; `extensions` are the artifacts besides the data file (for example `['mp4']`); the data file is `<name>.json`, or `<name>.<dataExtension>` (for example `words.json`). */
+  claim(base: string, step: string, extensions?: readonly string[], dataExtension?: string): OutputClaim
 }
 
 /** The real path `path` would have: symlinks resolved on the part that exists, the rest appended as written. */
@@ -36,21 +38,24 @@ function realPathEvenIfMissing(path: string): string {
 
 const isInInbox = (path: string): boolean => path.split(sep).some((segment) => segment.toLowerCase() === 'inbox')
 
+/** True when anything is at `path`, a symlink (even a dangling one) included: lstat does not follow it, existsSync does. */
+const taken = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false }) !== undefined
+
 /**
  * Claims `<base>.<step>`, or `<base>.<step>-2`, `-3`, ... by creating its .json with 'wx': only one process can win a name.
  * A name where any declared artifact (final or partial) already exists is skipped, so abandoning never removes a file that was not made by this run.
  */
-function claimName(dir: string, base: string, step: string, extensions: readonly string[]): OutputClaim {
+function claimName(dir: string, base: string, step: string, extensions: readonly string[], dataExtension: string): OutputClaim {
   for (let n = 1; ; n++) {
     const name = n === 1 ? `${base}.${step}` : `${base}.${step}-${n}`
-    const jsonPath = join(dir, `${name}.json`)
+    const jsonPath = join(dir, `${name}.${dataExtension}`)
     const artifacts = extensions.map((ext) => ({ ext, partial: join(dir, `${name}.partial.${ext}`), final: join(dir, `${name}.${ext}`) }))
     let json: number
     try { json = openSync(jsonPath, 'wx') } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'EEXIST') continue
       throw error
     }
-    if (artifacts.some(({ partial, final }) => existsSync(final) || existsSync(partial))) {
+    if (artifacts.some(({ partial, final }) => taken(final) || taken(partial))) {
       closeSync(json)
       unlinkSync(jsonPath)
       continue
@@ -62,10 +67,14 @@ function claimName(dir: string, base: string, step: string, extensions: readonly
         if (artifact === undefined) throw new Error(`The step did not declare a .${ext} artifact (declared: ${extensions.join(', ') || 'none'})`)
         return artifact.partial
       },
+      writeText(ext, text) {
+        // 'wx': the partial name is this run's own; if anything is already there, stop rather than overwrite
+        writeFileSync(this.partialPath(ext), text, { flag: 'wx' })
+      },
       commit(data) {
-        const made = artifacts.filter(({ partial }) => existsSync(partial))
+        const made = artifacts.filter(({ partial }) => taken(partial))
         for (const { final } of made) {
-          if (existsSync(final)) throw new Error(`${final} appeared while rendering; refusing to overwrite it`)
+          if (taken(final)) throw new Error(`${final} appeared while rendering; refusing to overwrite it`)
         }
         for (const { partial, final } of made) renameSync(partial, final)
         writeFileSync(json, JSON.stringify(data, null, 2))
@@ -98,9 +107,9 @@ export function realOutputFolder(dir: string): OutputFolder {
         throw new UserError(`Refusing to write into inbox/ (${real}): raw footage there is read-only. Use another --out folder.`, 1)
       }
     },
-    claim(base, step, extensions = []) {
+    claim(base, step, extensions = [], dataExtension = 'json') {
       mkdirSync(dir, { recursive: true })
-      return claimName(dir, base, step, extensions)
+      return claimName(dir, base, step, extensions, dataExtension)
     },
   }
 }

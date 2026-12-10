@@ -1,6 +1,7 @@
 import { explainFailure } from './explain-failure.ts'
 import { realFfmpeg } from './adapters/ffmpeg.ts'
 import { realOutputFolder } from './adapters/output-folder.ts'
+import { createTranscriber } from './adapters/whisper.ts'
 import { parseArgs } from './parse-args.ts'
 import { STEPS } from './steps/index.ts'
 
@@ -21,7 +22,7 @@ let outDir = 'out'
 try {
   const prepared = parseArgs(STEPS, process.argv.slice(2))
   outDir = prepared.outDir
-  console.log(await prepared.run({ ffmpeg: realFfmpeg, outputFolder: realOutputFolder, signal: stop.signal, onProgress: reportProgress }))
+  console.log(await prepared.run({ ffmpeg: realFfmpeg, outputFolder: realOutputFolder, transcriber: createTranscriber(process.env), signal: stop.signal, onProgress: reportProgress }))
 } catch (error) {
   if (stoppedBy !== undefined) {
     console.error(`Stopped by ${stoppedBy}. Nothing was left half-made in ${outDir}.`)

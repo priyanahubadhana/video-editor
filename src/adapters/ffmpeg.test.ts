@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createFfmpeg, parseProbe } from './ffmpeg.ts'
+import { createFfmpeg, parseProbe, realFfmpeg } from './ffmpeg.ts'
 import { planRender } from '../render/plan-render.ts'
-import { makeTempDir } from '../testing/make-clip.ts'
+import { mkdirSync, copyFileSync, existsSync } from 'node:fs'
+import { buildAss } from '../render/captions-ass.ts'
+import { makeClip, makeTempDir, probeSeconds } from '../testing/make-clip.ts'
+
 
 describe('parseProbe', () => {
   it('takes the length from the video stream, not the container', () => {
@@ -86,6 +89,63 @@ describe('detectSilence', () => {
 
       expect(tools).toEqual(['ffmpeg'])
       expect(silences).toEqual([{ start: 3, end: 4 }])
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
+describe('videoSize', () => {
+  it('reads the width and height of the first video stream with ffprobe', () => {
+    const calls: string[][] = []
+    const ffmpeg = createFfmpeg((_tool, args) => { calls.push([...args]); return { stdout: '1920,1080\n', stderr: '' } }, async () => {})
+
+    expect(ffmpeg.videoSize('talk.mp4')).toEqual({ width: 1920, height: 1080 })
+    expect(calls[0]).toEqual(expect.arrayContaining(['-select_streams', 'V:0', 'stream=width,height', 'talk.mp4']))
+  })
+})
+
+describe('extractAudio', () => {
+  it('decodes the first audio track to 16 kHz mono WAV without overwriting anything', async () => {
+    const calls: string[][] = []
+    const ffmpeg = createFfmpeg(() => ({ stdout: '', stderr: '' }), async (_tool, args) => { calls.push([...args]) })
+
+    await ffmpeg.extractAudio('talk.mp4', '/work/audio.wav')
+
+    expect(calls).toEqual([['-n', '-loglevel', 'error', '-i', 'talk.mp4', '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '/work/audio.wav']])
+  })
+})
+
+describe('burnSubtitles', () => {
+  it('burns the ass file with the font folder: video re-encoded x264 CRF 18 medium, audio copied, nothing overwritten', async () => {
+    const calls: string[][] = []
+    const ffmpeg = createFfmpeg(() => ({ stdout: '', stderr: '' }), async (_tool, args) => { calls.push([...args]) })
+
+    await ffmpeg.burnSubtitles('talk.mp4', '/work/captions.ass', '/repo/assets/fonts', '/out/talk.captioned.partial.mp4')
+
+    expect(calls).toEqual([[
+      '-n', '-loglevel', 'error', '-i', 'talk.mp4',
+      '-vf', 'ass=filename=/work/captions.ass:fontsdir=/repo/assets/fonts',
+      '-map', '0:v:0', '-map', '0:a?',
+      '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
+      '/out/talk.captioned.partial.mp4',
+    ]])
+  })
+
+  it("works with real ffmpeg when the folders have spaces, quotes, colons, commas and brackets in their names", async () => {
+    const dir = makeTempDir('burn-paths-')
+    try {
+      const clip = makeClip(dir, 'talk.mp4', [{ kind: 'tone', seconds: 1 }])
+      const odd = join(dir, "it's: a [odd], dir;")
+      const fonts = join(odd, 'fonts')
+      mkdirSync(fonts, { recursive: true })
+      copyFileSync(join(import.meta.dirname, '../../assets/fonts/AtkinsonHyperlegible-Bold.ttf'), join(fonts, 'AtkinsonHyperlegible-Bold.ttf'))
+      const ass = join(odd, 'captions.ass')
+      writeFileSync(ass, buildAss([{ text: 'Hi there', start: 0, end: 1, words: [] }], { width: 320, height: 180 }))
+      const output = join(dir, 'talk.captioned.mp4')
+
+      await realFfmpeg.burnSubtitles(clip, ass, fonts, output)
+
+      expect(existsSync(output)).toBe(true)
+      expect(probeSeconds(output)).toBeCloseTo(1, 1)
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })
