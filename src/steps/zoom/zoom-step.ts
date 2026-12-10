@@ -19,6 +19,8 @@ const MAX_STRENGTH = 1.3
 /** Where the zoom centres unless told: the middle across, 40% down (a talking head's eyes). */
 const DEFAULT_FOCUS: Focus = { x: 0.5, y: 0.4 }
 
+/** Digits, then optionally a point and digits: 1, 1.12. */
+const PLAIN_DECIMAL = /^\d+(\.\d+)?$/
 const strengthHelp = (): string => `--strength needs a style (${[...ZOOM_STRENGTHS.keys()].join(', ')}) or a number from 1 to ${MAX_STRENGTH}, for example --strength 1.12`
 const focusHelp = '--focus needs two numbers from 0 to 1, across then down, for example --focus 0.5,0.4'
 
@@ -57,8 +59,9 @@ export const zoomStep: Step<ZoomArgs, ZoomResult> = {
 function parseStrength(text: string): number {
   const named = ZOOM_STRENGTHS.get(text)
   if (named !== undefined) return named
-  const number = Number(text)
-  if (text.trim() === '' || !Number.isFinite(number) || number < 1 || number > MAX_STRENGTH) throw new UserError(strengthHelp(), 1)
+  // plain decimals only: Number() would also take hex (0x1), exponents (1e0) and blanks
+  const number = PLAIN_DECIMAL.test(text) ? Number(text) : NaN
+  if (!(number >= 1 && number <= MAX_STRENGTH)) throw new UserError(strengthHelp(), 1)
   return number
 }
 
