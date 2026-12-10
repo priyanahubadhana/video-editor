@@ -84,4 +84,10 @@ describe('captionsSeen', () => {
 
     expect(captionsSeen(frames, { width: 304, height: 540 })).toMatchObject({ layout: 'shorts', centerY: expect.closeTo(0.55, 2) as number, size: expect.closeTo(18 / 0.7 / 540, 3) as number })
   })
+  it('says when most captions are two lines (the editor shows one line, so size and words may not carry over)', () => {
+    const twoLines = { width: 304, height: 540, centreY: 0.55, capPx: 18, letters: 2, stacked: true, stackGapEm: 0 }
+    const frames = [seen({ ...twoLines, words: 2 }), seen({ ...twoLines, words: 1 }), seen({ ...twoLines, words: 2, letters: 3 })]
+
+    expect(captionsSeen(frames, { width: 304, height: 540 })?.doubts).toEqual(['two lines'])
+  })
 })
