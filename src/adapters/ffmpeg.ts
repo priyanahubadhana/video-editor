@@ -142,7 +142,9 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       ])
       return parseSilences(stderr, info.seconds)
     },
-    async extractAudio() {},
+    async extractAudio(clip, wav, signal) {
+      await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
+    },
     async burnSubtitles() {},
     async render(clip, plan, output, options = {}) {
       if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {
