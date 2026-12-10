@@ -288,5 +288,14 @@ describe('learnStep.run when the machine, not a video, is the problem', () => {
     await expect(learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)).rejects.toBe(missing)
     expect(readdirSync(folder).sort()).toEqual(['a.mp4', 'b.mp4'])
   })
+
+  it('stops with a plain sentence when the disk is full (ENOSPC), instead of skipping the video', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    const full = Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })
+    const env: StepEnv = { ffmpeg: calmReference({ extractAudio: async () => { throw full } }), outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    await expect(learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)).rejects.toMatchObject({ exitCode: 2, message: 'The disk is full (no space left on device). Free some space and run it again.' })
+  })
 })
 
