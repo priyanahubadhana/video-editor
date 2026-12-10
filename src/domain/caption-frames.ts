@@ -50,8 +50,10 @@ function flood(width: number, height: number, start: number, inside: (i: number)
     pixels.push(i)
     const x = i % width; const y = (i - x) / width
     left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y)
-    const next = [x > bounds.left ? i - 1 : -1, x < bounds.right ? i + 1 : -1, y > bounds.top ? i - width : -1, y < bounds.bottom ? i + width : -1]
-    for (const j of next) if (j >= 0 && seen[j] === 0 && inside(j)) { seen[j] = 1; stack.push(j) }
+    if (x > bounds.left && seen[i - 1] === 0 && inside(i - 1)) { seen[i - 1] = 1; stack.push(i - 1) }
+    if (x < bounds.right && seen[i + 1] === 0 && inside(i + 1)) { seen[i + 1] = 1; stack.push(i + 1) }
+    if (y > bounds.top && seen[i - width] === 0 && inside(i - width)) { seen[i - width] = 1; stack.push(i - width) }
+    if (y < bounds.bottom && seen[i + width] === 0 && inside(i + width)) { seen[i + width] = 1; stack.push(i + width) }
   }
   return { pixels, left, right, top, bottom }
 }
@@ -72,13 +74,19 @@ function commonColour(frame: RgbFrame, pixels: readonly number[]): Rgb {
   return mean(frame, pixels.filter((i) => key(at(frame, i)) === best))
 }
 
+/** Whether a region's outline could be a caption box: wider than tall, not the whole width, a band's height, near the middle across. */
+function boxShaped(region: Region, width: number, height: number): boolean {
+  const boxWidth = region.right - region.left + 1
+  const boxHeight = region.bottom - region.top + 1
+  return boxWidth >= boxHeight && boxWidth <= 0.96 * width && boxHeight <= 0.25 * height && boxHeight >= 0.02 * height
+    && Math.abs((region.left + region.right) / 2 - width / 2) <= CENTRED * width
+}
+
 /** One flat box with letters inside it, or undefined when `region` is not one. */
 function readBox(frame: RgbFrame, region: Region, colour: Rgb, inRegion: Uint8Array): FrameCaption | undefined {
   const { width } = frame
   const boxWidth = region.right - region.left + 1
   const boxHeight = region.bottom - region.top + 1
-  if (boxWidth < boxHeight || boxWidth > 0.96 * width || boxHeight > 0.25 * frame.height || boxHeight < 0.02 * frame.height) return undefined
-  if (Math.abs((region.left + region.right) / 2 - width / 2) > CENTRED * width) return undefined
   // what is inside the box's outline but not the box: letters (closed in by the box) and the corners outside a rounded box (open to the edge)
   const seen = new Uint8Array(width * frame.height)
   const bounds = { left: region.left, top: region.top, right: region.right, bottom: region.bottom }
@@ -134,9 +142,11 @@ export function readCaption(frame: RgbFrame): FrameCaption | undefined {
   const minArea = 0.002 * width * height
   for (let i = 0; i < width * height; i++) {
     if (seen[i] === 1) continue
-    const seed = at(frame, i)
-    const region = flood(width, height, i, (j) => near(at(frame, j), seed, FLAT), seen)
-    if (region.pixels.length < minArea) continue
+    const { pixels } = frame
+    const r = pixels[3 * i] ?? 0; const g = pixels[3 * i + 1] ?? 0; const b = pixels[3 * i + 2] ?? 0
+    const sameColour = (j: number): boolean => Math.abs((pixels[3 * j] ?? 0) - r) <= FLAT && Math.abs((pixels[3 * j + 1] ?? 0) - g) <= FLAT && Math.abs((pixels[3 * j + 2] ?? 0) - b) <= FLAT
+    const region = flood(width, height, i, sameColour, seen)
+    if (region.pixels.length < minArea || !boxShaped(region, width, height)) continue
     const inRegion = new Uint8Array(width * height)
     for (const j of region.pixels) inRegion[j] = 1
     const box = readBox(frame, region, mean(frame, region.pixels), inRegion)
