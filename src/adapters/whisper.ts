@@ -40,11 +40,18 @@ export function createTranscriber(env: NodeJS.ProcessEnv): Transcriber {
       child.on('close', (status) => {
         if (stop.wasStopped()) return fail(new UserError('Whisper was stopped before it finished.', 2))
         if (status !== 0) {
-          const lastLine = stderr.trim().split('\n').pop() ?? ''
-          return fail(new UserError(`Whisper could not listen to the video: ${lastLine}. Install it with: pip install pywhispercpp`, 2))
+          return fail(new UserError(explainFailure(stderr), 2, stderr))
         }
         try { done(parseWords(stdout)) } catch (error) { fail(error) }
       })
     }),
   }
+}
+
+/** The owner-facing sentence for a Python run that failed; the raw stderr goes to the error's details only. */
+function explainFailure(stderr: string): string {
+  if (/failed to (load|open)|bad magic|invalid model/i.test(stderr)) {
+    return 'The speech model file looks broken or incomplete: download ggml-base.en.bin again into models/.'
+  }
+  return 'Whisper could not listen to the video.'
 }
