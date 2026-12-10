@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { WORK_TEMP_PREFIX } from './stale-temp.ts'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 import { evenSize, type VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
@@ -120,6 +120,12 @@ const spawnToolAsync: RunToolAsync = (tool, args, signal) => new Promise((done, 
   })
 })
 
+/**
+ * A clip as ffmpeg and ffprobe are given it: a name that ffmpeg could read as an option (`-x.mp4`) or a protocol (`concat:x.mp4`, any `:`) goes as an absolute path,
+ * which it reads as a file; a plain name goes as it is.
+ */
+const input = (clip: string): string => (clip.startsWith('-') || clip.includes(':') ? resolve(clip) : clip)
+
 /** The longest filter graph passed on the command line; a longer one goes in a script file. */
 const INLINE_GRAPH_LIMIT = 1000
 
@@ -129,12 +135,12 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     if (!existsSync(clip)) throw new UserError(`File not found: ${clip}`, 1)
     const { stdout } = run('ffprobe', [
       '-v', 'error', '-select_streams', 'V:0',
-      '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
+      '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', input(clip),
     ])
     return parseProbe(stdout, clip)
   }
   const readSize = (clip: string): VideoSize | undefined => {
-    const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', clip])
+    const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', input(clip)])
     const [width, height] = stdout.trim().split(',').map(Number)
     return width === undefined || height === undefined || !(width > 0) || !(height > 0) ? undefined : { width, height }
   }
@@ -162,35 +168,35 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     videoSize,
     async reencode(clip, filters, output, signal) {
       const graph = [...evenCrop(clip), ...filters].join(',')
-      if (graph.length <= INLINE_GRAPH_LIMIT) return encodeWith(['-i', clip, '-vf', graph], output, signal)
+      if (graph.length <= INLINE_GRAPH_LIMIT) return encodeWith(['-i', input(clip), '-vf', graph], output, signal)
       // a long graph (a zoom over many joins runs to many kilobytes) goes in a script file: a command line has a length limit (32K characters on Windows)
       const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
       try {
         const script = join(work, 'video.filter')
         writeFileSync(script, graph)
-        await encodeWith(['-i', clip, '-filter_script:v', script], output, signal)
+        await encodeWith(['-i', input(clip), '-filter_script:v', script], output, signal)
       } finally {
         rmSync(work, { recursive: true, force: true })
       }
     },
     hasAudio(clip) {
-      const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
+      const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', input(clip)])
       return stdout.trim() !== ''
     },
     detectSilence(clip, { noiseDb, minSilence }, info) {
       const { stderr } = run('ffmpeg', [
-        '-hide_banner', '-nostats', '-i', clip, '-vn', '-map', '0:a:0',
+        '-hide_banner', '-nostats', '-i', input(clip), '-vn', '-map', '0:a:0',
         '-af', `silencedetect=noise=${noiseDb}dB:d=${minSilence}`, '-f', 'null', '-',
       ])
       return parseSilences(stderr, info.seconds)
     },
     shotChanges(clip, threshold) {
       // a small picture is enough to see a cut, and much quicker to read than a full-size one
-      const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', clip, '-an', '-map', '0:v:0', '-vf', `scale=320:-2,scdet=threshold=${threshold}`, '-f', 'null', '-'])
+      const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', input(clip), '-an', '-map', '0:v:0', '-vf', `scale=320:-2,scdet=threshold=${threshold}`, '-f', 'null', '-'])
       return [...stderr.matchAll(/lavfi\.scd\.time: ([0-9.]+)/g)].map((match) => Number(match[1]))
     },
     loudness(clip) {
-      const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', clip, '-vn', '-map', '0:a:0', '-af', 'ebur128', '-f', 'null', '-'])
+      const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', input(clip), '-vn', '-map', '0:a:0', '-af', 'ebur128', '-f', 'null', '-'])
       // the summary at the end, not the running "I:" on every line before it
       const summary = stderr.slice(stderr.lastIndexOf('Integrated loudness:'))
       const lufs = Number(/I:\s+(-?[0-9.]+) LUFS/.exec(summary)?.[1])
@@ -202,7 +208,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
       try {
         const raw = join(work, 'frame.gray')
-        run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(seconds), '-i', clip, '-map', '0:v:0', '-frames:v', '1', '-vf', `scale=${width}:${height}:flags=area,format=gray`, '-f', 'rawvideo', raw])
+        run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(seconds), '-i', input(clip), '-map', '0:v:0', '-frames:v', '1', '-vf', `scale=${width}:${height}:flags=area,format=gray`, '-f', 'rawvideo', raw])
         const pixels = new Uint8Array(readFileSync(raw))
         if (pixels.length !== width * height) throw new Error(`Cannot read the frame at ${seconds} s of ${clip}: got ${pixels.length} bytes, not ${width * height}`)
         return { width, height, pixels }
@@ -215,7 +221,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
       try {
         const raw = join(work, 'frames.rgb')
-        run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(from), '-t', String(seconds), '-i', clip, '-map', '0:v:0', '-vf', `fps=${fps},scale=${width}:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', raw])
+        run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(from), '-t', String(seconds), '-i', input(clip), '-map', '0:v:0', '-vf', `fps=${fps},scale=${width}:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', raw])
         const bytes = readFileSync(raw)
         const size = width * height * 3
         return Array.from({ length: Math.floor(bytes.length / size) }, (_, i) => ({ width, height, pixels: new Uint8Array(bytes.subarray(i * size, (i + 1) * size)) }))
@@ -224,7 +230,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
       }
     },
     async extractAudio(clip, wav, signal) {
-      await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
+      await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', input(clip), '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
     },
     async render(clip, plan, output, options = {}) {
       if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {
@@ -263,7 +269,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
 
 /** Sample rate of the clip's first audio stream (the one the render maps). */
 function audioSampleRate(run: RunTool, clip: string): number {
-  const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', clip])
+  const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', input(clip)])
   const rate = Number(stdout.trim())
   if (!Number.isFinite(rate) || rate <= 0) throw new UserError(`Cannot read ${clip}: no audio sample rate`, 1)
   return rate
@@ -277,7 +283,7 @@ function segmentArgs(clip: string, segment: RenderSegment, frames: number, sampl
     ...(segment.fadeOutSeconds > 0 ? [`afade=t=out:st=${Math.max(0, seconds - segment.fadeOutSeconds)}:d=${segment.fadeOutSeconds}`] : []),
   ]
   return [
-    '-n', '-loglevel', 'error', '-ss', String(segment.start), '-i', clip, '-t', String(seconds + 0.1),
+    '-n', '-loglevel', 'error', '-ss', String(segment.start), '-i', input(clip), '-t', String(seconds + 0.1),
     '-map', '0:v:0', '-map', '0:a:0',
     '-vf', [...crop, `trim=end_frame=${frames}`].join(','), '-af', [...fades, `atrim=end_sample=${samples}`].join(','),
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', output,

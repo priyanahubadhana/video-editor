@@ -232,7 +232,7 @@ describe('colourFrames', () => {
 describe('clip names that look like ffmpeg options or protocols', () => {
   it.each(['concat:x.mp4', '-x.mp4'])('passes %s to ffmpeg and ffprobe as an absolute path, never as it was typed', async (name) => {
     const inputs: string[] = []
-    const record = (args: readonly string[]): void => { args.forEach((arg, i) => { if (args[i - 1] === '-i' || arg === name) inputs.push(arg) }) }
+    const record = (args: readonly string[]): void => { inputs.push(...args.filter((arg) => arg === name || arg === resolve(name))) }
     const ffmpeg = createFfmpeg((_tool, args) => {
       record(args)
       return { stdout: '', stderr: 'Integrated loudness:\n    I:         -14.0 LUFS' }
