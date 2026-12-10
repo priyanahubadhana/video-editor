@@ -44,3 +44,22 @@ describe('applyFixes', () => {
     ])
   })
 })
+
+describe('applyFixes with phrases', () => {
+  it('replaces a phrase with a different number of words, sharing the phrase time among them by letters', () => {
+    const words = [
+      { text: 'Is', start: 0, end: 0.2 }, { text: 'a', start: 0.2, end: 0.4 }, { text: 'prompt.', start: 0.4, end: 1 },
+      { text: 'Fine', start: 1, end: 1.5 },
+    ]
+
+    const fixed = applyFixes(words, parseFixes('a prompt => the prompts', 'f.txt'))
+    expect(fixed.map((word) => word.text)).toEqual(['Is', 'the', 'prompts.', 'Fine'])
+    expect(fixed[1]?.start).toBe(0.2)
+    expect(fixed[2]?.end).toBe(1)
+    expect(fixed[1]?.end).toBe(fixed[2]?.start)
+
+    expect(applyFixes(words, parseFixes('is a prompt => thing', 'f.txt'))).toEqual([
+      { text: 'thing.', start: 0, end: 1 }, { text: 'Fine', start: 1, end: 1.5 },
+    ])
+  })
+})
