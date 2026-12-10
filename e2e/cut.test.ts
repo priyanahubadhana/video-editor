@@ -96,4 +96,23 @@ describe('cut command end to end', () => {
     expect(result.stderr).toContain('calm, normal, punchy')
     expect(existsSync(join(dir, 'out/talk.cut.mp4'))).toBe(false)
   })
+
+  it('--noise -30 treats a quiet passage as silence and is saved in the cut list', () => {
+    const dir = tempDir()
+    // the middle tone peaks near -33 dB: speech at the default -35 dB, silence at -30 dB
+    const clip = makeClip(dir, 'hum.mp4', [
+      { kind: 'tone', seconds: 1 }, { kind: 'tone', seconds: 2, volume: 0.18 }, { kind: 'tone', seconds: 1 },
+    ])
+    const readList = () => JSON.parse(readFileSync(join(dir, 'out/hum.cut.json'), 'utf8'))
+
+    expect(cut(dir, clip).status).toBe(0)
+    expect(readList().parts).toHaveLength(1)
+    expect(readList().noiseDb).toBe(-35)
+
+    const result = cut(dir, clip, '--noise', '-30')
+
+    expect(result.status, result.stderr).toBe(0)
+    expect(readList().parts).toHaveLength(2)
+    expect(readList().noiseDb).toBe(-30)
+  })
 })
