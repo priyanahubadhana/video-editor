@@ -87,6 +87,7 @@ export function parseStyle(text: string, fileName: string): Style {
   }
 
   const root = object(data, 'the preset', ['id', 'cut', 'zoom', 'caption', 'terms'])
+  if (typeof root.id === 'string' && STYLES.has(root.id.toLowerCase())) return fail('id', `must not be ${[...STYLES.keys()].join(', ').replace(/, ([^,]*)$/, ' or $1')} (those are the built-in styles; name yours, like warm-studio)`)
   if (typeof root.id !== 'string' || !STYLE_ID.test(root.id)) return fail('id', 'must be a short name of lower-case letters, digits and dashes, like warm-studio')
   const cut = object(root.cut, 'cut', ['noiseDb', 'minSilence', 'padding'])
   const zoom = object(root.zoom, 'zoom', ['strength'])
