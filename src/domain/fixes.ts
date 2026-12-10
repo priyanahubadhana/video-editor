@@ -38,8 +38,8 @@ export function applyFixes(words: readonly Word[], fixes: readonly Fix[]): Word[
     const fix = fixes.find((candidate) => matchesAt(words, at, candidate))
     if (fix === undefined) { result.push(words[at] as Word); at++; continue }
     const matched = words.slice(at, at + fix.wrong.length)
-    const first = edges(matched[0]?.text ?? '')
-    const last = edges(matched[matched.length - 1]?.text ?? '')
+    const first = edges((matched[0]?.text ?? '').normalize('NFC'))
+    const last = edges((matched[matched.length - 1]?.text ?? '').normalize('NFC'))
     const spanStart = matched[0]?.start ?? 0
     const spanEnd = matched[matched.length - 1]?.end ?? 0
     const letters = fix.right.reduce((sum, token) => sum + token.length, 0)
