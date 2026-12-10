@@ -1,5 +1,5 @@
 import { UserError } from '../../domain/user-error.ts'
-import { DEFAULT_FOCUS, type Focus } from '../../domain/zoom-plan.ts'
+import { DEFAULT_FOCUS, MAX_ZOOM_STRENGTH, type Focus } from '../../domain/zoom-plan.ts'
 import { STYLES } from '../../domain/style.ts'
 import type { Step } from '../step.ts'
 import { zoomStage, type ZoomOptions, type ZoomResult } from './zoom-command.ts'
@@ -10,12 +10,10 @@ export interface ZoomArgs extends ZoomOptions {
   readonly video: string
 }
 
-/** The strongest zoom a number may ask for: past this, the crop gets too soft. */
-const MAX_STRENGTH = 1.3
 
 /** Digits, then optionally a point and digits: 1, 1.12. */
 const PLAIN_DECIMAL = /^\d+(\.\d+)?$/
-const strengthHelp = (): string => `--strength needs a style (${[...STYLES.keys()].join(', ')}) or a number from 1 to ${MAX_STRENGTH}, for example --strength 1.12`
+const strengthHelp = (): string => `--strength needs a style (${[...STYLES.keys()].join(', ')}) or a number from 1 to ${MAX_ZOOM_STRENGTH}, for example --strength 1.12`
 const focusHelp = '--focus needs two numbers from 0 to 1, across then down, for example --focus 0.5,0.4'
 
 /** The zoom step: its flags, its parsing, its run and its summary line, all in this folder. */
@@ -49,7 +47,7 @@ function parseStrength(text: string): number {
   if (named !== undefined) return named
   // plain decimals only: Number() would also take hex (0x1), exponents (1e0) and blanks
   const number = PLAIN_DECIMAL.test(text) ? Number(text) : NaN
-  if (!(number >= 1 && number <= MAX_STRENGTH)) throw new UserError(strengthHelp(), 1)
+  if (!(number >= 1 && number <= MAX_ZOOM_STRENGTH)) throw new UserError(strengthHelp(), 1)
   return number
 }
 

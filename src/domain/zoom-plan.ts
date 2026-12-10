@@ -6,6 +6,9 @@ export interface Focus { readonly x: number; readonly y: number }
 /** A stretch of the output that goes from one zoom to another (1 = none; equal means held, `to` above `from` means a smoothstep-eased push). Times are output seconds. */
 export interface ZoomStretch { readonly start: number; readonly end: number; readonly from: number; readonly to: number }
 
+/** The strongest zoom a style or --strength may ask for: past this, the crop gets too soft. */
+export const MAX_ZOOM_STRENGTH = 1.3
+
 /** Where the zoom centres unless told: the middle across, 40% down (a talking head's eyes). */
 export const DEFAULT_FOCUS: Focus = { x: 0.5, y: 0.4 }
 
