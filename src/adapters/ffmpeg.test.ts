@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { createFfmpeg, parseProbe, realFfmpeg } from './ffmpeg.ts'
 import { planRender } from '../render/plan-render.ts'
 import { mkdirSync, copyFileSync, existsSync } from 'node:fs'
@@ -226,5 +226,24 @@ describe('colourFrames', () => {
     expect(command).toContain('-ss 10 -t 10 -i talk.mp4')
     expect(command).toContain('fps=2,scale=2:1:flags=area,format=rgb24')
     expect(existsSync(written)).toBe(false)
+  })
+})
+
+describe('clip names that look like ffmpeg options or protocols', () => {
+  it.each(['concat:x.mp4', '-x.mp4'])('passes %s to ffmpeg and ffprobe as an absolute path, never as it was typed', async (name) => {
+    const inputs: string[] = []
+    const record = (args: readonly string[]): void => { args.forEach((arg, i) => { if (args[i - 1] === '-i' || arg === name) inputs.push(arg) }) }
+    const ffmpeg = createFfmpeg((_tool, args) => {
+      record(args)
+      return { stdout: '', stderr: 'Integrated loudness:\n    I:         -14.0 LUFS' }
+    }, async (_tool, args) => { record(args) })
+
+    ffmpeg.hasAudio(name)
+    ffmpeg.detectSilence(name, { noiseDb: -35, minSilence: 0.5 }, { seconds: 4, fps: 25 })
+    ffmpeg.shotChanges(name, 0.3)
+    ffmpeg.loudness(name)
+    await ffmpeg.extractAudio(name, '/tmp/never-written.wav')
+
+    expect(inputs).toEqual(Array.from({ length: 5 }, () => resolve(name)))
   })
 })
