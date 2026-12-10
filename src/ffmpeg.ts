@@ -106,7 +106,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     },
     detectSilence(clip, settings) {
       return run('ffmpeg', [
-        '-hide_banner', '-nostats', '-i', clip, '-vn',
+        '-hide_banner', '-nostats', '-i', clip, '-vn', '-map', '0:a:0',
         '-af', `silencedetect=noise=${settings.noiseDb}dB:d=${settings.minSilence}`, '-f', 'null', '-',
       ]).stderr
     },
