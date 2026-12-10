@@ -198,3 +198,13 @@ describe('learnStyle titles', () => {
     expect(report).toContain('Titles seen in theirs.mp4 (text that stays more than 3 s is a title, not a caption).')
   })
 })
+
+describe('learnStyle past the editor\'s limits', () => {
+  it('clamps a pause the editor cannot take (12 s kept) to its limits, in a preset it reads, and says so', () => {
+    const { preset, report } = learnStyle('mine', [video({ cutPauses: [12, 12, 12] })])
+
+    const style = parseStyle(JSON.stringify(preset), 'style.json')
+    expect(style.cut).toMatchObject({ padding: 2, minSilence: 10 })
+    expect(report).toContain('clamped to the editor\'s limit')
+  })
+})
