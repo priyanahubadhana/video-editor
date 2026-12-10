@@ -82,3 +82,11 @@ export function compare(measures: VideoMeasures, style: Style): Comparison {
   // fields that were not seen leave the score alone: it says how close the seen ones are
   return { rows, ...(scored.length === 0 ? {} : { score: Math.round((100 * scored.reduce((sum, value) => sum + value, 0)) / scored.length) }) }
 }
+
+/** The comparison as a short plain table with its score line on top. Pure. */
+export function compareText(videoName: string, styleId: string, { rows, score }: Comparison): string {
+  const table = [['What', 'Style', 'This video', 'Verdict'], ...rows.map((each) => [each.what, each.style, each.video, each.verdict])]
+  const widths = [0, 1, 2].map((column) => Math.max(...table.map((line) => (line[column] ?? '').length)) + 2)
+  const lines = table.map((line) => line.map((cell, column) => (column === 3 ? cell : cell.padEnd(widths[column] ?? 0))).join(''))
+  return [`${videoName} against ${styleId}: ${score === undefined ? 'no score (nothing could be measured)' : `${score} out of 100`}`, '', ...lines].join('\n')
+}

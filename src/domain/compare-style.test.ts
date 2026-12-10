@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CaptionsSeen } from './caption-frames.ts'
 import type { VideoMeasures } from './learn-style.ts'
 import { CALM_STYLE } from './style.ts'
-import { compare } from './compare-style.ts'
+import { compare, compareText } from './compare-style.ts'
 
 /** A 30 s video with three cuts and nothing else seen, with the given pauses kept at its cuts. */
 const video = (cutPauses: readonly number[]): VideoMeasures => ({ name: 'mine.mp4', seconds: 30, cutPauses, shotChanges: 3, punches: [] })
@@ -81,5 +81,23 @@ describe('compare', () => {
 
   it('gives no score when nothing could be measured', () => {
     expect(compare(video([]), CALM_STYLE).score).toBeUndefined()
+  })
+})
+
+describe('compareText', () => {
+  it('prints the score and one aligned line per field', () => {
+    const comparison = compare({ ...video([0.5]), punches: [1.06] }, CALM_STYLE)
+
+    expect(compareText('mine.mp4', 'calm', comparison).split('\n')).toEqual([
+      'mine.mp4 against calm: 89 out of 100',
+      '',
+      'What                 Style      This video  Verdict',
+      'pause kept at a cut  0.4 s      0.5 s       pauses a bit long',
+      'punch-in zoom        6% closer  6% closer   close',
+      'caption height       83% down   not seen    not seen',
+      'caption size         72 px      not seen    not seen',
+      'caption box colour   #F7F0E1    not seen    not seen',
+      'caption text colour  #1B1F2E    not seen    not seen',
+    ])
   })
 })
