@@ -1,0 +1,50 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { makeHangingJoinBin } from '../src/testing/fake-ffmpeg.ts'
+import { makeClip } from '../src/testing/make-clip.ts'
+import { cliPath, useTempDirs } from '../src/testing/run-cli.ts'
+
+const pause = [{ kind: 'tone', seconds: 1 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 1 }] as const
+
+describe('a render that is still running', () => {
+  const tempDir = useTempDirs('cut-interrupt-')
+  const running: ChildProcess[] = []
+  const strays: string[] = []
+
+  afterEach(() => {
+    for (const child of running.splice(0)) child.kill('SIGKILL')
+    for (const pidFile of strays.splice(0)) if (existsSync(pidFile)) process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL')
+  })
+
+  /** Starts the CLI with an ffmpeg that hangs at the final join; resolves once that join has started. */
+  async function startHangingCut(dir: string): Promise<{ child: ChildProcess; exited: Promise<{ status: number | null; stderr: string }> }> {
+    const clip = makeClip(dir, 'talk.mp4', pause)
+    const bin = makeHangingJoinBin(dir)
+    const pidFile = join(bin, 'hanging.pid')
+    strays.push(pidFile)
+    const child = spawn(process.execPath, [cliPath, 'cut', clip], {
+      cwd: dir, stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` },
+    })
+    running.push(child)
+    let stderr = ''
+    child.stderr?.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
+    const exited = new Promise<{ status: number | null; stderr: string }>((done) => child.on('close', (status) => done({ status, stderr })))
+    for (let waited = 0; !existsSync(pidFile); waited += 50) {
+      if (waited > 20_000) throw new Error(`the render never reached the final join: ${stderr}`)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    return { child, exited }
+  }
+
+  it('is not at its final name yet: no .cut.mp4 exists until the render has finished', async () => {
+    const dir = tempDir()
+
+    const { child, exited } = await startHangingCut(dir)
+
+    expect(readdirSync(join(dir, 'out'))).not.toContain('talk.cut.mp4')
+    child.kill('SIGKILL')
+    await exited
+  }, 60_000)
+})
