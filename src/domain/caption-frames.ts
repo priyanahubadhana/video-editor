@@ -158,6 +158,12 @@ export function readCaption(frame: RgbFrame): FrameCaption | undefined {
   }
 }
 
+/** Captions show in at least this share of the sampled frames. */
+const SHOWING = 0.25
+
+/** A caption's middle stays within this share of the height of where most of them sit. */
+const STEADY = 0.04
+
 /** The caption look of one video, as shares of its frame so any size compares. */
 export interface CaptionsSeen {
   /** Which caption layout it is: portrait frames are Shorts. */
@@ -174,10 +180,12 @@ export interface CaptionsSeen {
 
 /** The captions of one video from what each sampled frame showed (undefined: no caption), or undefined when it shows none. Pure. */
 export function captionsSeen(frames: readonly (FrameCaption | undefined)[], size: { readonly width: number; readonly height: number }): CaptionsSeen | undefined {
-  const found = frames.filter((frame): frame is FrameCaption => frame !== undefined)
-  if (found.length === 0) return undefined
   const middle = (caption: FrameCaption): number => (caption.top + caption.bottom) / 2 / size.height
-  const centerY = median(found.map(middle))
+  const any = frames.filter((frame): frame is FrameCaption => frame !== undefined)
+  // a steady band: the boxes near the middle height of all of them
+  const band = median(any.map(middle))
+  const found = any.filter((caption) => Math.abs(middle(caption) - band) <= STEADY)
+  if (found.length < Math.max(2, SHOWING * frames.length)) return undefined
   const channel = (colours: readonly Rgb[]): Rgb => ({ r: median(colours.map((c) => c.r)), g: median(colours.map((c) => c.g)), b: median(colours.map((c) => c.b)) })
   // the text colour most frames agree on: a frame showing mostly the spoken word's colour is outvoted
   const agreeing = (colour: Rgb): Rgb[] => found.map((caption) => caption.text).filter((text) => near(text, colour, FLAT))
@@ -185,7 +193,7 @@ export function captionsSeen(frames: readonly (FrameCaption | undefined)[], size
   const counts = found.map((caption) => caption.words)
   return {
     layout: size.height > size.width ? 'shorts' : 'landscape',
-    centerY,
+    centerY: median(found.map(middle)),
     size: median(found.map((caption) => caption.capPx)) / CAP_EM / size.height,
     box: channel(found.map((caption) => caption.box)),
     text: channel(text),
