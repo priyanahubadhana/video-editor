@@ -11,9 +11,12 @@ describe('runCut with fakes', () => {
     const rendered: string[] = []
     const ffmpeg = fakeFfmpeg({ render: async (_clip, _parts, path) => { rendered.push(path) } })
 
-    const summary = await runCut({ clip: 'inbox/talk.mp4', output, ffmpeg, settings: NORMAL_SETTINGS })
+    const result = await runCut({ clip: 'inbox/talk.mp4', output, ffmpeg, settings: NORMAL_SETTINGS })
 
-    expect(summary).toBe('4.00 s -> 2.24 s (44% removed), style normal, noise floor -35 dB')
+    expect(result.list.outputSeconds).toBeCloseTo(2.24, 6)
+    expect(result.videoPath).toBe('/fake/talk.cut.mp4')
+    expect(result.listPath).toBe('/fake/talk.cut.json')
+    expect(result.nothingToCut).toBe(false)
     expect(rendered).toEqual(['/fake/talk.cut.mp4'])
     expect(output.events).toEqual(['assertWritable', 'claim talk', 'commit'])
     expect(output.saved[0]?.parts).toEqual([{ start: 0, end: 1.12 }, { start: 2.88, end: 4 }])

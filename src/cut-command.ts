@@ -10,6 +10,15 @@ import type { CutSettings } from './settings.ts'
 
 export { CutError }
 
+/** What a finished cut produced: the saved cut list, where the files are, and whether anything was removed at all. */
+export interface CutResult {
+  readonly list: CutList
+  readonly videoPath: string
+  readonly listPath: string
+  /** True when less than one frame was removed (the video was re-encoded as it was). */
+  readonly nothingToCut: boolean
+}
+
 export interface CutRequest {
   readonly clip: string
   readonly output: OutputFolder
@@ -20,8 +29,8 @@ export interface CutRequest {
   readonly onProgress?: RenderOptions['onProgress']
 }
 
-/** Cuts the silences out of `clip`, writes <name>.cut.mp4 and .cut.json into the output folder, returns the summary line. */
-export async function runCut({ clip, output, ffmpeg, settings, signal, onProgress }: CutRequest): Promise<string> {
+/** Cuts the silences out of `clip`, writes <name>.cut.mp4 and .cut.json into the output folder, returns what was made. */
+export async function runCut({ clip, output, ffmpeg, settings, signal, onProgress }: CutRequest): Promise<CutResult> {
   output.assertWritable()
   const info = ffmpeg.probe(clip)
   if (!ffmpeg.hasAudio(clip)) throw new CutError(`${clip} has no audio track, so there are no pauses to cut.`, 1)
@@ -42,9 +51,7 @@ export async function runCut({ clip, output, ffmpeg, settings, signal, onProgres
     minSilence: settings.minSilence, padding: settings.padding, joinFadeSeconds: JOIN_FADE_SECONDS,
     sourceSeconds: info.seconds, outputSeconds, parts,
   }
-  claim.commit(list)
+  const files = claim.commit(list)
 
-  const removed = ((info.seconds - outputSeconds) / info.seconds) * 100
-  const nothingToCut = info.seconds - outputSeconds < 1 / info.fps ? ' - nothing to cut, re-encoded copy written' : ''
-  return `${info.seconds.toFixed(2)} s -> ${outputSeconds.toFixed(2)} s (${removed.toFixed(0)}% removed), style ${settings.style}, noise floor ${settings.noiseDb} dB${nothingToCut}`
+  return { list, videoPath: files.videoPath, listPath: files.jsonPath, nothingToCut: info.seconds - outputSeconds < 1 / info.fps }
 }

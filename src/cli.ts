@@ -1,4 +1,5 @@
 import { runCut } from './cut-command.ts'
+import { formatCutSummary } from './cut-summary.ts'
 import { explainFailure } from './cut-error.ts'
 import { realFfmpeg } from './ffmpeg.ts'
 import { realOutputFolder } from './output-folder.ts'
@@ -63,10 +64,10 @@ function reportProgress(part: number, parts: number): void {
 }
 
 try {
-  console.log(await runCut({
+  console.log(formatCutSummary(await runCut({
     clip, output: realOutputFolder(outDir), ffmpeg: realFfmpeg, settings: { ...CUT_STYLES[style], noiseDb },
     signal: stop.signal, onProgress: reportProgress,
-  }))
+  })))
 } catch (error) {
   if (stoppedBy !== undefined) {
     console.error(`Stopped by ${stoppedBy}. Nothing was left half-made in ${outDir}.`)
