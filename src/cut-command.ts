@@ -1,6 +1,6 @@
 import { basename, extname, resolve } from 'node:path'
 import type { CutList } from './cut-list.ts'
-import { CutError } from './cut-error.ts'
+import { UserError } from './user-error.ts'
 import type { Ffmpeg, RenderOptions } from './ffmpeg.ts'
 import type { OutputFolder } from './output-folder.ts'
 import { JOIN_FADE_SECONDS, planRender } from './planner/plan-render.ts'
@@ -8,7 +8,6 @@ import { planCuts } from './planner/plan-cuts.ts'
 import { snapToFrames } from './planner/snap-to-frames.ts'
 import type { CutSettings } from './settings.ts'
 
-export { CutError }
 
 /** What a finished cut produced: the saved cut list, where the files are, and whether anything was removed at all. */
 export interface CutResult {
@@ -33,10 +32,10 @@ export interface CutRequest {
 export async function runCut({ clip, output, ffmpeg, settings, signal, onProgress }: CutRequest): Promise<CutResult> {
   output.assertWritable()
   const info = ffmpeg.probe(clip)
-  if (!ffmpeg.hasAudio(clip)) throw new CutError(`${clip} has no audio track, so there are no pauses to cut.`, 1)
+  if (!ffmpeg.hasAudio(clip)) throw new UserError(`${clip} has no audio track, so there are no pauses to cut.`, 1)
   const silences = ffmpeg.detectSilence(clip, settings)
   const parts = snapToFrames(planCuts(info.seconds, silences, settings), { fps: info.fps, clipSeconds: info.seconds })
-  if (parts.length === 0) throw new CutError(`${clip} has only silence, so there is nothing to keep.`, 1)
+  if (parts.length === 0) throw new UserError(`${clip} has only silence, so there is nothing to keep.`, 1)
   const outputSeconds = parts.reduce((sum, part) => sum + part.end - part.start, 0)
 
   const claim = output.claim(basename(clip, extname(clip)), 'cut')

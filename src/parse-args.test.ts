@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { CutError } from './cut-error.ts'
+import { UserError } from './user-error.ts'
 import { parseArgs } from './parse-args.ts'
 import { CALM_SETTINGS, NORMAL_SETTINGS } from './settings.ts'
 
-const rejected = (argv: string[]): CutError => {
-  try { parseArgs(argv) } catch (error) { if (error instanceof CutError) return error; throw error }
+const rejected = (argv: string[]): UserError => {
+  try { parseArgs(argv) } catch (error) { if (error instanceof UserError) return error; throw error }
   throw new Error(`parseArgs accepted ${argv.join(' ')}`)
 }
 

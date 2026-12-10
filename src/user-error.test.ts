@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { explainFailure } from './cut-error.ts'
+import { explainFailure } from './user-error.ts'
 
 describe('explainFailure', () => {
   it('says plainly that a folder is not writable when the system answers EACCES', () => {

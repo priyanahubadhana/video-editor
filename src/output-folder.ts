@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
-import { CutError } from './cut-error.ts'
+import { UserError } from './user-error.ts'
 
 /** The finished files of a claim. */
 export interface OutputFiles { readonly videoPath: string; readonly jsonPath: string }
@@ -17,7 +17,7 @@ export interface OutputClaim {
 
 /** The one place that writes to the output folder. */
 export interface OutputFolder {
-  /** Throws a CutError (exit 1) when the folder is, or leads into, `inbox/`. Touches nothing. */
+  /** Throws a UserError (exit 1) when the folder is, or leads into, `inbox/`. Touches nothing. */
   assertWritable(): void
   /** Creates the folder if needed and claims a free `<base>.<step>`, `<base>.<step>-2`, ... name. */
   claim(base: string, step: string): OutputClaim
@@ -82,11 +82,11 @@ export function realOutputFolder(dir: string): OutputFolder {
   return {
     assertWritable() {
       if (existsSync(dir) && !statSync(dir).isDirectory()) {
-        throw new CutError(`--out must be a folder, but ${dir} is a file. Use another --out folder.`, 1)
+        throw new UserError(`--out must be a folder, but ${dir} is a file. Use another --out folder.`, 1)
       }
       const real = realPathEvenIfMissing(dir)
       if (isInInbox(resolve(dir)) || isInInbox(real)) {
-        throw new CutError(`Refusing to write into inbox/ (${real}): raw footage there is read-only. Use another --out folder.`, 1)
+        throw new UserError(`Refusing to write into inbox/ (${real}): raw footage there is read-only. Use another --out folder.`, 1)
       }
     },
     claim(base, step) {

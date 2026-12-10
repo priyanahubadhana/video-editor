@@ -1,5 +1,5 @@
 import { runCut } from './cut-command.ts'
-import { explainFailure } from './cut-error.ts'
+import { explainFailure } from './user-error.ts'
 import { formatCutSummary } from './cut-summary.ts'
 import { realFfmpeg } from './ffmpeg.ts'
 import { realOutputFolder } from './output-folder.ts'
