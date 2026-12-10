@@ -40,7 +40,7 @@ describe('cut command end to end', () => {
     expect(list.outputSeconds).toBeCloseTo(planned, 2)
   })
 
-  it('prints source length, output length and percent removed', () => {
+  it('prints source length, output length, percent removed, style and noise floor', () => {
     const dir = tempDir()
     const clip = makeClip(dir, 'talk.mp4', [
       { kind: 'tone', seconds: 1 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 1 },
@@ -48,7 +48,7 @@ describe('cut command end to end', () => {
 
     const result = cut(dir, clip)
 
-    expect(result.stdout.trim()).toBe('4.00 s -> 2.24 s (44% removed)')
+    expect(result.stdout.trim()).toBe('4.00 s -> 2.24 s (44% removed), style normal, noise floor -35 dB')
   })
 
   it('is frame accurate when the audio is longer than the video', () => {
