@@ -27,5 +27,23 @@ export const sceneFrame = (strength = 1, focus = { x: 0.5, y: 0.4 }): GreyFrame 
 /** A picture nothing like the scene. */
 export const otherFrame = (): GreyFrame => draw(OTHER, 1, { x: 0.5, y: 0.5 })
 
-/** Upright bars of flat colour with hard edges (like a test card), `strength` times closer around the default focus. */
-export const barsFrame = (strength = 1): GreyFrame => draw((x, y) => ([30, 220, 90, 160, 250, 10, 120][Math.min(6, Math.max(0, Math.floor(x * 7)))] ?? 0) + (y > 0.7 ? 5 : 0), strength, { x: 0.5, y: 0.4 })
+/** Upright bars of flat colour with hard edges (like a test card), `strength` times closer around the default focus, each pixel the average of 4 x 4 points as a camera and ffmpeg's area scaling give. */
+export function barsFrame(strength = 1): GreyFrame {
+  const bars = [30, 220, 90, 160, 250, 10, 120]
+  const focus = { x: 0.5, y: 0.4 }
+  const pixels = new Uint8Array(WIDTH * HEIGHT)
+  for (let y = 0; y < HEIGHT; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      let sum = 0
+      for (let sy = 0; sy < 4; sy++) {
+        for (let sx = 0; sx < 4; sx++) {
+          const u = focus.x + ((x + (sx + 0.5) / 4) / WIDTH - focus.x) / strength
+          const v = focus.y + ((y + (sy + 0.5) / 4) / HEIGHT - focus.y) / strength
+          sum += (bars[Math.min(6, Math.max(0, Math.floor(u * 7)))] ?? 0) + (v > 0.7 ? 40 : 0)
+        }
+      }
+      pixels[y * WIDTH + x] = Math.round(sum / 16)
+    }
+  }
+  return { width: WIDTH, height: HEIGHT, pixels }
+}
