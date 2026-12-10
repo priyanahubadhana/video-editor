@@ -1,0 +1,34 @@
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { makeClip, makeTempDir, probeSeconds } from '../src/testing/make-clip.ts'
+
+const cli = resolve(import.meta.dirname, '../src/cli.ts')
+
+function cut(cwd: string, clip: string, ...options: string[]) {
+  return spawnSync('node', [cli, 'cut', clip, ...options], { cwd, encoding: 'utf8' })
+}
+const sha = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex')
+
+describe('cut command safety (end to end)', () => {
+  const dirs: string[] = []
+  const tempDir = (): string => { const dir = makeTempDir('cut-safety-'); dirs.push(dir); return dir }
+  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+  const pause = [{ kind: 'tone', seconds: 1 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 1 }] as const
+
+  it('running twice writes .cut.mp4 and .cut-2.mp4 and leaves the first file unchanged', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', pause)
+
+    expect(cut(dir, clip).status).toBe(0)
+    const firstHash = sha(join(dir, 'out/talk.cut.mp4'))
+    const firstJson = readFileSync(join(dir, 'out/talk.cut.json'), 'utf8')
+    expect(cut(dir, clip).status).toBe(0)
+
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut-2.json', 'talk.cut-2.mp4', 'talk.cut.json', 'talk.cut.mp4'])
+    expect(sha(join(dir, 'out/talk.cut.mp4'))).toBe(firstHash)
+    expect(readFileSync(join(dir, 'out/talk.cut.json'), 'utf8')).toBe(firstJson)
+  })
+})
