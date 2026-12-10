@@ -1,6 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
+import { realOutputFolder } from '../../adapters/output-folder.ts'
+import { useTempDirs } from '../../testing/run-cli.ts'
 import { fakeFfmpeg, fakeOutputFolder, fakeTranscriber } from '../../testing/fakes.ts'
 import { spoken } from '../../testing/words.ts'
 import { runCaption, type WordsFile } from './caption-command.ts'
@@ -76,3 +79,24 @@ describe('runCaption', () => {
     expect(output.saved[0]?.lines[0]?.end).toBe(1.5)
   })
 })
+
+describe('runCaption path attacks', () => {
+  const tempDir = useTempDirs('caption-attack-')
+
+  it('never writes through a dangling symlink planted at the partial name or the partial srt name', async () => {
+    const dir = tempDir()
+    const video = join(dir, 'inbox', 'victim.mp4') // neither target exists: both symlinks dangle
+    const srt = join(dir, 'inbox', 'victim.srt')
+    mkdirSync(join(dir, 'inbox'))
+    mkdirSync(join(dir, 'out'))
+    symlinkSync(video, join(dir, 'out', 'talk.captioned.partial.mp4'))
+    symlinkSync(srt, join(dir, 'out', 'talk.captioned-2.partial.srt'))
+    const ffmpeg = fakeFfmpeg({ burnSubtitles: async (_clip, _ass, _fonts, path) => { writeFileSync(path, 'video') } })
+
+    const result = await runCaption({ video: 'talk.mp4', output: realOutputFolder(join(dir, 'out')), ffmpeg, transcriber: fakeTranscriber(spoken(['Hello'])) })
+
+    expect(readdirSync(join(dir, 'inbox'))).toEqual([])
+    expect(result.videoPath).toBe(join(dir, 'out', 'talk.captioned-3.mp4'))
+  })
+})
+
