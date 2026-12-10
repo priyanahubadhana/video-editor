@@ -213,7 +213,15 @@ export interface CaptionsSeen {
   readonly text: Rgb
   /** The most words shown at once (often enough to be the rule, not a slip). */
   readonly wordsPerLine: number
+  /** What looks odd in this video's reading, so the report can mark it unsure; absent when nothing does. */
+  readonly doubts?: readonly CaptionDoubt[]
 }
+
+/**
+ * Why one video's caption reading may be wrong: most captions are two lines (the editor shows one, so size and words may not carry over);
+ * the caption sits above the middle of the screen; the box often sits away from its band; the letters' size varies a lot.
+ */
+export type CaptionDoubt = 'two lines' | 'unusual position' | 'unsteady band' | 'uneven size'
 
 /** The captions of one video from what each sampled frame showed (undefined: no caption), or undefined when it shows none. Pure. */
 export function captionsSeen(frames: readonly (FrameCaption | undefined)[], size: { readonly width: number; readonly height: number }): CaptionsSeen | undefined {
@@ -230,6 +238,9 @@ export function captionsSeen(frames: readonly (FrameCaption | undefined)[], size
   const agreeing = (colour: Rgb): Rgb[] => found.map((caption) => caption.text).filter((text) => near(text, colour, FLAT))
   const text = found.map((caption) => agreeing(caption.text)).reduce((best, group) => (group.length > best.length ? group : best), [])
   const counts = found.map((caption) => caption.words)
+  const doubts: CaptionDoubt[] = [
+    ...(found.filter((caption) => caption.lines >= 2).length > found.length / 2 ? ['two lines' as const] : []),
+  ]
   return {
     layout: size.height > size.width ? 'shorts' : 'landscape',
     centerY: median(found.map(middle)),
@@ -238,6 +249,7 @@ export function captionsSeen(frames: readonly (FrameCaption | undefined)[], size
     text: channel(text),
     // the most words seen in at least one frame in ten
     wordsPerLine: Math.max(...counts.filter((count) => counts.filter((other) => other >= count).length >= 0.1 * counts.length)),
+    ...(doubts.length === 0 ? {} : { doubts }),
   }
 }
 
