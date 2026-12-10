@@ -8,4 +8,10 @@ describe('groupLines', () => {
 
     expect(lines.map((line) => line.text)).toEqual(['one two six', 'ten one two', 'six'])
   })
+
+  it('starts a new line before a word that would take the line over 22 characters', () => {
+    const lines = groupLines(spoken(['wonderful', 'tutorials', 'today']))
+
+    expect(lines.map((line) => line.text)).toEqual(['wonderful tutorials', 'today'])
+  })
 })
