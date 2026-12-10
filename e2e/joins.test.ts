@@ -70,3 +70,37 @@ describe('smooth joins', () => {
     expect(peakAround(samples, end - 0.001, 0.001)).toBeGreaterThan(0.1)
   })
 })
+
+describe('audio stays on the picture across many joins', () => {
+  const tempDir = useTempDirs('joins-drift-e2e-')
+
+  it('at 29.97 fps with 20 parts, every part\'s audio starts where the cut list plans it (within 2 ms)', () => {
+    const dir = tempDir()
+    // 20 x (1.5 s tone + 1.5 s pause) = 60 s; every tone starts with a clear onset
+    const pieces = Array.from({ length: 20 }, () => [
+      { kind: 'tone' as const, seconds: 1.5 }, { kind: 'silence' as const, seconds: 1.5 },
+    ]).flat()
+    const clip = makeClip(dir, 'drift.mp4', pieces, { fps: '30000/1001' })
+
+    const { output, parts } = cutClip(dir, clip, 'drift')
+
+    expect(parts).toHaveLength(20)
+    const samples = decodeAudio(output)
+    const onsets: number[] = []
+    for (let i = 0, quiet = SAMPLE_RATE; i < samples.length; i++) {
+      if (Math.abs(samples[i] ?? 0) < 0.05) { quiet++; continue }
+      if (quiet >= SAMPLE_RATE / 100) onsets.push(i / SAMPLE_RATE)
+      quiet = 0
+    }
+    // the tone of piece k starts at 3k s in the raw clip; the cut list says where its part starts in the raw clip and in the output
+    let planned = 0
+    const expected = parts.map((part, k) => {
+      const onset = planned + (3 * k - part.start)
+      planned += part.end - part.start
+      return onset
+    })
+    expect(onsets).toHaveLength(20)
+    const worst = Math.max(...onsets.map((onset, k) => Math.abs(onset - (expected[k] ?? 0))))
+    expect(worst).toBeLessThan(0.002)
+  }, 120_000)
+})
