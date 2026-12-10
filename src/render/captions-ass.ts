@@ -29,7 +29,7 @@ function roundedRectangle(width: number, height: number, radius: number): string
 }
 
 /** Text as ASS shows it literally: braces escaped, and a word joiner after each backslash so "\\N" or "\\h" in a word can't become a line break or space. */
-const assText = (text: string): string => text.replace(/[{}]/g, (c) => `\\${c}`).replace(/\\/g, '\\\u2060')
+const assText = (text: string): string => text.replace(/\\/g, '\\\u2060').replace(/[{}]/g, (c) => `\\${c}`)
 
 /** An inline colour override for the text that follows (\1c takes BBGGRR with no alpha). */
 const colourTag = (rgbHex: string): string => `{\\1c${assColour(rgbHex).replace('&H00', '&H')}&}`
