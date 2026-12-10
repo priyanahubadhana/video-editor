@@ -3,6 +3,7 @@ import type { CutList } from './cut-list.ts'
 import { CutError } from './cut-error.ts'
 import type { Ffmpeg } from './ffmpeg.ts'
 import type { OutputFolder } from './output-folder.ts'
+import { planRender } from './planner/plan-render.ts'
 import { planCuts } from './planner/plan-cuts.ts'
 import { snapToFrames } from './planner/snap-to-frames.ts'
 import { parseSilences } from './silence/parse-silences.ts'
@@ -29,7 +30,7 @@ export function runCut({ clip, output, ffmpeg, settings }: CutRequest): string {
 
   const claim = output.claim(basename(clip, extname(clip)))
   try {
-    ffmpeg.render(clip, parts, claim.videoPath)
+    ffmpeg.render(clip, planRender(parts, { fps: info.fps }), claim.videoPath)
   } catch (error) {
     claim.abandon()
     throw error

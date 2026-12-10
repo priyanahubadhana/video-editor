@@ -15,7 +15,7 @@ function findRealFfmpeg(): string {
 
 /**
  * Makes a folder holding an `ffmpeg` that behaves like the real one except when it renders
- * (the call with `-filter_complex`): it writes half an output file, prints an error and exits 1.
+ * (the first call that encodes video, with `libx264`): it writes half an output file, prints an error and exits 1.
  * The fake is a node script (plus an `ffmpeg.cmd` shim for Windows), so it needs no shell.
  * Put the returned folder first on PATH (joined with `path.delimiter`). Probing and silence detection still use the real tools.
  */
@@ -27,7 +27,7 @@ export function makeRenderFailingBin(dir: string): string {
 const { spawnSync } = require('node:child_process')
 const { writeFileSync } = require('node:fs')
 const args = process.argv.slice(2)
-if (args.includes('-filter_complex')) {
+if (args.includes('libx264')) {
   writeFileSync(args[args.length - 1], 'half a file')
   console.error('fake render failed: disk went away')
   process.exit(1)

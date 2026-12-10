@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { CutError } from './cut-error.ts'
-import type { SpeechPart } from './planner/speech-part.ts'
+import type { RenderPlan, RenderSegment } from './planner/plan-render.ts'
 import type { CutSettings } from './settings.ts'
 
 export interface ClipInfo { readonly seconds: number; readonly fps: number }
@@ -13,26 +14,7 @@ export interface Ffmpeg {
   hasAudio(clip: string): boolean
   /** Raw `silencedetect` stderr for the clip. */
   detectSilence(clip: string, settings: CutSettings): string
-  render(clip: string, parts: readonly SpeechPart[], output: string): void
-}
-
-/** Length in seconds of the audio fade at each join. */
-export const JOIN_FADE_SECONDS = 0.01
-
-/** Fade in at a part's start and out at its end, except at the very first and last edges of the output. */
-function joinFades(part: SpeechPart, index: number, count: number): string {
-  const fades: string[] = []
-  if (index > 0) fades.push(`afade=t=in:st=0:d=${JOIN_FADE_SECONDS}`)
-  if (index < count - 1) fades.push(`afade=t=out:st=${Math.max(0, part.end - part.start - JOIN_FADE_SECONDS)}:d=${JOIN_FADE_SECONDS}`)
-  return fades.map((f) => `,${f}`).join('')
-}
-
-export function buildFilterGraph(parts: readonly SpeechPart[]): string {
-  const branches = parts.map((p, i) =>
-    `[0:v]trim=start=${p.start}:end=${p.end},setpts=PTS-STARTPTS[v${i}];` +
-    `[0:a]atrim=start=${p.start}:end=${p.end},asetpts=PTS-STARTPTS${joinFades(p, i, parts.length)}[a${i}]`)
-  const inputs = parts.map((_, i) => `[v${i}][a${i}]`).join('')
-  return `${branches.join(';')};${inputs}concat=n=${parts.length}:v=1:a=1[v][a]`
+  render(clip: string, plan: RenderPlan, output: string): void
 }
 
 /** Reads ffprobe's JSON at the boundary into a ClipInfo; the length comes from the video stream (the container may be longer). */
@@ -91,12 +73,38 @@ export const realFfmpeg: Ffmpeg = {
       '-af', `silencedetect=noise=${settings.noiseDb}dB:d=${settings.minSilence}`, '-f', 'null', '-',
     ]).stderr
   },
-  render(clip, parts, output) {
-    run('ffmpeg', [
-      '-n', '-loglevel', 'error', '-i', clip,
-      '-filter_complex', buildFilterGraph(parts), '-map', '[v]', '-map', '[a]',
-      '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p',
-      '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output,
-    ])
+  render(clip, plan, output) {
+    // Memory stays flat because each segment is its own ffmpeg run, and no command line grows with the number of parts:
+    // the segments are joined through a list file.
+    const work = mkdtempSync(join(dirname(output), `.${basename(output)}.parts-`))
+    try {
+      const names = plan.segments.map((segment, i) => {
+        const name = `part-${String(i + 1).padStart(5, '0')}.mkv`
+        run('ffmpeg', segmentArgs(clip, segment, plan.fps, join(work, name)))
+        return name
+      })
+      writeFileSync(join(work, 'parts.txt'), names.map((name) => `file '${name}'\n`).join(''))
+      run('ffmpeg', [
+        '-n', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(work, 'parts.txt'),
+        '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output,
+      ])
+    } finally {
+      rmSync(work, { recursive: true, force: true })
+    }
   },
+}
+
+/** One part: accurate seek, whole frames, join fades, lossless PCM audio (so the AAC encode happens once, at the end). */
+function segmentArgs(clip: string, segment: RenderSegment, fps: number, output: string): string[] {
+  const seconds = segment.end - segment.start
+  const fades = [
+    ...(segment.fadeInSeconds > 0 ? [`afade=t=in:st=0:d=${segment.fadeInSeconds}`] : []),
+    ...(segment.fadeOutSeconds > 0 ? [`afade=t=out:st=${Math.max(0, seconds - segment.fadeOutSeconds)}:d=${segment.fadeOutSeconds}`] : []),
+  ]
+  return [
+    '-n', '-loglevel', 'error', '-ss', String(segment.start), '-i', clip, '-t', String(seconds),
+    '-map', '0:v:0', '-map', '0:a:0', '-frames:v', String(Math.round(seconds * fps)),
+    ...(fades.length > 0 ? ['-af', fades.join(',')] : []),
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', output,
+  ]
 }
