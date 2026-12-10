@@ -25,7 +25,10 @@ export function createTranscriber(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
       if (!existsSync(model)) {
         return fail(new UserError(`The Whisper model file is missing (${model}). Download ggml-base.en.bin into the models folder, or set VE_WHISPER_MODEL to where it is.`, 2))
       }
-      const child = spawn(python, [SCRIPT, model, wav, whisperPrompt(extraWords)], { stdio: ['ignore', 'pipe', 'pipe'], ...(signal === undefined ? {} : { signal }) })
+      const child = spawn(python, [SCRIPT, model, wav], { stdio: ['pipe', 'pipe', 'pipe'], ...(signal === undefined ? {} : { signal }) })
+      // the prompt goes in on stdin, not on the command line (Windows stops a command line at 32K characters); a Python that dies before reading it is reported by its exit below
+      child.stdin.on('error', () => {})
+      child.stdin.end(whisperPrompt(extraWords))
       const stop = watchForStop(child)
       let stdout = ''
       let stderr = ''

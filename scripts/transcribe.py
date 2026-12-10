@@ -1,5 +1,5 @@
 """Prints the words of a 16 kHz mono WAV as JSON on stdout: [{"text","start","end"}], times in seconds.
-Usage: python transcribe.py <model.bin> <audio.wav> [prompt]
+Usage: python transcribe.py <model.bin> <audio.wav>   (the prompt, if any, is read from stdin)
 Everything else (model loading logs) goes to stderr, so stdout is only the JSON."""
 import json
 import sys
@@ -9,7 +9,7 @@ from pywhispercpp.model import Model
 
 def main() -> None:
     model_path, wav = sys.argv[1], sys.argv[2]
-    prompt = sys.argv[3] if len(sys.argv) > 3 else ""
+    prompt = sys.stdin.read()
     model = Model(model_path, print_progress=False, print_realtime=False, token_timestamps=True,
                   max_len=1, split_on_word=True, initial_prompt=prompt)
     words = []

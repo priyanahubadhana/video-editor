@@ -27,7 +27,7 @@ describe('createTranscriber', () => {
     const dir = tempDir()
     const python = writeFakeTranscriber(dir, [])
     const env = { VE_PYTHON: python, VE_WHISPER_MODEL: writeFakeModel(dir) }
-    const promptOf = (): string => (JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8')) as string[])[3] ?? ''
+    const promptOf = (): string => readFileSync(join(dir, 'fake-python.stdin'), 'utf8')
 
     await createTranscriber(env).transcribe('/work/audio.wav')
     expect(promptOf()).toBe('Prompt to Product. AI, Claude, prompts.')
