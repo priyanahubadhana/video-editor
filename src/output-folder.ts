@@ -1,4 +1,4 @@
-import { closeSync, existsSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, mkdirSync, statSync, openSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { CutList } from './cut-list.ts'
 import { CutError } from './cut-error.ts'
@@ -60,8 +60,11 @@ function claimName(dir: string, base: string): OutputClaim {
         closeSync(json)
       },
       abandon() {
+        // only remove the cut list if it is still the very file this run created
+        const mine = fstatSync(json)
         closeSync(json)
-        unlinkSync(jsonPath)
+        const now = statSync(jsonPath, { throwIfNoEntry: false })
+        if (now !== undefined && now.ino === mine.ino && now.dev === mine.dev) unlinkSync(jsonPath)
         rmSync(videoPath, { force: true })
       },
     }
