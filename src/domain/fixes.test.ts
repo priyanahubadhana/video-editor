@@ -61,3 +61,11 @@ describe('applyFixes with phrases', () => {
     ])
   })
 })
+
+describe('applyFixes will not join words across a break', () => {
+  it('leaves a phrase alone when a sentence ends inside it', () => {
+    const words = [{ text: 'a.', start: 0.2, end: 0.4 }, { text: 'Prompt', start: 0.4, end: 1 }]
+
+    expect(applyFixes(words, parseFixes('a prompt => the prompt', 'f.txt'))).toEqual(words)
+  })
+})
