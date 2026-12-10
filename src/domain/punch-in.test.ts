@@ -25,4 +25,9 @@ describe('punchIn', () => {
   it('finds how much closer the picture after a cut is', () => {
     expect(punchIn(frame(scene), frame(scene, 1.12))).toBeCloseTo(1.12, 2)
   })
+
+  it('gives no punch-in for a cut to another picture, or for no change at all', () => {
+    expect(punchIn(frame(scene), frame(other))).toBeUndefined()
+    expect(punchIn(frame(scene), frame(scene))).toBeUndefined()
+  })
 })
