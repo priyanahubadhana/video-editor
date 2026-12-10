@@ -53,6 +53,14 @@ describe('learnStyle report', () => {
   })
 })
 
+describe('learnStyle from one video', () => {
+  it('says the numbers are a first guess', () => {
+    const { report } = learnStyle('mine', [video({ name: 'only.mp4', cutPauses: [0.4] })])
+
+    expect(report).toContain('Learned from one video only: treat these numbers as a first guess.')
+  })
+})
+
 describe('learnStyle across videos', () => {
   it('takes the median of the videos and names each number they disagree on by more than 25%', () => {
     const { preset, report } = learnStyle('mine', [
