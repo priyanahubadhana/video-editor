@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { CutError } from './cut-error.ts'
 import type { Ffmpeg } from './ffmpeg.ts'
@@ -18,11 +18,21 @@ export interface CutList {
   readonly parts: readonly { readonly start: number; readonly end: number }[]
 }
 
-/** `<base>.cut`, or `<base>.cut-2`, `-3`, ... when either output file already exists. Never overwrites. */
-function freeName(outDir: string, base: string): string {
+/**
+ * Claims `<base>.cut`, or `<base>.cut-2`, `-3`, ... by creating its .json with 'wx': only one process can win a name.
+ * A name whose .mp4 already exists is skipped. Returns the name and the open JSON file.
+ */
+function claimName(outDir: string, base: string): { name: string; json: number } {
   for (let n = 1; ; n++) {
     const name = n === 1 ? `${base}.cut` : `${base}.cut-${n}`
-    if (!existsSync(join(outDir, `${name}.mp4`)) && !existsSync(join(outDir, `${name}.json`))) return name
+    let json: number
+    try { json = openSync(join(outDir, `${name}.json`), 'wx') } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'EEXIST') continue
+      throw error
+    }
+    if (!existsSync(join(outDir, `${name}.mp4`))) return { name, json }
+    closeSync(json)
+    unlinkSync(join(outDir, `${name}.json`))
   }
 }
 
@@ -51,13 +61,20 @@ export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: C
   const outputSeconds = parts.reduce((sum, part) => sum + part.end - part.start, 0)
 
   mkdirSync(outDir, { recursive: true })
-  const name = freeName(outDir, basename(clip, extname(clip)))
-  ffmpeg.render(clip, parts, join(outDir, `${name}.mp4`))
+  const { name, json } = claimName(outDir, basename(clip, extname(clip)))
+  try {
+    ffmpeg.render(clip, parts, join(outDir, `${name}.mp4`))
+  } catch (error) {
+    closeSync(json)
+    unlinkSync(join(outDir, `${name}.json`))
+    throw error
+  }
   const list: CutList = {
     source: clip, style: settings.style, noiseDb: settings.noiseDb,
     sourceSeconds: info.seconds, outputSeconds, parts,
   }
-  writeFileSync(join(outDir, `${name}.json`), JSON.stringify(list, null, 2))
+  writeFileSync(json, JSON.stringify(list, null, 2))
+  closeSync(json)
 
   const removed = ((info.seconds - outputSeconds) / info.seconds) * 100
   const nothingToCut = info.seconds - outputSeconds < 1 / info.fps ? ' - nothing to cut, re-encoded copy written' : ''

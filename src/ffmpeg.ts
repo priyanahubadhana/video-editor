@@ -78,7 +78,7 @@ export const realFfmpeg: Ffmpeg = {
   },
   render(clip, parts, output) {
     run('ffmpeg', [
-      '-y', '-loglevel', 'error', '-i', clip,
+      '-n', '-loglevel', 'error', '-i', clip,
       '-filter_complex', buildFilterGraph(parts), '-map', '[v]', '-map', '[a]',
       '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output,
