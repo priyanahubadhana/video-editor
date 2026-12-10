@@ -7,7 +7,7 @@ import { parseWords, type Word } from '../domain/words.ts'
 /** The one place that listens to speech. */
 export interface Transcriber {
   /** The words in a 16 kHz mono WAV, in time order. Throws a UserError (exit 2) when Whisper is missing or gives nothing readable. */
-  transcribe(wav: string, signal?: AbortSignal): Promise<Word[]>
+  transcribe(wav: string, signal?: AbortSignal, extraWords?: readonly string[]): Promise<Word[]>
 }
 
 const REPO = resolve(import.meta.dirname, '../..')
@@ -20,7 +20,7 @@ export function createTranscriber(env: NodeJS.ProcessEnv): Transcriber {
   const python = env.VE_PYTHON ?? 'python3'
   const model = resolve(REPO, env.VE_WHISPER_MODEL ?? 'models/ggml-base.en.bin')
   return {
-    transcribe: (wav, signal) => new Promise((done, fail) => {
+    transcribe: (wav, signal, _extraWords) => new Promise((done, fail) => {
       if (!existsSync(model)) {
         return fail(new UserError(`The Whisper model file is missing (${model}). Download ggml-base.en.bin into the models folder, or set VE_WHISPER_MODEL to where it is.`, 2))
       }
