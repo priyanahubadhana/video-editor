@@ -11,9 +11,16 @@ import type { VideoSize } from '../domain/video-size.ts'
  */
 export function zoomFilter(plan: ZoomPlan, { size, fps }: { readonly size: VideoSize; readonly fps: number }): string {
   const frame = (seconds: number): number => frameAt(seconds, fps)
-  const zoomed = plan.segments.filter((segment) => segment.from > 1)
-  // each zoomed stretch adds its extra zoom on its frames; no stretch, no extra: 1 + 0
-  const extra = zoomed.map((segment) => `${segment.from - 1}*between(n,${frame(segment.start)},${frame(segment.end) - 1})`).join('+') || '0'
+  const zoomed = plan.segments.filter((segment) => segment.from > 1 || segment.to > 1)
+  // each zoomed stretch adds its extra zoom on its frames; a push eases (smoothstep) from its first extra to its last across its frames; no stretch, no extra: 1 + 0
+  const extra = zoomed.map((segment) => {
+    const first = frame(segment.start)
+    const last = frame(segment.end) - 1
+    const held = segment.to === segment.from
+    const progress = `(n-${first})/${Math.max(1, last - first)}`
+    const eased = `(${progress})*(${progress})*(3-2*(${progress}))`
+    return `${held ? `${segment.from - 1}` : `(${segment.from - 1}+${segment.to - segment.from}*(${eased}))`}*between(n,${first},${last})`
+  }).join('+') || '0'
   const zoom = `(1+${extra})`
   // even sizes, never under the original (the crop needs the room, and yuv420p wants even sides)
   const scaledWidth = `(2*ceil(${size.width}*${zoom}/2))`
