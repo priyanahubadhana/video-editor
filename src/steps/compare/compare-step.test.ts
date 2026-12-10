@@ -76,3 +76,16 @@ describe('compareStep.run', () => {
     expect(both.map((result) => result.reportPath).sort()).toEqual([join(dir, 'reports', 'mine.compare-2.md'), join(dir, 'reports', 'mine.compare.md')])
   })
 })
+
+describe('compareStep.parse', () => {
+  const tempDir = useTempDirs('compare-parse-')
+
+  it('asks for --style when it is not given, and for a video that is there', () => {
+    const dir = tempDir()
+    const video = join(dir, 'mine.mp4')
+    writeFileSync(video, 'x')
+
+    expect(() => parseStepArgs(compareStep, [video])).toThrow(/compare needs --style/)
+    expect(() => parseStepArgs(compareStep, [join(dir, 'gone.mp4'), '--style', 'calm'])).toThrow(/cannot read the video/)
+  })
+})
