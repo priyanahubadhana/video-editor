@@ -12,6 +12,11 @@ describe('parseCutList', () => {
     expect(() => parseCutList(JSON.stringify({ ...valid, parts: [{ start: 0 }] }))).toThrow(/speech part/)
   })
 
+  it('rejects a speech part that ends before it starts, or has no length, in plain words', () => {
+    expect(() => parseCutList(JSON.stringify({ ...valid, parts: [{ start: 5, end: 3 }] }))).toThrow('Cut list part 1 does not end after it starts (5 s to 3 s)')
+    expect(() => parseCutList(JSON.stringify({ ...valid, parts: [{ start: 0, end: 2 }, { start: 4, end: 4 }] }))).toThrow('Cut list part 2 does not end after it starts (4 s to 4 s)')
+  })
+
   it('reads the full settings of a new cut list, and still reads an old one without them', () => {
     const full = { ...valid, minSilence: 0.5, padding: 0.12, joinFadeSeconds: 0.01 }
 
