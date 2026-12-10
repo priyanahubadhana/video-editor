@@ -29,4 +29,16 @@ describe('realOutputFolder: giving a name back', () => {
 
     expect(readFileSync(join(dir, 'talk.cut.json'), 'utf8')).toBe('made by another program')
   })
+
+  it('does nothing when asked to abandon a claim that was already committed', () => {
+    const dir = tempDir()
+    const claim = realOutputFolder(dir).claim('talk')
+    writeFileSync(claim.videoPath, 'finished video')
+    claim.commit({ source: '/a.mp4', style: 'normal', noiseDb: -35, sourceSeconds: 4, outputSeconds: 2, parts: [{ start: 0, end: 2 }] })
+
+    claim.abandon()
+
+    expect(readdirSync(dir).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4'])
+    expect(existsSync(join(dir, 'talk.cut.mp4'))).toBe(true)
+  })
 })
