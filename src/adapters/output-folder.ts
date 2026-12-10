@@ -24,8 +24,8 @@ export interface OutputClaim {
 export interface OutputFolder {
   /** Throws a UserError (exit 1) when the folder is, or leads into, `inbox/`. Touches nothing. */
   assertWritable(): void
-  /** Creates the folder if needed and claims a free `<base>.<step>`, `<base>.<step>-2`, ... name; `extensions` are the artifacts besides the .json (for example `['mp4']`). */
-  claim(base: string, step: string, extensions?: readonly string[]): OutputClaim
+  /** Creates the folder if needed and claims a free `<base>.<step>`, `<base>.<step>-2`, ... name; `extensions` are the artifacts besides the data file (for example `['mp4']`); the data file is `<name>.json`, or `<name>.<dataExtension>` (for example `words.json`). */
+  claim(base: string, step: string, extensions?: readonly string[], dataExtension?: string): OutputClaim
 }
 
 /** The real path `path` would have: symlinks resolved on the part that exists, the rest appended as written. */
@@ -45,10 +45,10 @@ const taken = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false
  * Claims `<base>.<step>`, or `<base>.<step>-2`, `-3`, ... by creating its .json with 'wx': only one process can win a name.
  * A name where any declared artifact (final or partial) already exists is skipped, so abandoning never removes a file that was not made by this run.
  */
-function claimName(dir: string, base: string, step: string, extensions: readonly string[]): OutputClaim {
+function claimName(dir: string, base: string, step: string, extensions: readonly string[], dataExtension: string): OutputClaim {
   for (let n = 1; ; n++) {
     const name = n === 1 ? `${base}.${step}` : `${base}.${step}-${n}`
-    const jsonPath = join(dir, `${name}.json`)
+    const jsonPath = join(dir, `${name}.${dataExtension}`)
     const artifacts = extensions.map((ext) => ({ ext, partial: join(dir, `${name}.partial.${ext}`), final: join(dir, `${name}.${ext}`) }))
     let json: number
     try { json = openSync(jsonPath, 'wx') } catch (error) {
@@ -107,9 +107,9 @@ export function realOutputFolder(dir: string): OutputFolder {
         throw new UserError(`Refusing to write into inbox/ (${real}): raw footage there is read-only. Use another --out folder.`, 1)
       }
     },
-    claim(base, step, extensions = []) {
+    claim(base, step, extensions = [], dataExtension = 'json') {
       mkdirSync(dir, { recursive: true })
-      return claimName(dir, base, step, extensions)
+      return claimName(dir, base, step, extensions, dataExtension)
     },
   }
 }
