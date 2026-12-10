@@ -1,6 +1,7 @@
 import type { CaptionDoubt, CaptionsSeen, Rgb } from './caption-frames.ts'
 import { MAX_ZOOM_STRENGTH } from './zoom-plan.ts'
-import { CUT_LIMITS, DEFAULT_STYLE, STYLES, STYLE_PRESET_VERSION, type CutNumbers, type Style } from './style.ts'
+import { CUT_LIMITS, DEFAULT_STYLE, STYLES, STYLE_PRESET_VERSION, parseStyle, type CutNumbers, type Style } from './style.ts'
+import { UserError } from './user-error.ts'
 
 /** What was measured in one reference video. A number that could not be seen (no audio, no cuts) is absent. Times in seconds. */
 export interface VideoMeasures {
@@ -83,6 +84,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
     ...(strength === undefined ? {} : { zoom: { strength } }),
     ...(caption === undefined ? {} : { caption }),
   }
+  assertReadable(preset)
 
   const names = videos.map((video) => video.name)
   const lines = [
@@ -244,6 +246,14 @@ function learnedCut(pause: number): { readonly minSilence: number; readonly padd
   // above the limit's floor by one hundredth: the smallest step a preset shows
   const minSilence = Math.min(CUT_LIMITS.minSilence.max, Math.max(CUT_LIMITS.minSilence.above + 0.01, wanted.minSilence))
   return { minSilence, padding, clamped: minSilence !== wanted.minSilence || padding !== wanted.padding }
+}
+
+/** Throws (a plain Error: a fault in learning, not in the owner's input) when `edit --style` would refuse the preset, so a broken one is never written. */
+function assertReadable(preset: LearnedPreset): void {
+  try { parseStyle(JSON.stringify(preset), `${preset.id}.style.json`) } catch (error) {
+    if (!(error instanceof UserError)) throw error
+    throw new Error(`learn made a preset the editor would refuse, so nothing was written: ${error.message}`)
+  }
 }
 
 /** The built-ins' cut numbers, by padding. */
