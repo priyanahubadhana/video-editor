@@ -158,6 +158,20 @@ describe('zoom render with real ffmpeg', () => {
     expect(Math.max(...jumps)).toBeLessThanOrEqual(0.1)
   })
 
+  it('moves the zoom by at most 0.1% between neighbouring frames inside a push, measured on two squares in the 1920x1080 picture', () => {
+    const dir = tempDir()
+    const size = { width: 1920, height: 1080 }
+    const clip = makeMarkerClip(dir, 'talk.cut.mp4', 7.2, size)
+    const plan = planZoom(partsOf(1, 6.2), { strength: 1.12, focus: { x: 0.5, y: 0.4 } })
+
+    const frames = trackMarkers(renderZoomLossless(dir, clip, 'zoomed.mkv', plan, 25), size).slice(25)
+
+    const distances = frames.map((frame) => frame.right.x - frame.left.x)
+    expect(distances).toHaveLength(155)
+    const steps = distances.slice(1).map((distance, i) => Math.abs(distance / (distances[i] ?? NaN) - 1))
+    expect(Math.max(...steps)).toBeLessThanOrEqual(0.001)
+  }, SLOW_RENDER_TEST_MS)
+
   it('leaves the frames before the first zoom as sharp as the cut video: SSIM of the first second against the source is at least 0.995', async () => {
     const dir = tempDir()
     const clip = join(dir, 'talk.cut.mp4')
