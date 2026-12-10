@@ -13,15 +13,35 @@ export const cliPath = resolve(import.meta.dirname, '../cli.ts')
  */
 export const CLI_TIMEOUT_MS = 240_000
 
+/** How long a CLI that was sent SIGTERM may take to stop before it (and everything it started) is sent SIGKILL. */
+export const CLI_KILL_GRACE_MS = 5000
+
+const supervisorPath = resolve(import.meta.dirname, 'cli-supervisor.ts')
+
 /**
  * Runs the CLI with these arguments and waits. After `timeoutMs` it is sent SIGTERM (the CLI's own Ctrl+C path, which stops the tool it started and
- * cleans up); the result then has `error.code` ETIMEDOUT. `env` replaces the whole environment when given.
+ * cleans up), and after `killGraceMs` more, SIGKILL; both go to its whole process group, so a CLI that ignores SIGTERM and the python/ffmpeg it started die too.
+ * A run that hit the limit has `error.code` ETIMEDOUT and status null, never a pass. `env` replaces the whole environment when given; `cli` replaces the CLI script.
  */
 export function runCli(args: readonly string[], options: { readonly cwd: string; readonly env?: NodeJS.ProcessEnv; readonly timeoutMs?: number; readonly cli?: string; readonly killGraceMs?: number }): SpawnSyncReturns<string> {
-  return spawnSync(process.execPath, [cliPath, ...args], {
-    cwd: options.cwd, encoding: 'utf8', timeout: options.timeoutMs ?? CLI_TIMEOUT_MS, killSignal: 'SIGTERM',
+  const timeoutMs = options.timeoutMs ?? CLI_TIMEOUT_MS
+  const graceMs = options.killGraceMs ?? CLI_KILL_GRACE_MS
+  const outer = spawnSync(process.execPath, [supervisorPath, String(timeoutMs), String(graceMs), options.cli ?? cliPath, ...args], {
+    cwd: options.cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: timeoutMs + graceMs + 10_000, killSignal: 'SIGKILL',
     ...(options.env === undefined ? {} : { env: options.env }),
   })
+  const report = parseReport(outer.stdout)
+  if (report === undefined) return { ...outer, status: null, error: outer.error ?? Object.assign(new Error('the CLI supervisor gave no answer'), { code: 'ETIMEDOUT' }) }
+  const timedOut = report.timedOut
+  return {
+    pid: outer.pid, output: [null, report.stdout, report.stderr], stdout: report.stdout, stderr: report.stderr,
+    status: timedOut ? null : report.status, signal: report.signal as NodeJS.Signals | null,
+    ...(timedOut ? { error: Object.assign(new Error('spawnSync timed out'), { code: 'ETIMEDOUT' }) } : {}),
+  }
+}
+
+function parseReport(text: string): { status: number | null; signal: string | null; stdout: string; stderr: string; timedOut: boolean } | undefined {
+  try { return JSON.parse(text) as { status: number | null; signal: string | null; stdout: string; stderr: string; timedOut: boolean } } catch { return undefined }
 }
 
 const strays = new Set<ChildProcess>()

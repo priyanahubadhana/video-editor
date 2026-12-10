@@ -27,7 +27,7 @@ describe('runCli (the e2e helper)', () => {
     expect(() => process.kill(pid, 0)).toThrow()
   }, 60_000)
 
-  it('kills a CLI that ignores SIGTERM and spins, and the helper it started, after the grace period; the run is reported as timed out', () => {
+  it('kills a CLI that ignores SIGTERM and spins, and the helper it started, after the grace period; the run is reported as timed out', async () => {
     const dir = tempDir()
     pidFiles.push(join(dir, 'spinner.pid'), join(dir, 'helper.pid'))
 
@@ -35,7 +35,9 @@ describe('runCli (the e2e helper)', () => {
 
     expect((result.error as NodeJS.ErrnoException | undefined)?.code).toBe('ETIMEDOUT')
     for (const name of ['spinner.pid', 'helper.pid']) {
-      expect(() => process.kill(Number(readFileSync(join(dir, name), 'utf8')), 0), name).toThrow()
+      const pid = Number(readFileSync(join(dir, name), 'utf8'))
+      await until(() => !isRunning(pid)) // the init process may take a moment to clear a killed orphan
+      expect(isRunning(pid), name).toBe(false)
     }
   }, 60_000)
 
@@ -57,4 +59,8 @@ describe('runCli (the e2e helper)', () => {
 /** Waits (at most 20 s) until the condition holds. */
 async function until(condition: () => boolean): Promise<void> {
   for (let i = 0; i < 400 && !condition(); i++) await new Promise((wait) => setTimeout(wait, 50))
+}
+
+function isRunning(pid: number): boolean {
+  try { process.kill(pid, 0); return true } catch { return false }
 }
