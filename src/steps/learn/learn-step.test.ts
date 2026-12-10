@@ -127,3 +127,11 @@ describe('learnStep.parse', () => {
     expect(() => parseStepArgs(learnStep, [folder])).toThrow('"calm" cannot name a style: use --name')
   })
 })
+
+describe('learnStep.format', () => {
+  it('names both files and says how to use the preset', () => {
+    const line = learnStep.format({ presetPath: 'styles/mine.style.json', reportPath: 'styles/mine.style.md', preset: { id: 'mine', version: 1, extends: 'calm' }, videoCount: 3 })
+
+    expect(line).toBe('Learned "mine" from 3 videos: styles/mine.style.json (report: styles/mine.style.md). Use it with: edit <clip> --style styles/mine.style.json')
+  })
+})
