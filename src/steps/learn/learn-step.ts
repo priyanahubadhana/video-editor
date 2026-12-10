@@ -51,7 +51,9 @@ export function timeEstimate(count: number, seconds: number): string {
   const span = (low: number, high: number): string => (high >= 90 * 60
     ? `${Math.round(low / 360) / 10} to ${Math.round(high / 360) / 10} h`
     : `${minutes(low)} to ${minutes(high)} min`)
-  const what = `${count} ${count === 1 ? 'video' : 'videos'}, ${minutes(seconds)} min of video to measure`
+  // under a minute, a whole minute would be up to twice too much: say the seconds
+  const length = seconds < 59.5 ? `${Math.round(seconds)} s` : `${minutes(seconds)} min`
+  const what = `${count} ${count === 1 ? 'video' : 'videos'}, ${length} of video to measure`
   const high = seconds * MEASURING_SPEED.slowest
   return high < 60 ? `${what}: this takes under a minute.` : `${what}: this takes roughly ${span(seconds * MEASURING_SPEED.fastest, high)}.`
 }
