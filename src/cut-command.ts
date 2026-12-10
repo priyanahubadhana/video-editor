@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { basename, extname, join } from 'node:path'
+import { basename, extname, join, resolve, sep } from 'node:path'
 import type { Ffmpeg } from './ffmpeg.ts'
 import { planCuts } from './planner/plan-cuts.ts'
 import { snapToFrames } from './planner/snap-to-frames.ts'
@@ -31,6 +31,9 @@ function freeName(outDir: string, base: string): string {
 
 /** Cuts the silences out of `clip`, writes out/<name>.cut.mp4 and .cut.json under `outDir`, returns the summary line. */
 export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: CutSettings): string {
+  if (resolve(outDir).split(sep).includes('inbox')) {
+    throw new CutError(`Refusing to write into inbox/ (${resolve(outDir)}): raw footage there is read-only. Use another --out folder.`, 1)
+  }
   if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
   const info = ffmpeg.probe(clip)
   if (!ffmpeg.hasAudio(clip)) throw new CutError(`${clip} has no audio track, so there are no pauses to cut.`, 1)

@@ -4,10 +4,10 @@ import { CUT_STYLES, isCutStyleName } from './settings.ts'
 
 const [command, clip, ...options] = process.argv.slice(2)
 if (command !== 'cut' || clip === undefined) {
-  console.error('Usage: node src/cli.ts cut <clip> [--style calm|normal|punchy] [--noise <dB>]')
+  console.error('Usage: node src/cli.ts cut <clip> [--style calm|normal|punchy] [--noise <dB>] [--out <folder>]')
   process.exit(1)
 }
-const FLAGS = ['--style', '--noise']
+const FLAGS = ['--style', '--noise', '--out']
 for (const option of options.filter((_, i) => i % 2 === 0)) {
   if (!FLAGS.includes(option)) {
     console.error(`Unknown option "${option}". Valid flags: ${FLAGS.join(', ')}`)
@@ -27,8 +27,14 @@ if (noiseText?.trim() === '' || !Number.isFinite(noiseDb)) {
   console.error("--noise needs a number in dB, for example --noise -30")
   process.exit(1)
 }
+const outFlag = options.indexOf('--out')
+const outDir = outFlag >= 0 ? options[outFlag + 1] ?? '' : 'out'
+if (outDir === '') {
+  console.error('--out needs a folder, for example --out edits')
+  process.exit(1)
+}
 try {
-  console.log(runCut(clip, 'out', realFfmpeg, { ...CUT_STYLES[style], noiseDb }))
+  console.log(runCut(clip, outDir, realFfmpeg, { ...CUT_STYLES[style], noiseDb }))
 } catch (error) {
   if (!(error instanceof CutError)) throw error
   console.error(error.message)
