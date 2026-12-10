@@ -59,4 +59,10 @@ describe('captionsSeen', () => {
 
     expect(captionsSeen(frames, { width: 960, height: 540 })?.text).toEqual(INK)
   })
+  it('calls the captions of a portrait video Shorts captions, sized against its height', () => {
+    const portrait = { width: 304, height: 540, centreY: 0.55, capPx: 18, letters: 2 }
+    const frames = [seen({ ...portrait, words: 2 }), seen({ ...portrait, words: 1 })]
+
+    expect(captionsSeen(frames, { width: 304, height: 540 })).toMatchObject({ layout: 'shorts', centerY: expect.closeTo(0.55, 2) as number, size: expect.closeTo(18 / 0.7 / 540, 3) as number })
+  })
 })
