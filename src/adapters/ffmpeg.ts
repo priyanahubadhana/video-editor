@@ -318,4 +318,7 @@ function segmentArgs(clip: string, segment: RenderSegment, frames: number, sampl
   ]
 }
 
+/** The installed ffmpeg's version line ("ffmpeg version 7.1 ..."), so measures kept by another ffmpeg are not used. */
+export const ffmpegVersion = (): string => spawnTool('ffmpeg', ['-version']).stdout.split('\n')[0] ?? ''
+
 export const realFfmpeg: Ffmpeg = createFfmpeg(spawnTool, spawnToolAsync, spawnToolRead)

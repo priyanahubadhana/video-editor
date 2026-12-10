@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { linkSync, lstatSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isRecord } from '../domain/is-record.ts'
 import type { VideoMeasures } from '../domain/learn-style.ts'
@@ -54,4 +55,16 @@ export function fileMeasureCache(dir: string, toolVersion: () => string): Measur
       } catch { /* a cache that cannot write only costs time */ }
     },
   }
+}
+
+/**
+ * Where the measure cache lives: VE_CACHE_DIR when set; otherwise the system's folder for caches (LOCALAPPDATA on Windows, ~/Library/Caches on macOS,
+ * XDG_CACHE_HOME or ~/.cache elsewhere), in video-editor/measures. Never in the owner's video folders.
+ */
+export function measureCacheFolder(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string {
+  if (env.VE_CACHE_DIR !== undefined && env.VE_CACHE_DIR !== '') return resolve(env.VE_CACHE_DIR)
+  const caches = platform === 'win32' ? env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local')
+    : platform === 'darwin' ? join(homedir(), 'Library', 'Caches')
+      : env.XDG_CACHE_HOME ?? join(homedir(), '.cache')
+  return join(caches, 'video-editor', 'measures')
 }
