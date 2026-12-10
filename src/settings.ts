@@ -23,3 +23,7 @@ export const CUT_STYLES: Record<CutStyleName, CutSettings> = {
   normal: NORMAL_SETTINGS,
   punchy: { style: 'punchy', noiseDb: -35, minSilence: 0.3, padding: 0.06 },
 }
+
+export function isCutStyleName(value: string): value is CutStyleName {
+  return Object.hasOwn(CUT_STYLES, value)
+}

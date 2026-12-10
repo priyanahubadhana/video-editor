@@ -1,7 +1,6 @@
 import { runCut } from './cut-command.ts'
 import { realFfmpeg } from './ffmpeg.ts'
-import { CUT_STYLES } from './settings.ts'
-import type { CutStyleName } from './settings.ts'
+import { CUT_STYLES, isCutStyleName } from './settings.ts'
 
 const [command, clip, ...options] = process.argv.slice(2)
 if (command !== 'cut' || clip === undefined) {
@@ -9,5 +8,9 @@ if (command !== 'cut' || clip === undefined) {
   process.exit(1)
 }
 const styleFlag = options.indexOf('--style')
-const style = (styleFlag >= 0 ? options[styleFlag + 1] : 'normal') as CutStyleName
+const style = styleFlag >= 0 ? options[styleFlag + 1] ?? '' : 'normal'
+if (!isCutStyleName(style)) {
+  console.error(`Unknown style "${style}". Styles: ${Object.keys(CUT_STYLES).join(', ')}`)
+  process.exit(1)
+}
 console.log(runCut(clip, 'out', realFfmpeg, CUT_STYLES[style]))
