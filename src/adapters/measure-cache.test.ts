@@ -48,7 +48,7 @@ describe('fileMeasureCache', () => {
     expect([readdirSync(inbox), cache.read(video)]).toEqual([[], undefined])
   })
 
-  it('keeps one file, never overwritten, when two runs keep the same video at once', async () => {
+  it('keeps one file, never overwritten, when two caches keep the same video one after the other', async () => {
     const { video, cacheDir } = setup()
     const first = fileMeasureCache(cacheDir, () => 'ffmpeg 7.1')
     const second = fileMeasureCache(cacheDir, () => 'ffmpeg 7.1')
