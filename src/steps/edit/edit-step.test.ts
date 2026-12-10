@@ -11,6 +11,7 @@ import { parseArgs } from '../../parse-args.ts'
 import { STEPS } from '../index.ts'
 import { command, type StepEnv } from '../step.ts'
 import { editStep } from './edit-step.ts'
+import { SAMPLE_STYLE_PATH } from '../../testing/sample-style.ts'
 
 /** An ffmpeg whose three video passes each write a small file saying which pass made it. */
 const writingFfmpeg = () => fakeFfmpeg({
@@ -181,5 +182,32 @@ describe('edit', () => {
     try { parseArgs(STEPS, ['edit', 'talk.mov', '--style', 'turbo']) } catch (caught) { error = caught }
 
     expect((error as UserError).message).toContain('Unknown style "turbo"')
+  })
+
+  it('follows a .json style preset given to --style: its cut numbers, zoom strength, caption look and channel words', async () => {
+    const dir = tempDir()
+    const burned: string[] = []
+    const termsHeard: (readonly string[] | undefined)[] = []
+    const ffmpeg = fakeFfmpeg({
+      ...writingFfmpeg(),
+      burnSubtitles: async (_clip, ass, _fonts, output) => { burned.push(readFileSync(ass, 'utf8')); writeFileSync(output, 'captioned video') },
+    })
+    const transcriber: Transcriber = { transcribe: async (_wav, _signal, _extra, terms) => { termsHeard.push(terms); return spoken(['hello', 'there']) } }
+
+    await command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out'), '--style', SAMPLE_STYLE_PATH]).run({ ffmpeg, outputFolder: realOutputFolder, transcriber })
+
+    const saved = (name: string): Record<string, unknown> => JSON.parse(readFileSync(join(dir, 'out', name), 'utf8')) as Record<string, unknown>
+    expect([saved('talk.cut.json').style, saved('talk.cut.json').minSilence, saved('talk.cut.json').padding]).toEqual(['warm', 0.6, 0.15])
+    expect(saved('talk.cut.zoom.json').strength).toBe(1.1)
+    expect(burned[0]).toContain('Style: Caption,Atkinson Hyperlegible,84,&H00141D2B,')
+    expect(termsHeard).toEqual([['Warm Studio', 'AI']])
+  })
+
+  it('refuses a --style preset file it cannot read, before anything runs', () => {
+    let error: unknown
+    try { command(editStep).prepare(['talk.mov', '--style', 'nope-style.json']) } catch (caught) { error = caught }
+
+    expect((error as UserError).exitCode).toBe(1)
+    expect((error as UserError).message).toBe('--style: I cannot read nope-style.json. Check the path.')
   })
 })

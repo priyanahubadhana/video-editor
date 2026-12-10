@@ -4,11 +4,10 @@ import type { Fix } from '../../domain/fixes.ts'
 import { DEFAULT_FOCUS } from '../../domain/zoom-plan.ts'
 import type { Style } from '../../domain/style.ts'
 import type { Stage, Step, StepEnv } from '../step.ts'
-import { FLAG_HELP, outDirFrom, wordsAndFixesFrom } from '../flags.ts'
+import { FLAG_HELP, outDirFrom, styleFrom, styleHelp, styleUsage, wordsAndFixesFrom } from '../flags.ts'
 import { captionStage } from '../caption/caption-command.ts'
 import { cutStage } from '../cut/cut-command.ts'
 import { cutSettingsOf } from '../cut/settings.ts'
-import { cutStep, styleNamed } from '../cut/cut-step.ts'
 import { zoomStage } from '../zoom/zoom-command.ts'
 
 /** What the owner asked for, already checked. */
@@ -54,16 +53,16 @@ function stagesFor({ outDir, style, extraWords, fixes }: EditArgs): readonly Bou
 /** The edit step: runs the stages in turn, each on the video the one before made, telling each as it starts and ends, then names the finished file. */
 export const editStep: Step<EditArgs, EditResult> = {
   positionals: 1,
-  usage: () => 'edit <raw clip> [--style calm|normal|punchy] [--out <folder>] [--words <words.txt>] [--fix <fixes.txt>]',
+  usage: () => `edit <raw clip> [${styleUsage()}] [--out <folder>] [--words <words.txt>] [--fix <fixes.txt>]`,
   flags: () => ({
-    '--style': cutStep.flags()['--style'] ?? '',
+    '--style': styleHelp(),
     '--out': FLAG_HELP.out,
     '--words': FLAG_HELP.words,
     '--fix': FLAG_HELP.fix,
   }),
   parse([clip], flags) {
     if (clip === undefined) throw new UserError(`Usage: node src/cli.ts ${this.usage()}`, 1)
-    const style = styleNamed(flags.get('--style'))
+    const style = styleFrom(flags)
     return { clip, outDir: outDirFrom(flags), style, ...wordsAndFixesFrom(flags) }
   },
   async run(args, env) {

@@ -4,6 +4,7 @@ import { cutStep } from './cut-step.ts'
 import { parseStepArgs } from '../step.ts'
 import { CALM_SETTINGS, NORMAL_SETTINGS } from './settings.ts'
 import { NORMAL_STYLE, STYLES, type Style } from '../../domain/style.ts'
+import { SAMPLE_STYLE_PATH } from '../../testing/sample-style.ts'
 
 const rejected = (argv: string[]): UserError => {
   try { parseStepArgs(cutStep, argv) } catch (error) { if (error instanceof UserError) return error; throw error }
@@ -52,5 +53,13 @@ describe('cutStep.usage', () => {
 
     expect(cutStep.usage()).toContain('calm|normal|punchy|brisk')
     expect(rejected(['a.mp4', '--style', 'turbo']).message).toContain('calm, normal, punchy, brisk')
+  })
+})
+
+describe('cutStep.parse with a style preset file', () => {
+  it('reads a .json preset given to --style: the cut uses its numbers and saves its id as the style', () => {
+    expect(parseStepArgs(cutStep, ['talk.mp4', '--style', SAMPLE_STYLE_PATH])).toEqual({
+      clip: 'talk.mp4', settings: { style: 'warm', noiseDb: -38, minSilence: 0.6, padding: 0.15 }, outDir: 'out',
+    })
   })
 })
