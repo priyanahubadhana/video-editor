@@ -79,6 +79,12 @@ describe('compare', () => {
     expect(score).toBe(100)
   })
 
+  it('scores cuts seen without any punch-in ("no zoom") as a difference from a style that zooms', () => {
+    const { rows } = compare({ ...video([0.4]), absent: ['zoom'] }, CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'punch-in zoom')).toMatchObject({ style: '6% closer', video: 'no zoom', verdict: 'add punch-in zooms', closeness: 0 })
+  })
+
   it('gives no score when nothing could be measured', () => {
     expect(compare(video([]), CALM_STYLE).score).toBeUndefined()
   })
