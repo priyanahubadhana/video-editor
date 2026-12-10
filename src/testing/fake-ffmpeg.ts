@@ -47,17 +47,21 @@ export function makeRenderFailingBin(dir: string): string {
 
 /**
  * A bin whose call matching `trigger` (a JS condition over `args`) writes half a file to its output, notes its pid in `<dir>/fake-bin/hanging.pid`,
- * and then hangs for 20 s (and writes `ran-to-the-end` next to the pid file if nothing stopped it first), like a long render (with `secondsToStop`, it takes that long to exit after SIGTERM). Returns the bin folder; watch for the pid file to appear to see that the render has started.
+ * and then hangs for 20 s (and writes `ran-to-the-end` next to the pid file if nothing stopped it first), like a long render (with `secondsToStop`, it takes that long to exit after SIGTERM).
+ * With `quietOnInterrupt`, Ctrl+C (SIGINT) makes it exit 255 saying nothing, as the real ffmpeg does with `-loglevel error`.
+ * Returns the bin folder; watch for the pid file to appear to see that the render has started.
  */
-export function makeHangingBin(dir: string, trigger: string, options: { readonly secondsToStop?: number } = {}): string {
+export function makeHangingBin(dir: string, trigger: string, options: { readonly secondsToStop?: number; readonly quietOnInterrupt?: boolean } = {}): string {
   // a slow stopper: SIGTERM is heard, but the process needs a while to let go of its file, as ffmpeg does when it finishes the write
   const slowStop = options.secondsToStop === undefined ? '' : `
   process.on('SIGTERM', () => setTimeout(() => process.exit(255), ${options.secondsToStop * 1000}))`
+  const interrupt = options.quietOnInterrupt === true ? `
+  process.on('SIGINT', () => process.exit(255))` : ''
   return writeFakeBin(dir, trigger, `
   writeFileSync(args[args.length - 1], 'half a file')
   // written whole, then renamed into place, so a watcher never sees a half-written pid
   writeFileSync(__dirname + '/hanging.pid.tmp', String(process.pid))
-  require('node:fs').renameSync(__dirname + '/hanging.pid.tmp', __dirname + '/hanging.pid')${slowStop}
+  require('node:fs').renameSync(__dirname + '/hanging.pid.tmp', __dirname + '/hanging.pid')${slowStop}${interrupt}
   // reaching the end of the hang means nobody stopped it: say so
   setTimeout(() => { writeFileSync(__dirname + '/ran-to-the-end', ''); process.exit(1) }, 20000)
   return`)

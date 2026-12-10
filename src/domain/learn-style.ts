@@ -1,6 +1,7 @@
 import type { CaptionDoubt, CaptionsSeen, Rgb } from './caption-frames.ts'
 import { MAX_ZOOM_STRENGTH } from './zoom-plan.ts'
-import { DEFAULT_STYLE, STYLES, STYLE_PRESET_VERSION, type CutNumbers, type Style } from './style.ts'
+import { CUT_LIMITS, DEFAULT_STYLE, STYLES, STYLE_PRESET_VERSION, parseStyle, type CutNumbers, type Style } from './style.ts'
+import { UserError } from './user-error.ts'
 
 /** What was measured in one reference video. A number that could not be seen (no audio, no cuts) is absent. Times in seconds. */
 export interface VideoMeasures {
@@ -21,7 +22,12 @@ export interface VideoMeasures {
   readonly captions?: CaptionsSeen
   /** Boxed text that stayed on screen too long to be captions (chapter titles) was seen. */
   readonly titles?: boolean
+  /** What the video was looked at for and seen not to have: no captions in its frames, or cuts with no punch-in at any; absent when it was not looked for. */
+  readonly absent?: readonly Absence[]
 }
+
+/** Something a video can be seen not to have, which is not the same as not measured. */
+export type Absence = 'captions' | 'zoom'
 
 /** A reference video that was left out, and why, in plain words. */
 export interface SkippedVideo { readonly name: string; readonly reason: string }
@@ -74,15 +80,16 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
   const lufs = learn(videos, (video) => video.lufs)
 
   const caption = learnCaption(videos)
-  const cut = pause === undefined ? undefined : { minSilence: round(minSilenceFor(pause.value / 2)), padding: round(pause.value / 2) }
+  const cut = pause === undefined ? undefined : learnedCut(pause.value)
   const strength = punch === undefined ? undefined : round(Math.min(MAX_ZOOM_STRENGTH, Math.max(1, 1 + punch.value)))
   const base = cut === undefined ? DEFAULT_STYLE : closestInPace(cut.padding)
   const preset: LearnedPreset = {
     id, version: STYLE_PRESET_VERSION, extends: base.id,
-    ...(cut === undefined ? {} : { cut }),
+    ...(cut === undefined ? {} : { cut: { minSilence: cut.minSilence, padding: cut.padding } }),
     ...(strength === undefined ? {} : { zoom: { strength } }),
     ...(caption === undefined ? {} : { caption }),
   }
+  assertReadable(preset)
 
   const names = videos.map((video) => video.name)
   const lines = [
@@ -94,7 +101,7 @@ export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped
     '',
     cut === undefined || pause === undefined
       ? `- Pauses kept at cuts: not seen (no pause at a cut), so the cut comes from ${base.id}.`
-      : `- Pauses kept at cuts: about ${seconds(pause.value)}, so padding ${seconds(cut.padding)}; pauses from ${seconds(cut.minSilence)} are cut. That one is estimated from the kept pause, not measured: a finished video no longer has the pauses that were cut.`,
+      : `- Pauses kept at cuts: about ${seconds(pause.value)}, so padding ${seconds(cut.padding)}; pauses from ${seconds(cut.minSilence)} are cut${cut.clamped ? ' (clamped to the editor\'s limit)' : ''}. That one is estimated from the kept pause, not measured: a finished video no longer has the pauses that were cut.`,
     cutEvery === undefined ? '- Cuts: none seen.' : `- A cut every ${cutEvery.value.toFixed(1)} s (${Math.round(60 / cutEvery.value)} a minute).`,
     strength === undefined
       ? `- Punch-in zoom at cuts: not seen, so the zoom comes from ${base.id}.`
@@ -236,6 +243,23 @@ const middle = (values: readonly number[]): number => median(values) ?? 0
 
 /** Seconds as a person reads them: 0.12 s, 0.4 s. */
 const seconds = (value: number): string => `${round(value)} s`
+
+/** The cut numbers for a typical kept pause: half of it as padding, the shortest cut pause from the built-ins; both kept inside what a preset may hold (`clamped` when either had to be). */
+function learnedCut(pause: number): { readonly minSilence: number; readonly padding: number; readonly clamped: boolean } {
+  const wanted = { minSilence: round(minSilenceFor(pause / 2)), padding: round(pause / 2) }
+  const padding = Math.min(CUT_LIMITS.padding.max, Math.max(CUT_LIMITS.padding.min, wanted.padding))
+  // above the limit's floor by one hundredth: the smallest step a preset shows
+  const minSilence = Math.min(CUT_LIMITS.minSilence.max, Math.max(CUT_LIMITS.minSilence.above + 0.01, wanted.minSilence))
+  return { minSilence, padding, clamped: minSilence !== wanted.minSilence || padding !== wanted.padding }
+}
+
+/** Throws (a plain Error: a fault in learning, not in the owner's input) when `edit --style` would refuse the preset, so a broken one is never written. */
+function assertReadable(preset: LearnedPreset): void {
+  try { parseStyle(JSON.stringify(preset), `${preset.id}.style.json`) } catch (error) {
+    if (!(error instanceof UserError)) throw error
+    throw new Error(`learn made a preset the editor would refuse, so nothing was written: ${error.message}`)
+  }
+}
 
 /** The built-ins' cut numbers, by padding. */
 const BUILT_IN_CUTS: readonly CutNumbers[] = [...STYLES.values()].map((style) => style.cut).sort((a, b) => a.padding - b.padding)

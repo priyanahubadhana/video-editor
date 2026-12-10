@@ -2,9 +2,9 @@ import { isRecord } from '../domain/is-record.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { WORK_TEMP_PREFIX } from './stale-temp.ts'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
-import { UserError } from '../domain/user-error.ts'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import { DISK_FULL, SetupError, UserError } from '../domain/user-error.ts'
 import { evenSize, type VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
 import type { GreyFrame } from '../domain/punch-in.ts'
@@ -16,7 +16,16 @@ import { watchForStop } from './stop-aware.ts'
 
 export interface ClipInfo { readonly seconds: number; readonly fps: number }
 
-/** The one place that talks to ffmpeg and ffprobe. */
+/** A value, or a promise of it: the long reads (silences, shot changes, loudness) are promises in the real program, so a stop can end them, and plain values in tests. */
+export type Awaitable<T> = T | Promise<T>
+
+/** `next` of the value, at once for a plain value and when it arrives for a promise. */
+const andThen = <T, U>(value: Awaitable<T>, next: (value: T) => U): Awaitable<U> => (value instanceof Promise ? value.then(next) : next(value))
+
+/**
+ * The one place that talks to ffmpeg and ffprobe. The reads that pass over a clip (silences, shot changes, loudness, frames) take the stop signal:
+ * aborting it ends the tool at once.
+ */
 export interface Ffmpeg {
   /** Throws a UserError (exit 1) when the file is missing or has no video. */
   probe(clip: string): ClipInfo
@@ -24,15 +33,15 @@ export interface Ffmpeg {
   /** Picture size in pixels of the first video stream (after any rotation flag is applied by players, as stored). */
   videoSize(clip: string): VideoSize
   /** The silences in the clip's first audio track (an open one at the end runs to the clip's end, from `info`, the caller's own probe of the clip). */
-  detectSilence(clip: string, options: SilenceOptions, info: ClipInfo): Silence[]
+  detectSilence(clip: string, options: SilenceOptions, info: ClipInfo, signal?: AbortSignal): Awaitable<Silence[]>
   /** The times (seconds) where the picture changes by more than `threshold` (scdet's score, 0 to 100) from one frame to the next: the first frame of each new shot. */
-  shotChanges(clip: string, threshold: number): number[]
+  shotChanges(clip: string, threshold: number, signal?: AbortSignal): Awaitable<number[]>
   /** Integrated loudness (EBU R128) of the first audio track, LUFS. */
-  loudness(clip: string): number
+  loudness(clip: string, signal?: AbortSignal): Awaitable<number>
   /** The frame showing at `seconds`, scaled to `size`, in shades of grey. */
-  greyFrame(clip: string, seconds: number, size: VideoSize): GreyFrame
+  greyFrame(clip: string, seconds: number, size: VideoSize, signal?: AbortSignal): Awaitable<GreyFrame>
   /** The frames from `from` for `seconds` seconds, `fps` a second, scaled to `size`, in colour. */
-  colourFrames(clip: string, span: { readonly from: number; readonly seconds: number; readonly fps: number }, size: VideoSize): RgbFrame[]
+  colourFrames(clip: string, span: { readonly from: number; readonly seconds: number; readonly fps: number }, size: VideoSize, signal?: AbortSignal): Awaitable<RgbFrame[]>
   /** Writes the first audio track of `clip` as a 16 kHz mono WAV at `wav` (a path that does not exist yet; never overwrites). */
   extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
   /**
@@ -84,57 +93,92 @@ export type RunTool = (tool: 'ffmpeg' | 'ffprobe', args: readonly string[]) => {
 /** Same, without blocking, so a signal can stop it: aborting kills the tool and throws a UserError. */
 export type RunToolAsync = (tool: 'ffmpeg', args: readonly string[], signal?: AbortSignal) => Promise<void>
 
+/** A long read over a whole clip: what the tool printed, without blocking in the real program (so a stop is heard); a test may answer at once. */
+export type RunToolRead = (tool: 'ffmpeg', args: readonly string[], signal?: AbortSignal) => Awaitable<{ stdout: string; stderr: string }>
+
 /** How a tool that ended without an exit code is described. */
 const stoppedBy = (tool: string, signal: NodeJS.Signals): string => `${tool} was stopped by signal ${signal}`
+
+/** A tool that could not be started: this machine's problem (missing, or not runnable), whatever the clip. */
+const couldNotRun = (tool: string, error: Error): SetupError =>
+  new SetupError('code' in error && error.code === 'ENOENT' ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${error.message}`)
+
+/** A tool that ran and failed, with its last stderr lines: a full disk is this machine's problem (a SetupError); anything else is told as the tool said it. */
+const toolFailed = (tool: string, status: number | null, stderr: string): UserError => {
+  if (/No space left on device/i.test(stderr)) return new SetupError(DISK_FULL, stderr)
+  // ffmpeg stopped by Ctrl+C (it hears it too, being in the same terminal) exits 255 saying so: a stop, not a broken clip
+  if (/received signal \d+/i.test(stderr)) return new SetupError(`${tool} was stopped before it finished.`, stderr)
+  return new UserError(`${tool} failed (exit ${status}):\n${stderr.trim().split('\n').slice(-5).join('\n')}`, 2)
+}
 
 /** Runs one tool; a missing tool or a non-zero exit becomes a UserError (exit 2) with the tool's last stderr lines. */
 const spawnTool: RunTool = (tool, args) => {
   const result = spawnSync(tool, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  if (result.error !== undefined) {
-    const missing = 'code' in result.error && result.error.code === 'ENOENT'
-    throw new UserError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${result.error.message}`, 2)
-  }
-  if (result.signal !== null) throw new UserError(stoppedBy(tool, result.signal), 2)
-  if (result.status !== 0) {
-    const tail = result.stderr.trim().split('\n').slice(-5).join('\n')
-    throw new UserError(`${tool} failed (exit ${result.status}):\n${tail}`, 2)
-  }
+  if (result.error !== undefined) throw couldNotRun(tool, result.error)
+  // killed by a signal (a stop, or the system): not the clip's fault
+  if (result.signal !== null) throw new SetupError(stoppedBy(tool, result.signal))
+  if (result.status !== 0) throw toolFailed(tool, result.status, result.stderr)
   return { stdout: result.stdout, stderr: result.stderr }
 }
 
-const spawnToolAsync: RunToolAsync = (tool, args, signal) => new Promise((done, fail) => {
-  const child = spawn(tool, args, { stdio: ['ignore', 'ignore', 'pipe'], ...(signal === undefined ? {} : { signal }) })
+/** Runs one tool without blocking and gives what it printed; aborting `signal` stops it (the error comes once it has exited). Failures as spawnTool's. */
+const spawnToolRead = (tool: 'ffmpeg', args: readonly string[], signal?: AbortSignal): Promise<{ stdout: string; stderr: string }> => new Promise((done, fail) => {
+  const child = spawn(tool, args, { stdio: ['ignore', 'pipe', 'pipe'], ...(signal === undefined ? {} : { signal }) })
+  let stdout = ''
   let stderr = ''
   const stop = watchForStop(child)
-  child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-4000) })
+  child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
+  child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
   child.on('error', (error) => {
     if (stop.handleError(error)) return
-    const missing = 'code' in error && error.code === 'ENOENT'
-    fail(new UserError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${error.message}`, 2))
+    fail(couldNotRun(tool, error))
   })
   child.on('close', (status, killedBy) => {
-    if (stop.wasStopped()) return fail(new UserError(`${tool} was stopped before it finished.`, 2))
-    if (killedBy !== null) return fail(new UserError(stoppedBy(tool, killedBy), 2))
-    if (status === 0) return done()
-    fail(new UserError(`${tool} failed (exit ${status}):\n${stderr.trim().split('\n').slice(-5).join('\n')}`, 2))
+    if (status === 0 && killedBy === null) return done({ stdout, stderr })
+    // Ctrl+C in a terminal reaches the tool too, and it may exit (ffmpeg: 255, saying nothing) before our own handler has heard the stop:
+    // let the event loop turn once, so a stop is told as a stop and never as a broken clip
+    setImmediate(() => {
+      if (stop.wasStopped() || signal?.aborted === true) return fail(new UserError(`${tool} was stopped before it finished.`, 2))
+      if (killedBy !== null) return fail(new SetupError(stoppedBy(tool, killedBy)))
+      fail(toolFailed(tool, status, stderr))
+    })
   })
 })
+
+const spawnToolAsync: RunToolAsync = async (tool, args, signal) => { await spawnToolRead(tool, args, signal) }
+
+/**
+ * A clip as ffmpeg and ffprobe are given it: a name that ffmpeg could read as an option (`-x.mp4`) or a protocol (`concat:x.mp4`, any `:`) goes as an absolute path,
+ * which it reads as a file; a plain name goes as it is.
+ */
+const input = (clip: string): string => (clip.startsWith('-') || clip.includes(':') ? resolve(clip) : clip)
+
+/** Runs `use` with a private work folder, removed once `use` is done (at once, or when its promise settles). */
+function inWorkFolder<T>(use: (work: string) => Awaitable<T>): Awaitable<T> {
+  const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
+  const remove = (): void => { rmSync(work, { recursive: true, force: true }) }
+  let result: Awaitable<T>
+  try { result = use(work) } catch (error) { remove(); throw error }
+  if (result instanceof Promise) return result.finally(remove)
+  remove()
+  return result
+}
 
 /** The longest filter graph passed on the command line; a longer one goes in a script file. */
 const INLINE_GRAPH_LIMIT = 1000
 
 /** The ffmpeg adapter over any way of running the tools (tests pass a recorder). */
-export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
+export function createFfmpeg(run: RunTool, runAsync: RunToolAsync, read: RunToolRead = run): Ffmpeg {
   const probe = (clip: string): ClipInfo => {
     if (!existsSync(clip)) throw new UserError(`File not found: ${clip}`, 1)
     const { stdout } = run('ffprobe', [
       '-v', 'error', '-select_streams', 'V:0',
-      '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,
+      '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', input(clip),
     ])
     return parseProbe(stdout, clip)
   }
   const readSize = (clip: string): VideoSize | undefined => {
-    const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', clip])
+    const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', input(clip)])
     const [width, height] = stdout.trim().split(',').map(Number)
     return width === undefined || height === undefined || !(width > 0) || !(height > 0) ? undefined : { width, height }
   }
@@ -162,69 +206,69 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     videoSize,
     async reencode(clip, filters, output, signal) {
       const graph = [...evenCrop(clip), ...filters].join(',')
-      if (graph.length <= INLINE_GRAPH_LIMIT) return encodeWith(['-i', clip, '-vf', graph], output, signal)
+      if (graph.length <= INLINE_GRAPH_LIMIT) return encodeWith(['-i', input(clip), '-vf', graph], output, signal)
       // a long graph (a zoom over many joins runs to many kilobytes) goes in a script file: a command line has a length limit (32K characters on Windows)
       const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
       try {
         const script = join(work, 'video.filter')
         writeFileSync(script, graph)
-        await encodeWith(['-i', clip, '-filter_script:v', script], output, signal)
+        await encodeWith(['-i', input(clip), '-filter_script:v', script], output, signal)
       } finally {
         rmSync(work, { recursive: true, force: true })
       }
     },
     hasAudio(clip) {
-      const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', clip])
+      const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', input(clip)])
       return stdout.trim() !== ''
     },
-    detectSilence(clip, { noiseDb, minSilence }, info) {
-      const { stderr } = run('ffmpeg', [
-        '-hide_banner', '-nostats', '-i', clip, '-vn', '-map', '0:a:0',
+    detectSilence(clip, { noiseDb, minSilence }, info, signal) {
+      return andThen(read('ffmpeg', [
+        '-hide_banner', '-nostats', '-i', input(clip), '-vn', '-map', '0:a:0',
         '-af', `silencedetect=noise=${noiseDb}dB:d=${minSilence}`, '-f', 'null', '-',
-      ])
-      return parseSilences(stderr, info.seconds)
+      ], signal), ({ stderr }) => parseSilences(stderr, info.seconds))
     },
-    shotChanges(clip, threshold) {
+    shotChanges(clip, threshold, signal) {
       // a small picture is enough to see a cut, and much quicker to read than a full-size one
-      const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', clip, '-an', '-map', '0:v:0', '-vf', `scale=320:-2,scdet=threshold=${threshold}`, '-f', 'null', '-'])
-      return [...stderr.matchAll(/lavfi\.scd\.time: ([0-9.]+)/g)].map((match) => Number(match[1]))
+      return andThen(read('ffmpeg', ['-hide_banner', '-nostats', '-i', input(clip), '-an', '-map', '0:v:0', '-vf', `scale=320:-2,scdet=threshold=${threshold}`, '-f', 'null', '-'], signal),
+        ({ stderr }) => [...stderr.matchAll(/lavfi\.scd\.time: ([0-9.]+)/g)].map((match) => Number(match[1])))
     },
-    loudness(clip) {
-      const { stderr } = run('ffmpeg', ['-hide_banner', '-nostats', '-i', clip, '-vn', '-map', '0:a:0', '-af', 'ebur128', '-f', 'null', '-'])
-      // the summary at the end, not the running "I:" on every line before it
-      const summary = stderr.slice(stderr.lastIndexOf('Integrated loudness:'))
-      const lufs = Number(/I:\s+(-?[0-9.]+) LUFS/.exec(summary)?.[1])
-      if (!Number.isFinite(lufs)) throw new Error(`Cannot read the loudness of ${clip}: ffmpeg gave no summary`)
-      return lufs
+    loudness(clip, signal) {
+      return andThen(read('ffmpeg', ['-hide_banner', '-nostats', '-i', input(clip), '-vn', '-map', '0:a:0', '-af', 'ebur128', '-f', 'null', '-'], signal), ({ stderr }) => {
+        // the summary at the end, not the running "I:" on every line before it
+        const summary = stderr.slice(stderr.lastIndexOf('Integrated loudness:'))
+        const lufs = Number(/I:\s+(-?[0-9.]+) LUFS/.exec(summary)?.[1])
+        if (!Number.isFinite(lufs)) throw new Error(`Cannot read the loudness of ${clip}: ffmpeg gave no summary`)
+        return lufs
+      })
     },
-    greyFrame(clip, seconds, { width, height }) {
+    greyFrame(clip, seconds, { width, height }, signal) {
       // raw bytes cannot come back through the tool's text output, so they go through a private work file
-      const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
-      try {
+      return inWorkFolder((work) => {
         const raw = join(work, 'frame.gray')
-        run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(seconds), '-i', clip, '-map', '0:v:0', '-frames:v', '1', '-vf', `scale=${width}:${height}:flags=area,format=gray`, '-f', 'rawvideo', raw])
-        const pixels = new Uint8Array(readFileSync(raw))
-        if (pixels.length !== width * height) throw new Error(`Cannot read the frame at ${seconds} s of ${clip}: got ${pixels.length} bytes, not ${width * height}`)
-        return { width, height, pixels }
-      } finally {
-        rmSync(work, { recursive: true, force: true })
-      }
+        return andThen(read('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(seconds), '-i', input(clip), '-map', '0:v:0', '-frames:v', '1', '-vf', `scale=${width}:${height}:flags=area,format=gray`, '-f', 'rawvideo', raw], signal), () => {
+          // checked on disk first, like colourFrames
+          const bytes = statSync(raw).size
+          if (bytes !== width * height) throw new Error(`Cannot read the frame at ${seconds} s of ${clip}: got ${bytes} bytes, not ${width * height}`)
+          return { width, height, pixels: new Uint8Array(readFileSync(raw)) }
+        })
+      })
     },
-    colourFrames(clip, { from, seconds, fps }, { width, height }) {
+    colourFrames(clip, { from, seconds, fps }, { width, height }, signal) {
       // like greyFrame: raw bytes go through a private work file
-      const work = mkdtempSync(join(tmpdir(), WORK_TEMP_PREFIX))
-      try {
+      return inWorkFolder((work) => {
         const raw = join(work, 'frames.rgb')
-        run('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(from), '-t', String(seconds), '-i', clip, '-map', '0:v:0', '-vf', `fps=${fps},scale=${width}:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', raw])
-        const bytes = readFileSync(raw)
-        const size = width * height * 3
-        return Array.from({ length: Math.floor(bytes.length / size) }, (_, i) => ({ width, height, pixels: new Uint8Array(bytes.subarray(i * size, (i + 1) * size)) }))
-      } finally {
-        rmSync(work, { recursive: true, force: true })
-      }
+        return andThen(read('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(from), '-t', String(seconds), '-i', input(clip), '-map', '0:v:0', '-vf', `fps=${fps},scale=${width}:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', raw], signal), () => {
+          const size = width * height * 3
+          // checked on disk first, so a picture far bigger than asked for is never read into memory
+          const most = Math.ceil(seconds * fps) + 1
+          if (statSync(raw).size > most * size) throw new Error(`Cannot read the frames from ${from} s of ${clip}: ffmpeg gave more than the ${most} frames asked for`)
+          const bytes = readFileSync(raw)
+          return Array.from({ length: Math.floor(bytes.length / size) }, (_, i) => ({ width, height, pixels: new Uint8Array(bytes.subarray(i * size, (i + 1) * size)) }))
+        })
+      })
     },
     async extractAudio(clip, wav, signal) {
-      await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
+      await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', input(clip), '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
     },
     async render(clip, plan, output, options = {}) {
       if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {
@@ -263,7 +307,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
 
 /** Sample rate of the clip's first audio stream (the one the render maps). */
 function audioSampleRate(run: RunTool, clip: string): number {
-  const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', clip])
+  const { stdout } = run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', input(clip)])
   const rate = Number(stdout.trim())
   if (!Number.isFinite(rate) || rate <= 0) throw new UserError(`Cannot read ${clip}: no audio sample rate`, 1)
   return rate
@@ -277,11 +321,14 @@ function segmentArgs(clip: string, segment: RenderSegment, frames: number, sampl
     ...(segment.fadeOutSeconds > 0 ? [`afade=t=out:st=${Math.max(0, seconds - segment.fadeOutSeconds)}:d=${segment.fadeOutSeconds}`] : []),
   ]
   return [
-    '-n', '-loglevel', 'error', '-ss', String(segment.start), '-i', clip, '-t', String(seconds + 0.1),
+    '-n', '-loglevel', 'error', '-ss', String(segment.start), '-i', input(clip), '-t', String(seconds + 0.1),
     '-map', '0:v:0', '-map', '0:a:0',
     '-vf', [...crop, `trim=end_frame=${frames}`].join(','), '-af', [...fades, `atrim=end_sample=${samples}`].join(','),
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', output,
   ]
 }
 
-export const realFfmpeg: Ffmpeg = createFfmpeg(spawnTool, spawnToolAsync)
+/** The installed ffmpeg's version line ("ffmpeg version 7.1 ..."), so measures kept by another ffmpeg are not used. */
+export const ffmpegVersion = (): string => spawnTool('ffmpeg', ['-version']).stdout.split('\n')[0] ?? ''
+
+export const realFfmpeg: Ffmpeg = createFfmpeg(spawnTool, spawnToolAsync, spawnToolRead)

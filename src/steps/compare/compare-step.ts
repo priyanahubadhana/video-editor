@@ -5,7 +5,7 @@ import type { Style } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { FLAG_HELP, outDirFrom, styleFrom, styleHelp, styleUsage } from '../flags.ts'
 import type { Step } from '../step.ts'
-import { measureVideo } from '../learn/measure-video.ts'
+import { UNREADABLE, measureVideo, skipReason } from '../learn/measure-video.ts'
 
 /** What the owner asked for, already checked: the video (only read), the style to compare with, and where a report goes if one was asked for. */
 export interface CompareArgs {
@@ -37,10 +37,10 @@ export const compareStep: Step<CompareArgs, CompareResult> = {
     // refused before any measuring, so a wrong --out costs nothing
     if (writeReport) output.assertWritable()
     const measures = await output.withWorkFolder(async (work) => {
-      try { return await measureVideo(video, work, env) } catch {
-        // a stop is not a broken video
-        env.signal?.throwIfAborted()
-        throw new UserError(`${basename(video)} is not a video I can read: it may be broken or still downloading.`, 1)
+      try { return await measureVideo(video, work, env) } catch (error) {
+        // a stop, a missing tool or a full disk is not a broken video: those are thrown on
+        const reason = skipReason(error, env.signal)
+        throw new UserError(reason === UNREADABLE ? `${basename(video)} is ${UNREADABLE}.` : `${basename(video)} cannot be compared: ${reason}.`, 1)
       }
     })
     const comparison = compare(measures, style)

@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { SetupError } from '../domain/user-error.ts'
+import { useTempDirs } from '../testing/run-cli.ts'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { createFfmpeg, parseProbe, realFfmpeg } from './ffmpeg.ts'
 import { planRender } from '../render/plan-render.ts'
 import { mkdirSync, copyFileSync, existsSync } from 'node:fs'
@@ -228,3 +230,72 @@ describe('colourFrames', () => {
     expect(existsSync(written)).toBe(false)
   })
 })
+
+describe('colourFrames that come back far bigger than asked', () => {
+  it('refuses them, by their size on disk, instead of reading them into memory', () => {
+    const ffmpeg = createFfmpeg((_tool, args) => {
+      // 100 frames of 2 x 1 when 10 s at 2 a second were asked for (about 21 at most)
+      writeFileSync(args[args.length - 1] ?? '', Buffer.alloc(100 * 2 * 1 * 3))
+      return { stdout: '', stderr: '' }
+    }, async () => {})
+
+    expect(() => ffmpeg.colourFrames('talk.mp4', { from: 10, seconds: 10, fps: 2 }, { width: 2, height: 1 })).toThrow(/more than the 21 frames asked for/)
+  })
+})
+
+describe('clip names that look like ffmpeg options or protocols', () => {
+  it.each(['concat:x.mp4', '-x.mp4'])('passes %s to ffmpeg and ffprobe as an absolute path, never as it was typed', async (name) => {
+    const inputs: string[] = []
+    const record = (args: readonly string[]): void => { inputs.push(...args.filter((arg) => arg === name || arg === resolve(name))) }
+    const ffmpeg = createFfmpeg((_tool, args) => {
+      record(args)
+      return { stdout: '', stderr: 'Integrated loudness:\n    I:         -14.0 LUFS' }
+    }, async (_tool, args) => { record(args) })
+
+    ffmpeg.hasAudio(name)
+    ffmpeg.detectSilence(name, { noiseDb: -35, minSilence: 0.5 }, { seconds: 4, fps: 25 })
+    ffmpeg.shotChanges(name, 0.3)
+    ffmpeg.loudness(name)
+    await ffmpeg.extractAudio(name, '/tmp/never-written.wav')
+
+    expect(inputs).toEqual(Array.from({ length: 5 }, () => resolve(name)))
+  })
+})
+
+describe('a machine without ffmpeg', () => {
+  const path = process.env.PATH
+  const tempDir = useTempDirs('no-tools-')
+  afterEach(() => { process.env.PATH = path })
+
+  it('gives a SetupError (the machine, not the clip), so learn stops instead of skipping every video', async () => {
+    process.env.PATH = tempDir()
+
+    const failures = [() => realFfmpeg.hasAudio('talk.mp4'), () => realFfmpeg.extractAudio('talk.mp4', '/tmp/never-written.wav')].map(async (call) => {
+      try { await call() } catch (error) { return error instanceof SetupError ? error.message : `not a SetupError: ${String(error)}` }
+      return 'no error'
+    })
+
+    expect(await Promise.all(failures)).toEqual([
+      'ffprobe is not installed or not on PATH. Install ffmpeg and try again.',
+      'ffmpeg is not installed or not on PATH. Install ffmpeg and try again.',
+    ])
+  })
+})
+
+describe('ffmpeg on a full disk', () => {
+  const path = process.env.PATH
+  const tempDir = useTempDirs('full-disk-')
+  afterEach(() => { process.env.PATH = path })
+
+  it('gives a SetupError saying the disk is full, not that the clip is broken', async () => {
+    const bin = tempDir()
+    writeFileSync(join(bin, 'ffmpeg'), `#!${process.execPath}\nconsole.error('/tmp/x/audio.wav: No space left on device')\nprocess.exit(1)\n`, { mode: 0o755 })
+    writeFileSync(join(bin, 'ffmpeg.cmd'), `@"${process.execPath}" "%~dp0ffmpeg" %*\r\n`)
+    process.env.PATH = bin
+
+    const failure = await realFfmpeg.extractAudio('talk.mp4', join(bin, 'audio.wav')).then(() => undefined, (error: unknown) => error)
+
+    expect(failure instanceof SetupError ? failure.message : failure).toBe('The disk is full (no space left on device). Free some space and run it again.')
+  })
+})
+

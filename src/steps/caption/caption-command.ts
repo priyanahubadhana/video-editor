@@ -57,7 +57,7 @@ export async function runCaption(video: string, { outDir, fixes = [], extraWords
     await ffmpeg.extractAudio(video, wav, signal)
     const heard = await transcriber.transcribe(wav, signal, extraWords, terms)
     // Whisper's times run on over silences; the real speech edges come from silence detection on the same audio
-    const words = applyFixes(markFillers(fitWordsToSpeech(heard, ffmpeg.detectSilence(video, SILENCE, info), info.seconds)), fixes)
+    const words = applyFixes(markFillers(fitWordsToSpeech(heard, await ffmpeg.detectSilence(video, SILENCE, info, signal), info.seconds)), fixes)
     const spoken = words.filter((word) => word.filler !== true)
     if (spoken.length === 0) throw new UserError(`${video} has no speech I could hear, so there is nothing to caption.`, 1)
     const lines = groupLines(spoken, [...terms, ...extraWords], captionPlacementFor(size, look).layout.limits)

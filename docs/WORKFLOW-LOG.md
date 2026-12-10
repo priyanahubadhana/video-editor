@@ -119,3 +119,10 @@ Format: step · what happened · problem → fix → did it work · severity (hi
 - Builders now stop and ask instead of editing existing tests (twice tonight: voice 01's own earlier test, learn 01's report wording). The auto-mode safety check also blocked one such edit. Good for safety, but it stalls the build at night: three cards now wait on the owner (one-pass edit tests, voice test input, learn report wording). Suggest for the original: a written rule for "a test born on this same unmerged branch may be revised once before merge, with the reason in the commit", so the owner only rules on tests that were already merged.
 - Learn 02: the reviewer built 11 caption styles we did NOT make (two-line, title cards, top box, logos, serif subs). 9 right, 2 wrong and unflagged; fixed, plus a per-video confidence. **Closed loops on our own renders prove too little; reviewers must test on foreign inputs.**
 - Learn 03 (compare, read-only report) merged without its own reviewer; the learn feature gets mp-code-review + thermos next (manager's call).
+
+### Learn 05 (review bug fixes)
+- Eight items in one ticket made ~45 commits; most friction was existing tests pinning internals the ticket asked to change: adapter tests assert `-i talk.mp4` (blocks "absolute paths") and sync return values from shotChanges/loudness (blocks "measuring tools run async"). Worked around with narrower fixes (logged in DECISIONS) instead of editing those tests. Suggest: tickets that change an adapter's contract name the pinned tests and say whether they may change.
+- e2e/compare.test.ts went red after "no captions" was scored: our 320x180 test edits have captions too small to read. Caught only by running the e2e file by hand; the unit tests all passed.
+- The auto-mode safety check refused a combined "break, test, git checkout" command (checkout would discard work); breaking code on purpose has to be done with an explicit edit and an explicit restore.
+- Several new tests passed on first run (the cache's key and safety checks came with its first green); each was proven by breaking the code by hand, which the workflow has no tool for.
+

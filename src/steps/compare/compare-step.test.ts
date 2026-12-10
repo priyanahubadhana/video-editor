@@ -1,12 +1,13 @@
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
-import { UserError } from '../../domain/user-error.ts'
+import { SetupError, UserError } from '../../domain/user-error.ts'
 import { describe, expect, it } from 'vitest'
 import { calmReference } from '../../testing/calm-reference.ts'
 import { fakeOutputFolder, fakeTranscriber } from '../../testing/fakes.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { spoken } from '../../testing/words.ts'
+import { otherFrame, sceneFrame } from '../../testing/punch-frames.ts'
 import { parseStepArgs, type StepEnv } from '../step.ts'
 import { compareStep } from './compare-step.ts'
 
@@ -75,6 +76,32 @@ describe('compareStep.run', () => {
 
     await expect(run).rejects.toMatchObject({ exitCode: 1, message: expect.stringContaining('mine.mp4 is not a video I can read') })
     expect(readdirSync(dir).sort()).toEqual(['mine.mp4'])
+  })
+
+  it('scores a video whose frames show no captions as "no captions", not "not seen"', async () => {
+    const { video, env } = setup()
+
+    const { comparison } = await compareStep.run(parseStepArgs(compareStep, [video, '--style', 'calm']), env)
+
+    expect(comparison.rows.find((row) => row.what === 'caption height')).toMatchObject({ video: 'no captions', verdict: 'add captions' })
+  })
+
+  it('scores a video whose cuts are all hard cuts (no punch-in) as "no zoom"', async () => {
+    const { video, env } = setup()
+    const hardCuts: StepEnv = { ...env, ffmpeg: calmReference({ greyFrame: (_clip, seconds) => ([5.2, 10.1, 20.04].some((cut) => seconds > cut - 1 / 25 && seconds <= cut) ? otherFrame() : sceneFrame()) }) }
+
+    const { comparison } = await compareStep.run(parseStepArgs(compareStep, [video, '--style', 'calm']), hardCuts)
+
+    expect(comparison.rows.find((row) => row.what === 'punch-in zoom')).toMatchObject({ video: 'no zoom', verdict: 'add punch-in zooms' })
+  })
+
+  it('stops with the tool\'s own sentence when ffprobe is missing, instead of calling the video unreadable', async () => {
+    const { video, env } = setup()
+    const missing = new SetupError('ffprobe is not installed or not on PATH. Install ffmpeg and try again.')
+
+    const run = compareStep.run(parseStepArgs(compareStep, [video, '--style', 'calm']), { ...env, ffmpeg: calmReference({ probe: () => { throw missing } }) })
+
+    await expect(run).rejects.toBe(missing)
   })
 
   it('gives two compares running at once different report names', async () => {

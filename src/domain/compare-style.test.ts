@@ -79,6 +79,19 @@ describe('compare', () => {
     expect(score).toBe(100)
   })
 
+  it('scores cuts seen without any punch-in ("no zoom") as a difference from a style that zooms', () => {
+    const { rows } = compare({ ...video([0.4]), absent: ['zoom'] }, CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'punch-in zoom')).toMatchObject({ style: '6% closer', video: 'no zoom', verdict: 'add punch-in zooms', closeness: 0 })
+  })
+
+  it('scores an edit seen to have no captions as far from a style with captions, not as a match', () => {
+    const { rows, score } = compare({ ...video([0.4, 0.4]), punches: [1.06], absent: ['captions'] }, CALM_STYLE)
+
+    expect(rows.filter((row) => row.what.startsWith('caption')).map((row) => [row.video, row.verdict])).toEqual(Array.from({ length: 4 }, () => ['no captions', 'add captions']))
+    expect(score).toBe(33)
+  })
+
   it('gives no score when nothing could be measured', () => {
     expect(compare(video([]), CALM_STYLE).score).toBeUndefined()
   })

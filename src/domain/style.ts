@@ -34,6 +34,9 @@ export const CALM_STYLE: Style = { id: 'calm', cut: { noiseDb: -35, minSilence: 
 export const NORMAL_STYLE: Style = { id: 'normal', cut: { noiseDb: -35, minSilence: 0.5, padding: 0.12 }, zoom: { strength: 1.12 }, caption: DEFAULT_CAPTION_LOOK, terms: CHANNEL_TERMS }
 export const PUNCHY_STYLE: Style = { id: 'punchy', cut: { noiseDb: -35, minSilence: 0.3, padding: 0.06 }, zoom: { strength: 1.18 }, caption: DEFAULT_CAPTION_LOOK, terms: CHANNEL_TERMS }
 
+/** The cut numbers a preset may hold (parseStyle's limits, seconds): minSilence above `minSilence.above`, up to its max; padding from 0 to its max. */
+export const CUT_LIMITS = { minSilence: { above: 0, max: 10 }, padding: { min: 0, max: 2 } } as const
+
 /** The style used when none is named. */
 export const DEFAULT_STYLE: Style = NORMAL_STYLE
 
@@ -114,8 +117,8 @@ export function parseStyle(text: string, fileName: string): Style {
       const cut = object(value, 'cut', ['noiseDb', 'minSilence', 'padding'])
       return {
         noiseDb: given(cut, 'noiseDb', base.cut.noiseDb, number('cut.noiseDb', -90, 0)),
-        minSilence: given(cut, 'minSilence', base.cut.minSilence, number('cut.minSilence', 0, 10, { above: true })),
-        padding: given(cut, 'padding', base.cut.padding, number('cut.padding', 0, 2)),
+        minSilence: given(cut, 'minSilence', base.cut.minSilence, number('cut.minSilence', CUT_LIMITS.minSilence.above, CUT_LIMITS.minSilence.max, { above: true })),
+        padding: given(cut, 'padding', base.cut.padding, number('cut.padding', CUT_LIMITS.padding.min, CUT_LIMITS.padding.max)),
       }
     }),
     zoom: given(root, 'zoom', base.zoom, (value) => {

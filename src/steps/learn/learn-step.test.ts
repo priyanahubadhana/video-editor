@@ -1,11 +1,12 @@
-import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
+import type { Transcriber } from '../../adapters/whisper.ts'
 import { parseStyle } from '../../domain/style.ts'
-import { UserError } from '../../domain/user-error.ts'
-import { fakeFfmpeg, fakeTranscriber } from '../../testing/fakes.ts'
+import { SetupError, UserError } from '../../domain/user-error.ts'
+import { fakeFfmpeg, fakeTranscriber, memoryMeasureCache } from '../../testing/fakes.ts'
 import { sceneFrame } from '../../testing/punch-frames.ts'
 import { captionFrame } from '../../testing/caption-frames.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
@@ -234,5 +235,153 @@ describe('learnStep.run learns the caption look', () => {
 
     expect(asked).toEqual([0, 10, 20])
     expect(preset.caption).toEqual({ colours: { pill: '#F7F0E1', ink: '#1B1F2E', active: '#1B1F2E' }, landscape: { sizePx: 71, centerY: 0.7, limits: { maxWords: 3 } } })
+  })
+})
+
+describe('learnStep.run on pictures of odd shapes', () => {
+  const tempDir = useTempDirs('learn-shapes-')
+
+  it('reads the frames of a very wide video no more than 1920 pixels wide', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    const widths: number[] = []
+    const ffmpeg = calmReference({
+      videoSize: () => ({ width: 3840, height: 960 }),
+      colourFrames: (_clip, _span, size) => { widths.push(size.width); return [] },
+    })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(Math.max(...widths)).toBeLessThanOrEqual(1920)
+  })
+
+  it('skips a picture far wider than any video (4000 x 16), saying why, without reading a frame of it', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a-strip.mp4'), 'x')
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    const framesRead: string[] = []
+    const real = calmReference()
+    const ffmpeg = calmReference({
+      videoSize: (clip) => (clip.endsWith('a-strip.mp4') ? { width: 4000, height: 16 } : real.videoSize(clip)),
+      colourFrames: (clip) => { framesRead.push(clip); return [] },
+      greyFrame: (clip, seconds, size) => { framesRead.push(clip); return real.greyFrame(clip, seconds, size) },
+    })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    const result = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(framesRead.filter((clip) => clip.endsWith('a-strip.mp4'))).toEqual([])
+    expect(readFileSync(result.reportPath, 'utf8')).toContain('Skipped: a-strip.mp4 (its picture is 4000 x 16, too wide or too tall for a video to learn from).')
+  })
+})
+
+describe('learnStep.run when the machine, not a video, is the problem', () => {
+  const tempDir = useTempDirs('learn-machine-')
+
+  it('stops with the tool\'s own plain sentence when ffmpeg is missing, instead of calling every video broken', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    writeFileSync(join(folder, 'b.mp4'), 'x')
+    const missing = new SetupError('ffprobe is not installed or not on PATH. Install ffmpeg and try again.')
+    const env: StepEnv = { ffmpeg: calmReference({ probe: () => { throw missing } }), outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    await expect(learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)).rejects.toBe(missing)
+    expect(readdirSync(folder).sort()).toEqual(['a.mp4', 'b.mp4'])
+  })
+
+  it('stops with a plain sentence when the disk is full (ENOSPC), instead of skipping the video', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    const full = Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })
+    const env: StepEnv = { ffmpeg: calmReference({ extractAudio: async () => { throw full } }), outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    await expect(learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)).rejects.toMatchObject({ exitCode: 2, message: 'The disk is full (no space left on device). Free some space and run it again.' })
+  })
+
+  it('checks the transcriber once, before measuring any video, so a missing Whisper is told at once and not after hours', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    writeFileSync(join(folder, 'b.mp4'), 'x')
+    const events: string[] = []
+    const real = calmReference()
+    const ffmpeg = calmReference({ probe: (clip) => { events.push(`probe ${basename(clip)}`); return real.probe(clip) } })
+    const transcriber: Transcriber = { transcribe: async () => [], check: async () => { events.push('check') } }
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber }
+
+    await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(events.filter((event) => event === 'check' || event.startsWith('probe')).slice(0, 2)).toEqual(['check', 'probe a.mp4'])
+    expect(events.filter((event) => event === 'check')).toHaveLength(1)
+  })
+})
+
+
+describe('learnStep.run on many long videos', () => {
+  const tempDir = useTempDirs('learn-long-')
+
+  it('deletes each video\'s sound file once it is heard, so the work folder never holds them all', async () => {
+    const folder = tempDir()
+    for (const name of ['a.mp4', 'b.mp4']) writeFileSync(join(folder, name), 'x')
+    const heard: string[] = []
+    const stillThere: string[][] = []
+    // no cuts: reading the frames at each is slow, and not what this is about
+    const ffmpeg = calmReference({ shotChanges: () => [], extractAudio: async (_clip, wav) => { writeFileSync(wav, 'sound') } })
+    const transcriber: Transcriber = {
+      transcribe: async (wav) => { stillThere.push(heard.filter((earlier) => existsSync(earlier))); heard.push(wav); return [] },
+    }
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber }
+
+    await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(stillThere).toEqual([[], []])
+  })
+})
+
+describe('learnStep.run again on the same videos', () => {
+  const tempDir = useTempDirs('learn-again-')
+
+  it('takes each video measured before from the cache, so a stopped run picks up where it was', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    const measured: string[] = []
+    const ffmpeg = calmReference({ shotChanges: (clip) => { measured.push(basename(clip)); return [5.2, 10.1, 20.04] } })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]), measureCache: memoryMeasureCache() }
+
+    const first = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine', '--out', join(folder, 'one')]), env)
+    const second = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine', '--out', join(folder, 'two')]), env)
+
+    expect(measured).toEqual(['a.mp4'])
+    expect(second.preset).toEqual(first.preset)
+  })
+})
+
+describe('learnStep.run says how long it will take', () => {
+  const tempDir = useTempDirs('learn-estimate-')
+
+  it('tells a rough time from how much video there is to measure, before it starts', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    writeFileSync(join(folder, 'b.mp4'), 'x')
+    const lines: string[] = []
+    // two half-hour videos (the cuts are the calm reference's: only the length matters here)
+    const ffmpeg = calmReference({ probe: () => ({ seconds: 1800, fps: 25 }), shotChanges: () => [] })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]), log: (line) => { lines.push(line) } }
+
+    await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(lines[0]).toBe('2 videos, 60 min of video to measure: this takes roughly 15 to 60 min.')
+  })
+
+  it('tells a video under a minute long in seconds, not rounded up to a minute', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'a.mp4'), 'x')
+    const lines: string[] = []
+    const ffmpeg = calmReference({ probe: () => ({ seconds: 24, fps: 25 }), shotChanges: () => [] })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]), log: (line) => { lines.push(line) } }
+
+    await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(lines[0]).toBe('1 video, 24 s of video to measure: this takes under a minute.')
   })
 })

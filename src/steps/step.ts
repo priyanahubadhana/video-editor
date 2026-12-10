@@ -1,6 +1,7 @@
 import type { Ffmpeg } from '../adapters/ffmpeg.ts'
 import type { Transcriber } from '../adapters/whisper.ts'
 import type { OutputFolder } from '../adapters/output-folder.ts'
+import type { MeasureCache } from '../adapters/measure-cache.ts'
 import { UserError } from '../domain/user-error.ts'
 
 /** Everything a step may touch, handed in by the CLI so tests hand in fakes. */
@@ -13,6 +14,8 @@ export interface StepEnv {
   readonly signal?: AbortSignal
   /** Says one line to the owner while the step runs (a composed step tells each of its steps' progress this way). */
   readonly log?: (line: string) => void
+  /** Keeps each video's measures between runs, so learn picks up where a stopped run was; absent: nothing is kept. */
+  readonly measureCache?: MeasureCache
   /** Called with (done, total) as the step's long work goes on. */
   readonly onProgress?: (done: number, total: number) => void
 }
