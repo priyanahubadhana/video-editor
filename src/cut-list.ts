@@ -1,10 +1,9 @@
 import type { SpeechPart } from './planner/speech-part.ts'
-import { isCutStyleName, type CutStyleName } from './settings.ts'
 
 /** What is saved in `<name>.cut.json`: the speech parts to keep, plus the settings that made them. */
 export interface CutList {
   readonly source: string
-  readonly style: CutStyleName
+  readonly style: string
   readonly noiseDb: number
   /** The settings below are absent in lists saved before they were recorded. */
   readonly minSilence?: number
@@ -21,7 +20,7 @@ export function parseCutList(text: string): CutList {
   if (!isRecord(data)) throw new Error('Cut list is not an object')
   const { source, style, noiseDb, sourceSeconds, outputSeconds, parts } = data
   if (typeof source !== 'string') throw new Error('Cut list has no source')
-  if (typeof style !== 'string' || !isCutStyleName(style)) throw new Error('Cut list has no valid style')
+  if (typeof style !== 'string') throw new Error('Cut list has no style')
   if (typeof noiseDb !== 'number' || typeof sourceSeconds !== 'number' || typeof outputSeconds !== 'number') {
     throw new Error('Cut list is missing a number')
   }
