@@ -1,8 +1,9 @@
-import { writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { CutList } from '../../domain/cut-list.ts'
 import type { ZoomPlan } from '../../domain/zoom-plan.ts'
+import { realOutputFolder } from '../../adapters/output-folder.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { fakeFfmpeg, fakeOutputFolder } from '../../testing/fakes.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
@@ -100,5 +101,35 @@ describe('runZoom with fakes', () => {
 
     expect(plan.strength).toBe(1.3)
     expect(plan.segments).toHaveLength(2)
+  })
+})
+
+describe('runZoom path attacks', () => {
+  const tempDir = useTempDirs('zoom-attack-')
+
+  /** A folder with a cut video's list in it and an `inbox/` next to an `out/`. */
+  const setup = (): string => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'talk.cut.json'), JSON.stringify(CUT_LIST))
+    mkdirSync(join(dir, 'inbox'))
+    mkdirSync(join(dir, 'out'))
+    return dir
+  }
+  const ffmpeg = fakeFfmpeg({
+    probe: () => ({ seconds: 7, fps: 25 }),
+    // like ffmpeg: opens the path it is given and writes, following any symlink
+    zoom: async (_clip, _plan, path) => { writeFileSync(path, 'video') },
+  })
+
+  it('never writes through a dangling symlink planted at the partial name: the render goes to the next free name and the target stays missing', async () => {
+    const dir = setup()
+    const target = join(dir, 'inbox', 'victim.mp4') // does not exist: the symlink dangles
+    symlinkSync(target, join(dir, 'out', 'talk.cut.zoom.partial.mp4'))
+
+    const result = await runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output: realOutputFolder(join(dir, 'out')), ffmpeg })
+
+    expect(existsSync(target)).toBe(false)
+    expect(readdirSync(join(dir, 'inbox'))).toEqual([])
+    expect(result.videoPath).toBe(join(dir, 'out', 'talk.cut.zoom-2.mp4'))
   })
 })
