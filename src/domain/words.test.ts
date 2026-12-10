@@ -35,6 +35,10 @@ describe('parseWords text safety', () => {
 
     expect(parseWords(json).map((word) => word.text)).toEqual(['a Dialogue: 0,0:00:00.00 b c'])
   })
+
+  it.each([['an escape', 'a\u001bb'], ['a null', 'a\u0000b'], ['a delete', 'a\u007fb']])('fails with exit 2 for a word holding %s', (_name, text) => {
+    expect(() => parseWords(JSON.stringify([{ text, start: 0, end: 1 }]))).toThrow(UserError)
+  })
 })
 
 describe('markFillers', () => {
