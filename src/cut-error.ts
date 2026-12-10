@@ -10,5 +10,5 @@ export function explainFailure(error: unknown): { readonly message: string; read
     const where = 'path' in error && typeof error.path === 'string' ? error.path : 'that location'
     return { message: `Permission denied: ${where}. Pick another --out folder or fix its permissions.`, exitCode: 1 }
   }
-  return { message: '', exitCode: 2 }
+  return { message: `Something went wrong: ${error instanceof Error ? error.message : String(error)}`, exitCode: 2 }
 }
