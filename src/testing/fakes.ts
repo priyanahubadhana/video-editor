@@ -12,6 +12,7 @@ export function fakeFfmpeg(overrides: Partial<Ffmpeg> = {}): Ffmpeg {
     detectSilence: () => [{ start: 1, end: 3 }],
     extractAudio: async () => {},
     burnSubtitles: async () => {},
+    zoom: async () => {},
     render: async () => {},
     ...overrides,
   }

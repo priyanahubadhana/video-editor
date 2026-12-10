@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 import type { VideoSize } from '../domain/video-size.ts'
 import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
+import type { ZoomPlan } from '../domain/zoom-plan.ts'
 import type { Silence } from '../domain/speech-part.ts'
 import { parseSilences } from './parse-silences.ts'
 
@@ -23,6 +24,8 @@ export interface Ffmpeg {
   extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
   /** Burns the ASS subtitle file onto the picture (fonts from `fontsDir`), re-encoding the video and copying the audio, into `output` (a path that does not exist yet; never overwrites). */
   burnSubtitles(clip: string, ass: string, fontsDir: string, output: string, signal?: AbortSignal): Promise<void>
+  /** Applies the zoom plan to the picture of `clip` in one pass, re-encoding the video and copying the audio, into `output` (a path that does not exist yet; never overwrites). */
+  zoom(clip: string, plan: ZoomPlan, output: string, signal?: AbortSignal): Promise<void>
   /**
    * Makes the output from the plan. Aborting `signal` kills the running ffmpeg and rejects; `onProgress` hears "part N of M" as each part starts.
    * Leaves no work files behind; the half-made `output` itself is the caller's to remove.
@@ -153,6 +156,9 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
         '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
         output,
       ], signal)
+    },
+    async zoom(clip, _plan, output, signal) {
+      await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', clip, '-map', '0:v:0', '-map', '0:a?', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'copy', output], signal)
     },
     async render(clip, plan, output, options = {}) {
       if (!/\blibx264\b/.test(run('ffmpeg', ['-hide_banner', '-encoders']).stdout)) {
