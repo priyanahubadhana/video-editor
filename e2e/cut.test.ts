@@ -84,4 +84,16 @@ describe('cut command end to end', () => {
     expect(partCount('normal')).toBe(2)
     expect(partCount('punchy')).toBe(2)
   })
+
+  it('an unknown style stops with exit code 1 and lists the three styles', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', [{ kind: 'tone', seconds: 1 }])
+
+    const result = cut(dir, clip, '--style', 'turbo')
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('turbo')
+    expect(result.stderr).toContain('calm, normal, punchy')
+    expect(existsSync(join(dir, 'out/talk.cut.mp4'))).toBe(false)
+  })
 })
