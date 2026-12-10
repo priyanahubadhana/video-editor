@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TALK_SECONDS, TALK_SENTENCES, TALK_SILENCES, TALK_WHISPER_WORDS } from '../testing/talk-clip.ts'
+import { LATE_LINE_SECONDS, LATE_LINE_SILENCES, LATE_LINE_WHISPER_WORDS } from '../testing/late-line-clip.ts'
 import { groupLines } from './caption-lines.ts'
 import { fitWordsToSpeech } from './fit-words.ts'
 
@@ -89,3 +90,19 @@ describe('fitWordsToSpeech on the real talk clip', () => {
   })
 })
 
+
+describe('fitWordsToSpeech after a long pause (real journey times)', () => {
+  it('does not let a word run across the pause into the next sentence', () => {
+    const fitted = fitWordsToSpeech(LATE_LINE_WHISPER_WORDS, LATE_LINE_SILENCES, LATE_LINE_SECONDS)
+
+    expect(fitted.find((word) => word.text === 'disappear.')?.end).toBe(15.7009)
+  })
+})
+
+describe('fitWordsToSpeech first word after a pause (real journey times)', () => {
+  it('starts the first word of a sentence where its speech starts', () => {
+    const fitted = fitWordsToSpeech(LATE_LINE_WHISPER_WORDS, LATE_LINE_SILENCES, LATE_LINE_SECONDS)
+
+    expect(fitted.find((word) => word.text === 'Thanks')?.start).toBe(16.5789)
+  })
+})
