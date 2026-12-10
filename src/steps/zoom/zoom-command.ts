@@ -4,6 +4,7 @@ import type { OutputFolder } from '../../adapters/output-folder.ts'
 import { readUserFile } from '../../adapters/user-file.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { parseCutList, type CutList } from '../../domain/cut-list.ts'
+import { frameAt, framesOfParts } from '../../render/join-frames.ts'
 import { planZoom, ZOOM_STRENGTHS, type Focus, type ZoomPlan } from '../../domain/zoom-plan.ts'
 
 /** The strength for a cut list whose style is not one of the built-in ones. */
@@ -47,8 +48,11 @@ export async function runZoom({ video, cutList, strength, focus, output, ffmpeg,
   const listPath = cutList ?? listNextTo(video)
   const list = readCutList(listPath)
   const info = ffmpeg.probe(video)
-  if (Math.abs(info.seconds - list.outputSeconds) > 1 / info.fps) {
-    throw new UserError(`${video} is ${info.seconds} s long, but its cut list ${listPath} adds up to ${list.outputSeconds} s. Is this the video that list was made for? Use --cut-list to name the right one.`, 1)
+  // the parts decide where the zooms land, so they, not the stored total, must add up to the video: to within one frame, counted the way the cut renderer counts
+  const lengths = list.parts.map((part) => part.end - part.start)
+  if (Math.abs(frameAt(info.seconds, info.fps) - framesOfParts(lengths, info.fps)) > 1) {
+    const partsSeconds = lengths.reduce((sum, length) => sum + length, 0)
+    throw new UserError(`This cut list doesn't match the video: ${video} is ${info.seconds} s long, but the parts in ${listPath} add up to ${partsSeconds} s. Is this the video that list was made for? Use --cut-list to name the right one.`, 1)
   }
   const plan = planZoom(list.parts, { strength: strength ?? ZOOM_STRENGTHS.get(list.style) ?? DEFAULT_STRENGTH, focus })
 
