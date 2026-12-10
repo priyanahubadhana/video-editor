@@ -1,0 +1,21 @@
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { realOutputFolder } from './output-folder.ts'
+import { useTempDirs } from './testing/run-cli.ts'
+
+describe('realOutputFolder: giving a name back', () => {
+  const tempDir = useTempDirs('output-folder-')
+
+  it("never deletes a partial-video name somebody else already had (the claim moves on to the next name)", () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'talk.cut.partial.mp4'), 'the owner\'s own file')
+
+    const claim = realOutputFolder(dir).claim('talk')
+    claim.abandon()
+
+    expect(readFileSync(join(dir, 'talk.cut.partial.mp4'), 'utf8')).toBe("the owner's own file")
+    expect(claim.videoPath).toBe(join(dir, 'talk.cut-2.partial.mp4'))
+    expect(readdirSync(dir)).toEqual(['talk.cut.partial.mp4'])
+  })
+})
