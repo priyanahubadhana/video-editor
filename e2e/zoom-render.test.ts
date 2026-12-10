@@ -1,3 +1,4 @@
+import { execFileSync, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realFfmpeg } from '../src/adapters/ffmpeg.ts'
@@ -120,6 +121,19 @@ describe('zoom render with real ffmpeg', () => {
     expect(push).toHaveLength(159)
     const steps = push.slice(1).flatMap((size, i) => [Math.abs(size.width / (push[i]?.width ?? NaN) - 1), Math.abs(size.height / (push[i]?.height ?? NaN) - 1)])
     expect(Math.max(...steps)).toBeLessThanOrEqual(0.001)
+  })
+
+  it('leaves the frames before the first zoom as sharp as the cut video: SSIM of the first second against the source is at least 0.995', async () => {
+    const dir = tempDir()
+    const clip = join(dir, 'talk.cut.mp4')
+    // fine detail (testsrc2) at 640x360, so a needless resize shows up as lost sharpness
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-t', '2', '-i', 'testsrc2=size=640x360:rate=25', '-f', 'lavfi', '-t', '2', '-i', 'sine=frequency=440:sample_rate=48000', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', clip])
+    const plan = planZoom(partsOf(1, 1), { strength: STRENGTH, focus: { x: 0.5, y: 0.4 } })
+
+    await realFfmpeg.zoom(clip, plan, join(dir, 'talk.cut.zoom.mp4'))
+
+    const { stderr } = spawnSync('ffmpeg', ['-hide_banner', '-t', '1', '-i', join(dir, 'talk.cut.zoom.mp4'), '-t', '1', '-i', clip, '-lavfi', 'ssim', '-f', 'null', '-'], { encoding: 'utf8' })
+    expect(Number(/All:([0-9.]+)/.exec(stderr)?.[1])).toBeGreaterThanOrEqual(0.995)
   })
 
   it('copies the sound untouched and keeps picture and sound the same length', async () => {
