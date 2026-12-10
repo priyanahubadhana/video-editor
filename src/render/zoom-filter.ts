@@ -5,8 +5,8 @@ import type { VideoSize } from '../domain/video-size.ts'
 /** A zoom step is one pixel of the scaled picture; this many rows tall is the least a picture needs for that step to stay under 0.1% (1 / (1080 * 1.0) = 0.093%). */
 const FINE_ENOUGH_ROWS = 1080
 
-/** How many times larger than the output the picture is scaled before the crop (and scaled back after), so the zoom steps in finer sizes: 1 from 1080 p up, 2 at 720 p. */
-const supersampleFor = (height: number): number => Math.max(1, Math.ceil(FINE_ENOUGH_ROWS / height))
+/** How many times larger than the output the picture is scaled before the crop (and scaled back after), so the zoom steps in finer sizes: 1 from 1080 p up, 2 below (at most 2, so a small picture does not cost the time of a big one; under 540 p the steps are a little over 0.1%). */
+const supersampleFor = (height: number): number => Math.min(2, Math.max(1, Math.ceil(FINE_ENOUGH_ROWS / height)))
 
 /**
  * The ffmpeg filter text for a zoom plan, as a graph: the plain picture, with the zoomed copy laid over it on the zoomed frames. The zoomed copy: scale the picture up (lanczos), then crop the original size (times supersample) back out around the focus point and scale that down to the original size.
