@@ -160,7 +160,7 @@ function segmentArgs(clip: string, segment: RenderSegment, frames: number, sampl
     '-n', '-loglevel', 'error', '-ss', String(segment.start), '-i', clip, '-t', String(seconds + 0.1),
     '-map', '0:v:0', '-map', '0:a:0',
     '-vf', `trim=end_frame=${frames}`, '-af', [...fades, `atrim=end_sample=${samples}`].join(','),
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', output,
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le', output,
   ]
 }
 
