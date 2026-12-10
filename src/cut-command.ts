@@ -4,7 +4,7 @@ import type { Ffmpeg } from './ffmpeg.ts'
 import { planCuts } from './planner/plan-cuts.ts'
 import { snapToFrames } from './planner/snap-to-frames.ts'
 import { parseSilences } from './silence/parse-silences.ts'
-import { NORMAL_SETTINGS } from './settings.ts'
+import type { CutSettings } from './settings.ts'
 
 export interface CutList {
   readonly source: string
@@ -16,8 +16,7 @@ export interface CutList {
 }
 
 /** Cuts the silences out of `clip`, writes out/<name>.cut.mp4 and .cut.json under `outDir`, returns the summary line. */
-export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg): string {
-  const settings = NORMAL_SETTINGS
+export function runCut(clip: string, outDir: string, ffmpeg: Ffmpeg, settings: CutSettings): string {
   const info = ffmpeg.probe(clip)
   const silences = parseSilences(ffmpeg.detectSilence(clip, settings), info.seconds)
   const parts = snapToFrames(planCuts(info.seconds, silences, settings), info.fps, info.seconds)
