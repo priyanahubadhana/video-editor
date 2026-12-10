@@ -47,4 +47,15 @@ describe('a render that is still running', () => {
     child.kill('SIGKILL')
     await exited
   }, 60_000)
+
+  it.each(['SIGINT', 'SIGTERM'] as const)('%s stops it and leaves nothing behind in the output folder', async (signal) => {
+    const dir = tempDir()
+    const { child, exited } = await startHangingCut(dir)
+
+    child.kill(signal)
+    const { status } = await exited
+
+    expect(status).toBe(signal === 'SIGINT' ? 130 : 143)
+    expect(readdirSync(join(dir, 'out'))).toEqual([])
+  }, 60_000)
 })
