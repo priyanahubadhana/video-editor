@@ -1,6 +1,6 @@
 import type { CaptionLine } from '../domain/caption-lines.ts'
 import type { VideoSize } from '../domain/video-size.ts'
-import { CAPTION_COLOURS, CAPTION_FONT, LANDSCAPE_LAYOUT, LINE_BOX_EM, PILL, UNDERLINE, textWidthPx } from '../domain/caption-style.ts'
+import { CAPTION_COLOURS, CAPTION_FONT, LINE_BOX_EM, captionPlacementFor, PILL, UNDERLINE, textWidthPx } from '../domain/caption-style.ts'
 
 /** ASS writes colours as &HAABBGGRR (alpha 00 = solid). */
 function assColour(rgbHex: string): string {
@@ -53,9 +53,6 @@ function stretches(line: CaptionLine): Stretch[] {
 /** The horizontal band (pixels from the left edge) that pill and text must stay inside. */
 export interface SafeArea { readonly left: number; readonly right: number }
 
-/** The landscape default: 5% of the width as margin on each side. */
-const defaultSafeArea = (size: VideoSize): SafeArea => ({ left: Math.round(size.width * 0.05), right: Math.round(size.width * 0.95) })
-
 /** The text size for a line: `sizePx`, or the largest whole size at which text plus pill padding fits the safe area. */
 function fittedSizePx(text: string, sizePx: number, safeArea: SafeArea): number {
   const available = safeArea.right - safeArea.left
@@ -64,8 +61,8 @@ function fittedSizePx(text: string, sizePx: number, safeArea: SafeArea): number 
 }
 
 /** The captions as an ASS subtitle file for ffmpeg's `ass` filter. Pure. */
-export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeArea: SafeArea = defaultSafeArea(size)): string {
-  const layout = LANDSCAPE_LAYOUT
+export function buildAss(lines: readonly CaptionLine[], size: VideoSize, safeArea: SafeArea = captionPlacementFor(size).safeArea): string {
+  const layout = captionPlacementFor(size).layout
   const sizes = lines.map((line) => fittedSizePx(line.text, layout.sizePx, safeArea))
   const styleFor = (sizePx: number): string => (sizePx === layout.sizePx ? 'Caption' : `Caption${sizePx}`)
   const styleRow = (sizePx: number): string => `Style: ${styleFor(sizePx)},${CAPTION_FONT.family},${Math.round(sizePx * LINE_BOX_EM)},${assColour(CAPTION_COLOURS.ink)},${assColour(CAPTION_COLOURS.ink)},&H00000000,&H00000000,${CAPTION_FONT.bold ? -1 : 0},0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`

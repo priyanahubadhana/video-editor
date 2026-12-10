@@ -1,4 +1,5 @@
 /** How captions look. Values copied from the brand kit (brand.json, "captions"); nothing is read from outside the repo at run time. */
+import type { VideoSize } from './video-size.ts'
 export interface CaptionLayout {
   /** Text size, pixels (the font's em). */
   readonly sizePx: number
@@ -24,6 +25,22 @@ export const CAPTION_COLOURS = {
 
 /** The 16:9 layout: 72 px, centred at 83% of the height. */
 export const LANDSCAPE_LAYOUT: CaptionLayout = { sizePx: 72, centerY: 0.83 }
+
+/** The 9:16 Shorts layout on a 1920-high frame: 96 px, centred at 55% of the height, clear of the buttons. */
+export const SHORTS_LAYOUT: CaptionLayout = { sizePx: 96, centerY: 0.55 }
+/** The Shorts layout's reference frame and the band the pills must stay in on it (x 110 to 830 of 1080). */
+const SHORTS_FRAME = { width: 1080, height: 1920, left: 110, right: 830 } as const
+const LANDSCAPE_FRAME_HEIGHT = 1080
+
+/** Where captions go on a video of this size: the layout in pixels and the horizontal band the pills must stay inside. Everything scales with the height. */
+export function captionPlacementFor(size: VideoSize): { readonly layout: CaptionLayout; readonly safeArea: { readonly left: number; readonly right: number } } {
+  if (size.height > size.width) {
+    const scale = size.height / SHORTS_FRAME.height
+    return { layout: { ...SHORTS_LAYOUT, sizePx: Math.round(SHORTS_LAYOUT.sizePx * scale) }, safeArea: { left: Math.round(SHORTS_FRAME.left * scale), right: Math.round(SHORTS_FRAME.right * scale) } }
+  }
+  const scale = size.height / LANDSCAPE_FRAME_HEIGHT
+  return { layout: { ...LANDSCAPE_LAYOUT, sizePx: Math.round(LANDSCAPE_LAYOUT.sizePx * scale) }, safeArea: { left: Math.round(size.width * 0.05), right: Math.round(size.width * 0.95) } }
+}
 
 /** The font's line box (ascent 0.95 + descent 0.29) in em. ASS and libass size text by this box, so the ASS font size for an em of N px is N times this. */
 export const LINE_BOX_EM = 1.24
