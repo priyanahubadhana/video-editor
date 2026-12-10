@@ -40,6 +40,9 @@ export const DEFAULT_STYLE: Style = NORMAL_STYLE
 /** Built-in styles by id: data, so a new style is a new entry. */
 export const STYLES: ReadonlyMap<string, Style> = new Map([CALM_STYLE, NORMAL_STYLE, PUNCHY_STYLE].map((style) => [style.id, style]))
 
+/** The preset format this editor reads; a preset says which it was written for, so a later format is refused instead of misread. */
+export const STYLE_PRESET_VERSION = 1
+
 /** A style id: what the cut list saves as its style, so short and plain. */
 const STYLE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
 const HEX_COLOUR = /^#[0-9A-Fa-f]{6}$/
@@ -98,6 +101,7 @@ export function parseStyle(text: string, fileName: string): Style {
   }
 
   const root = object(data, 'the preset', ['id', 'version', 'extends', 'cut', 'zoom', 'caption', 'terms'])
+  if (Object.hasOwn(root, 'version') && root.version !== STYLE_PRESET_VERSION) return fail('version', `${JSON.stringify(root.version)} is not one this editor reads (it reads version ${STYLE_PRESET_VERSION}); a newer editor may have written this preset`)
   const builtIns = [...STYLES.keys()].join(', ').replace(/, ([^,]*)$/, ' or $1')
   if (!Object.hasOwn(root, 'id')) return fail('id', 'is missing')
   if (typeof root.id === 'string' && STYLES.has(root.id.toLowerCase())) return fail('id', `must not be ${builtIns} (those are the built-in styles; name yours, like warm-studio)`)
