@@ -14,7 +14,7 @@ export function makeTempDir(prefix: string): string {
 
 /** Writes a test clip (25 fps unless told otherwise; testsrc video + tone/silence audio in the given order) and returns its path. */
 export function makeClip(
-  dir: string, name: string, pieces: readonly ToneOrSilence[], options: { readonly videoSeconds?: number; /** Frame rate as ffmpeg writes it, e.g. `30000/1001`. Default 25. */ readonly fps?: string } = {},
+  dir: string, name: string, pieces: readonly ToneOrSilence[], options: { readonly videoSeconds?: number; /** The lavfi video source to use instead of the default test pattern (25 fps, 320x180 as the default). */ readonly videoSource?: string; /** Frame rate as ffmpeg writes it, e.g. `30000/1001`. Default 25. */ readonly fps?: string } = {},
 ): string {
   const total = options.videoSeconds ?? pieces.reduce((sum, piece) => sum + piece.seconds, 0)
   const audioInputs = pieces.flatMap((piece) => [
@@ -25,7 +25,7 @@ export function makeClip(
   const path = join(dir, name)
   execFileSync('ffmpeg', [
     '-y', '-loglevel', 'error',
-    '-f', 'lavfi', '-t', String(total), '-i', `testsrc=size=320x180:rate=${options.fps ?? '25'}`,
+    '-f', 'lavfi', '-t', String(total), '-i', options.videoSource ?? `testsrc=size=320x180:rate=${options.fps ?? '25'}`,
     ...audioInputs,
     '-filter_complex', `${concatInputs}concat=n=${pieces.length}:v=0:a=1[a]`,
     '-map', '0:v', '-map', '[a]',

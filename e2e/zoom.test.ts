@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { parseCutList } from '../src/domain/cut-list.ts'
+import { BOX_SIZE, BOX_SOURCE, boxPlaces } from '../src/testing/box-clip.ts'
 import { makeClip, probeStreamSeconds } from '../src/testing/make-clip.ts'
 import { cut, useTempDirs, zoom } from '../src/testing/run-cli.ts'
 
@@ -24,5 +26,26 @@ describe('zoom command (end to end)', () => {
     expect(saved.segments).toHaveLength(2)
     expect(probeStreamSeconds(join(dir, 'out/talk.cut.zoom.mp4'), 'v')).toBeCloseTo(probeStreamSeconds(join(dir, 'out/talk.cut.mp4'), 'v'), 6)
     expect(existsSync(join(dir, 'out/talk.cut.zoom.partial.mp4'))).toBe(false)
+  })
+
+  it('cut then zoom: the picture changes zoom on the frames where the cut list says the parts join, and on no other frame', () => {
+    const dir = tempDir()
+    const talk = [
+      { kind: 'tone', seconds: 1.5 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 1.5 },
+      { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 1.5 },
+    ] as const
+    const clip = makeClip(dir, 'talk.mp4', talk, { videoSource: BOX_SOURCE })
+    expect(cut(dir, clip).status).toBe(0)
+    const { parts } = parseCutList(readFileSync(join(dir, 'out/talk.cut.json'), 'utf8'))
+    expect(parts).toHaveLength(3)
+
+    expect(zoom(dir, join(dir, 'out/talk.cut.mp4'), '--strength', '1.3').status).toBe(0)
+
+    // the second part is the only zoomed one: from the frame where the first part ends to the frame where the second does
+    const frames = (parts: readonly { start: number; end: number }[]): number => Math.round(25 * parts.reduce((sum, part) => sum + part.end - part.start, 0))
+    const zoomStart = frames(parts.slice(0, 1))
+    const zoomEnd = frames(parts.slice(0, 2))
+    const zoomed = boxPlaces(join(dir, 'out/talk.cut.zoom.mp4')).map((box) => box.width > BOX_SIZE * 1.15)
+    expect(zoomed).toEqual(Array.from({ length: frames(parts) }, (_, frame) => frame >= zoomStart && frame < zoomEnd))
   })
 })

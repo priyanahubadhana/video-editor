@@ -6,6 +6,9 @@ export const BOX_SIZE = 20
 const WIDTH = 320
 const HEIGHT = 180
 
+/** The lavfi source of the box clip's picture: 320x180 at 25 fps. */
+export const BOX_SOURCE = `color=black:size=${WIDTH}x${HEIGHT}:rate=25,drawbox=x=40:y=20:w=${BOX_SIZE}:h=${BOX_SIZE}:color=white:t=fill`
+
 /**
  * Writes a 25 fps clip of a white 20 px box on black, with a tone, and returns its path.
  * The box is the same in every frame, so how wide it looks in a frame of a later render says how far that frame is zoomed.
@@ -14,7 +17,7 @@ export function makeBoxClip(dir: string, name: string, seconds: number): string 
   const path = join(dir, name)
   execFileSync('ffmpeg', [
     '-y', '-loglevel', 'error',
-    '-f', 'lavfi', '-t', String(seconds), '-i', `color=black:size=${WIDTH}x${HEIGHT}:rate=25,drawbox=x=40:y=20:w=${BOX_SIZE}:h=${BOX_SIZE}:color=white:t=fill`,
+    '-f', 'lavfi', '-t', String(seconds), '-i', BOX_SOURCE,
     '-f', 'lavfi', '-t', String(seconds), '-i', 'sine=frequency=440:sample_rate=48000',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path,
   ])
