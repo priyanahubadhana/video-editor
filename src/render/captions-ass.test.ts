@@ -262,4 +262,12 @@ describe('buildAss', () => {
     expect(ass).toContain(`,${y})}Hi there`)
     expect(placed(ass).pillLeft).toBeGreaterThanOrEqual(left)
   })
+
+  it('puts a 4:5 frame (1080x1350) in a centred band with 5% side margins, not the Shorts band', () => {
+    const spot = placed(buildAss([line('Supercalifragilistic', 0, 1)], { width: 1080, height: 1350 }))
+
+    expect(spot.pillLeft).toBeGreaterThanOrEqual(54) // 5% of 1080
+    expect(spot.pillRight).toBeLessThanOrEqual(1026)
+    expect((spot.pillLeft + spot.pillRight) / 2).toBeCloseTo(540, -1) // centred on the frame
+  })
 })
