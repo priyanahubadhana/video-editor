@@ -17,9 +17,9 @@ export const NORMAL_SETTINGS: CutSettings = {
   padding: 0.12,
 }
 
-// Stub: styles not tuned yet.
+/** The three named styles. Numbers are first guesses, to be tuned on real footage. */
 export const CUT_STYLES: Record<CutStyleName, CutSettings> = {
-  calm: NORMAL_SETTINGS,
+  calm: { style: 'calm', noiseDb: -35, minSilence: 0.75, padding: 0.2 },
   normal: NORMAL_SETTINGS,
-  punchy: NORMAL_SETTINGS,
+  punchy: { style: 'punchy', noiseDb: -35, minSilence: 0.3, padding: 0.06 },
 }
