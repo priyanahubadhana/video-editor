@@ -31,6 +31,7 @@ export function fakeOutputFolder<Saved = unknown>(): OutputFolder & { readonly e
       return {
         partialPath: (ext) => `${name}.${ext}`,
         writeText: (ext) => { events.push(`writeText ${ext}`) },
+        linkOrCopy: (ext, source) => { events.push(`linkOrCopy ${ext} ${source}`) },
         commit: (data) => {
           events.push('commit'); saved.push(data as Saved)
           return { jsonPath: `${name}.${dataExtension}`, artifacts: Object.fromEntries(extensions.map((ext) => [ext, `${name}.${ext}`])) }

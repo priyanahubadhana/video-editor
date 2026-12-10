@@ -84,3 +84,19 @@ describe('realOutputFolder: naming the data file', () => {
   })
 })
 
+
+describe('realOutputFolder: filling an artifact from a finished file', () => {
+  const tempDir = useTempDirs('output-folder-link-')
+
+  it('makes the partial artifact the same file as the source, and it becomes final on commit with the source kept', () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'talk.captioned.mp4'), 'the captioned video')
+    const claim = realOutputFolder(dir).claim('talk', 'edited', ['mp4'])
+
+    claim.linkOrCopy('mp4', join(dir, 'talk.captioned.mp4'))
+    claim.commit({ source: 'talk' })
+
+    expect(readFileSync(join(dir, 'talk.edited.mp4'), 'utf8')).toBe('the captioned video')
+    expect(readFileSync(join(dir, 'talk.captioned.mp4'), 'utf8')).toBe('the captioned video')
+  })
+})

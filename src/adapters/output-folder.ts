@@ -14,6 +14,8 @@ export interface OutputClaim {
   partialPath(ext: string): string
   /** Writes text into the declared artifact `ext` (as its partial file; never overwrites). It becomes final when the claim is committed. */
   writeText(ext: string, text: string): void
+  /** Fills the declared artifact `ext` (as its partial file) with `source`: a hard link when the disk allows, else a copy. Never overwrites; becomes final when the claim is committed. */
+  linkOrCopy(ext: string, source: string): void
   /** Renames each partial artifact that exists to its final name (declared but never made: skipped), then saves `data` as JSON; the claim is then final. */
   commit(data: unknown): OutputFiles
   /** Gives the name back: removes the JSON and any partial artifact, but only files this run created. */
@@ -71,6 +73,7 @@ function claimName(dir: string, base: string, step: string, extensions: readonly
         // 'wx': the partial name is this run's own; if anything is already there, stop rather than overwrite
         writeFileSync(this.partialPath(ext), text, { flag: 'wx' })
       },
+      linkOrCopy() {},
       commit(data) {
         const made = artifacts.filter(({ partial }) => taken(partial))
         for (const { final } of made) {
