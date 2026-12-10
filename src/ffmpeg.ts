@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { CutError } from './cut-error.ts'
 import type { SpeechPart } from './planner/speech-part.ts'
 import type { CutSettings } from './settings.ts'
@@ -7,6 +8,7 @@ export interface ClipInfo { readonly seconds: number; readonly fps: number }
 
 /** The one place that talks to ffmpeg and ffprobe. */
 export interface Ffmpeg {
+  /** Throws a CutError (exit 1) when the file is missing or has no video. */
   probe(clip: string): ClipInfo
   hasAudio(clip: string): boolean
   /** Raw `silencedetect` stderr for the clip. */
@@ -72,6 +74,7 @@ function run(tool: 'ffmpeg' | 'ffprobe', args: readonly string[]): { stdout: str
 
 export const realFfmpeg: Ffmpeg = {
   probe(clip) {
+    if (!existsSync(clip)) throw new CutError(`File not found: ${clip}`, 1)
     const { stdout } = run('ffprobe', [
       '-v', 'error', '-select_streams', 'v:0',
       '-show_entries', 'stream=r_frame_rate,duration:format=duration', '-of', 'json', clip,

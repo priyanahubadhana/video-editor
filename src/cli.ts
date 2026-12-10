@@ -1,5 +1,6 @@
 import { CutError, runCut } from './cut-command.ts'
 import { realFfmpeg } from './ffmpeg.ts'
+import { realOutputFolder } from './output-folder.ts'
 import { CUT_STYLES, isCutStyleName } from './settings.ts'
 
 /** Every flag the cut command accepts, with what to say when its value is missing or bad. */
@@ -47,7 +48,7 @@ const outDir = flags.get('--out') ?? 'out'
 if (outDir === '') fail(FLAGS['--out'])
 
 try {
-  console.log(runCut({ clip, outDir, ffmpeg: realFfmpeg, settings: { ...CUT_STYLES[style], noiseDb } }))
+  console.log(runCut({ clip, output: realOutputFolder(outDir), ffmpeg: realFfmpeg, settings: { ...CUT_STYLES[style], noiseDb } }))
 } catch (error) {
   if (!(error instanceof CutError)) throw error
   console.error(error.message)
