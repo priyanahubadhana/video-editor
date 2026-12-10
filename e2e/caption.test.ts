@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync,
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { probeSeconds, makeClip } from '../src/testing/make-clip.ts'
-import { writeFakeModel, writeFakeTranscriber } from '../src/testing/fake-transcriber.ts'
+import { writeFakeModel, writeFakePython, writeFakeTranscriber } from '../src/testing/fake-transcriber.ts'
 import { spoken } from '../src/testing/words.ts'
 import { caption, cliPath, useTempDirs } from '../src/testing/run-cli.ts'
 
@@ -97,5 +97,21 @@ describe('caption command end to end (fake transcriber)', () => {
       'talk.cut.captioned-2.json', 'talk.cut.captioned-2.mp4', 'talk.cut.captioned-2.srt',
       'talk.cut.captioned.json', 'talk.cut.captioned.mp4', 'talk.cut.captioned.srt',
     ])
+  })
+
+  it.each([
+    ['the model is missing', (dir: string) => ({ VE_PYTHON: writeFakeTranscriber(dir, []), VE_WHISPER_MODEL: join(dir, 'nope.bin') }), 'The Whisper model file is missing'],
+    ['Python is missing', (dir: string) => ({ VE_PYTHON: join(dir, 'no-python'), VE_WHISPER_MODEL: writeFakeModel(dir) }), 'Python was not found'],
+    ['Whisper prints something that is not words', (dir: string) => ({ VE_PYTHON: writeFakePython(dir, { output: 'oops' }), VE_WHISPER_MODEL: writeFakeModel(dir) }), 'The transcriber gave an answer I cannot read'],
+  ])('exits 2 with one plain sentence, no stack trace and no files, when %s', (_what, makeEnv, sentence) => {
+    const dir = tempDir()
+    const video = makeClip(dir, 'talk.cut.mp4', [{ kind: 'tone', seconds: 1 }])
+
+    const result = caption(dir, video, makeEnv(dir))
+
+    expect(result.status).toBe(2)
+    expect(result.stderr.startsWith(sentence)).toBe(true)
+    expect(result.stderr).not.toMatch(/\bat .*\.ts:\d+/)
+    expect(existsSync(join(dir, 'out'))).toBe(false)
   })
 })
