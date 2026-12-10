@@ -30,4 +30,9 @@ describe('punchIn', () => {
     expect(punchIn(frame(scene), frame(other))).toBeUndefined()
     expect(punchIn(frame(scene), frame(scene))).toBeUndefined()
   })
+
+  it('counts a punch-out the same as a punch-in, and not a drift under 1%', () => {
+    expect(punchIn(frame(scene, 1.18), frame(scene))).toBeCloseTo(1.18, 2)
+    expect(punchIn(frame(scene), frame(scene, 1.008))).toBeUndefined()
+  })
 })
