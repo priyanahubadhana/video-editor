@@ -35,8 +35,13 @@ const matchesAt = (words: readonly Word[], at: number, fix: Fix): boolean =>
 export function applyFixes(words: readonly Word[], fixes: readonly Fix[]): Word[] {
   const result: Word[] = []
   for (let at = 0; at < words.length;) {
+    const word = words[at]
     const fix = fixes.find((candidate) => matchesAt(words, at, candidate))
-    if (fix === undefined) { result.push(words[at] as Word); at++; continue }
+    if (word === undefined || fix === undefined) {
+      if (word !== undefined) result.push(word)
+      at++
+      continue
+    }
     const matched = words.slice(at, at + fix.wrong.length)
     const first = edges((matched[0]?.text ?? '').normalize('NFC'))
     const last = edges((matched[matched.length - 1]?.text ?? '').normalize('NFC'))
@@ -48,7 +53,8 @@ export function applyFixes(words: readonly Word[], fixes: readonly Fix[]): Word[
       const same = fix.right.length === matched.length
       const to = k === fix.right.length - 1 ? spanEnd : from + (spanEnd - spanStart) * token.length / letters
       const text = `${k === 0 ? first.before : ''}${token}${k === fix.right.length - 1 && edges(token).after === '' ? last.after : ''}`
-      result.push(same ? { text, start: (matched[k] as Word).start, end: (matched[k] as Word).end } : { text, start: round(from), end: round(to) })
+      const source = same ? matched[k] : undefined
+      result.push(source === undefined ? { text, start: round(from), end: round(to) } : { text, start: source.start, end: source.end })
       from = to
     })
     at += fix.wrong.length

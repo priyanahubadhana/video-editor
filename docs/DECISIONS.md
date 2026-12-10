@@ -3,6 +3,12 @@
 One line each: date · decision · who (owner / Claude pick) · the case against.
 
 ## Decisions to review
+- 10 Dec 2026 · R1: the caption line's 0.3 s hold after its last word wins over the spec's "each line at least 0.5 s unless the next starts sooner"; a 0.5 s line would sit on screen after the speaker went quiet and read as a stuck caption · builder pick (review spec #4) · worry: a very short word flashes for less than half a second.
+- 10 Dec 2026 · R1: `edit` takes `--words` and `--fix` (passed to its caption step), which the edit spec did not list · builder pick, logged late (review: scope creep) · worry: `edit` now repeats the caption step's flags by hand.
+- 10 Dec 2026 · R1: the channel's own words ("Prompt to Product, AI, Claude, prompts") are called the 'prompts' channel term and are always given to Whisper in its prompt · builder pick, logged late · worry: a channel that changes its name needs a code change.
+- 10 Dec 2026 · R1: `edit` also saves `<base>.edited.json` next to `<base>.edited.mp4` (the claim writes both names, like the other steps) · builder pick, logged late · worry: one more file per run.
+- 10 Dec 2026 · R1: a push never spans a join (decided per speech part, then neighbours merge only when neither pushes); the short part after a pushed one keeps the pushed zoom, held · review fix · worry: none seen.
+- 10 Dec 2026 · R1: the words file is capped at 1000 characters in all and the Whisper prompt goes in on stdin; stale `captions-`/`zoom-` temp folders over a day old are removed at startup · review fix · worry: a long-running second run's folder is safe (under a day), but a run paused for over a day would lose its folder.
 - 10 Dec 2026 · Zooms 03: `<base>.edited.mp4` is a hard link to the captioned file (a copy where links fail, e.g. FAT/exFAT) · builder pick · worry: an app that edits a file in place changes both names; Explorer shows two full-size files.
 - 10 Dec 2026 · Zooms 03: `edit` imports the cut, zoom and caption steps directly instead of looking them up in the step table, and uses each step's own parse, run and format, so no logic is copied · builder pick · worry: a new step must be added to `edit` by hand.
 - 10 Dec 2026 · Zooms 03: the copy fallback is synchronous, so Ctrl+C waits for it · won't fix · worry: rare (only where links fail) and the file is small.

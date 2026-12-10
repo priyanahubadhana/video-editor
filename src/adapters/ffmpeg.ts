@@ -1,6 +1,7 @@
 import { isRecord } from '../domain/is-record.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
+import { ZOOM_TEMP_PREFIX } from './stale-temp.ts'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
@@ -166,7 +167,7 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync): Ffmpeg {
     },
     async zoom(clip, plan, output, signal) {
       // the filter text can run to many kilobytes on a long video, so it goes in a script file, not on the command line
-      const work = mkdtempSync(join(tmpdir(), 'zoom-'))
+      const work = mkdtempSync(join(tmpdir(), ZOOM_TEMP_PREFIX))
       try {
         const script = join(work, 'zoom.filter')
         writeFileSync(script, [...evenCrop(clip), zoomFilter(plan, probe(clip).fps)].join(','))

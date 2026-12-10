@@ -25,8 +25,8 @@ describe('zoom command (end to end)', () => {
     expect(result.status).toBe(0)
     expect(result.stdout).toContain('talk.cut.zoom.mp4')
     expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4', 'talk.cut.zoom.json', 'talk.cut.zoom.mp4'])
-    const saved = JSON.parse(readFileSync(join(dir, 'out/talk.cut.zoom.json'), 'utf8')) as { segments: unknown[] }
-    expect(saved.segments).toHaveLength(2)
+    const saved = JSON.parse(readFileSync(join(dir, 'out/talk.cut.zoom.json'), 'utf8')) as { stretches: unknown[] }
+    expect(saved.stretches).toHaveLength(2)
     expect(probeStreamSeconds(join(dir, 'out/talk.cut.zoom.mp4'), 'v')).toBeCloseTo(probeStreamSeconds(join(dir, 'out/talk.cut.mp4'), 'v'), 6)
     expect(existsSync(join(dir, 'out/talk.cut.zoom.partial.mp4'))).toBe(false)
   })

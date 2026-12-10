@@ -47,7 +47,8 @@ export function groupLines(words: readonly Word[], phrases: readonly string[] = 
   for (const unit of units(words, phrases, limits)) {
     const current = groups[groups.length - 1]
     const first = unit[0]
-    if (current !== undefined && first !== undefined && !breaksBetween(current[current.length - 1] as Word, first) && fits([...current, ...unit], limits)) current.push(...unit)
+    const previous = current?.at(-1)
+    if (current !== undefined && previous !== undefined && first !== undefined && !breaksBetween(previous, first) && fits([...current, ...unit], limits)) current.push(...unit)
     else groups.push([...unit])
   }
   const lines = groups.map(toLine)

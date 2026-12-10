@@ -1,4 +1,5 @@
 import { trimmedIf } from '../../domain/video-size.ts'
+import { existsSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
 import type { OutputFolder } from '../../adapters/output-folder.ts'
@@ -34,8 +35,11 @@ export interface ZoomResult {
   readonly planPath: string
 }
 
-/** Where the cut step saved the list for `video`: the same name with `.json` in place of the video's extension (talk.cut.mp4 -> talk.cut.json). */
-const listNextTo = (video: string): string => join(dirname(video), `${basename(video, extname(video))}.json`)
+/** Where the cut step saved the list for `video`: `<name>.json` (talk.cut.mp4 -> talk.cut.json), or `<name>.cut.json` next to a video that was renamed (my-edit.mp4 -> my-edit.cut.json). When neither is there, the first, so the error names it. */
+function listNextTo(video: string): string {
+  const base = join(dirname(video), basename(video, extname(video)))
+  return [`${base}.json`, `${base}.cut.json`].find((path) => existsSync(path)) ?? `${base}.json`
+}
 
 /** Reads and checks a saved cut list; a file that is not one is the owner's mistake (exit 1), not a crash. */
 function readCutList(path: string): CutList {

@@ -24,3 +24,11 @@ describe('parseVocabulary with a bad file', () => {
     }
   })
 })
+
+describe('parseVocabulary total length', () => {
+  it('fails naming the line where the words pass 1000 characters in all, since Whisper only takes a short prompt', () => {
+    const text = Array.from({ length: 30 }, (_, i) => `${String(i).padStart(2, '0')}${'x'.repeat(48)}`).join('\n')
+
+    expect(() => parseVocabulary(text, 'my-words.txt')).toThrow(/my-words\.txt line 21: .*1000 characters/)
+  })
+})

@@ -45,8 +45,7 @@ describe('caption command end to end (fake transcriber)', () => {
     expect(readFileSync(join(dir, 'out/talk.cut.captioned.srt'), 'utf8')).toBe('1\n00:00:00,000 --> 00:00:01,000\nUse the prompt\n\n')
     const saved = JSON.parse(readFileSync(join(dir, 'out/talk.cut.captioned.words.json'), 'utf8')) as { words: { text: string; filler?: boolean }[] }
     expect(saved.words.map((word) => [word.text, word.filler === true])).toEqual([['Use', false], ['Umm.', true], ['the', false], ['prompt', false]])
-    const args = JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8')) as string[]
-    expect(args[3]).toBe('Prompt to Product. AI, Claude, prompts. Matt Pocock.')
+    expect(readFileSync(join(dir, 'fake-python.stdin'), 'utf8')).toBe('Prompt to Product. AI, Claude, prompts. Matt Pocock.')
   })
 
   it('stops with exit 1 and the line number for a bad fixes file, writing nothing', () => {
