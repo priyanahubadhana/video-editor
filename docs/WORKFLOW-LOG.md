@@ -82,3 +82,6 @@ Format: step · what happened · problem → fix → did it work · severity (hi
 - Friction (low): its links to poteto-mode platform pages are dead.
 - Finding (medium): ffmpeg's flite voice pads every sentence with silence, so all three styles found the same 6 parts; styles differ only in padding and minimum silence. Synthetic speech under-tests style differences; a real recorded clip is needed.
 - Not proven by the Linux stand-in: read-only inbox chmod on Windows, flite in the owner's ffmpeg build (use `make-talk --from <clip>`), interrupt and memory checks (Linux only), Windows paths and Node install.
+
+### Push-check decision
+- Owner picked "check only the newest commit". Applied test-first on t08-guards (red: new scenario failed 145/146; green: 146/146), merged into workflow-setup, full suite 112/112. Audit note in docs/DECISIONS.md.
