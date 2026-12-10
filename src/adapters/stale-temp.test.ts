@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, utimesSync } from 'node:fs'
+import { existsSync, lutimesSync, mkdirSync, symlinkSync, writeFileSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { useTempDirs } from '../testing/run-cli.ts'
@@ -30,5 +30,19 @@ describe('removeStaleTemp', () => {
     expect(removed.sort()).toEqual(['captions-abc123', 'zoom-abc123'])
     expect([oldCaptions, oldZoom].map(existsSync)).toEqual([false, false])
     expect([recent, foreign, lookalike].map(existsSync)).toEqual([true, true, true])
+  })
+
+  it('never follows or removes a link named like ours, even one that points at an old folder with files in it', () => {
+    const root = tempDir()
+    const protectedDir = folder(tempDir(), 'precious', 30 * DAY)
+    writeFileSync(join(protectedDir, 'keep.txt'), 'owner data')
+    const link = join(root, 'captions-link')
+    symlinkSync(protectedDir, link, 'dir')
+    lutimesSync(link, NOW - 30 * DAY, NOW - 30 * DAY)
+
+    expect(removeStaleTemp(root, NOW)).toEqual([])
+
+    expect(existsSync(join(protectedDir, 'keep.txt'))).toBe(true)
+    expect(existsSync(link)).toBe(true)
   })
 })
