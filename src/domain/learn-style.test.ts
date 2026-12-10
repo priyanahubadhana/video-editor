@@ -65,3 +65,21 @@ describe('learnStyle across videos', () => {
     expect(report).toContain('Unsure (the videos disagree by more than 25%): pauses kept at cuts (0.38 s to 0.6 s).')
   })
 })
+
+describe('learnStyle with little to go on', () => {
+  it('leaves out what no video showed, so the preset takes it from normal, and says so', () => {
+    const { preset, report } = learnStyle('quiet', [video({ name: 'still.mp4' })])
+
+    expect(preset).toEqual({ id: 'quiet', version: 1, extends: 'normal' })
+    expect(report).toContain('Pauses kept at cuts: not seen (no pause at a cut), so the cut comes from normal.')
+    expect(report).toContain('Punch-in zoom at cuts: not seen, so the zoom comes from normal.')
+    expect(report).toContain('Loudness: not measured (no sound).')
+  })
+
+  it('past the built-ins, keeps the nearest one\'s ratio of shortest cut pause to padding', () => {
+    const minSilenceFor = (pause: number): number | undefined => learnStyle('mine', [video({ cutPauses: [pause] })]).preset.cut?.minSilence
+
+    // punchy cuts from 5 x its padding, calm from 3.75 x
+    expect([0.06, 0.8].map(minSilenceFor)).toEqual([0.15, 1.5])
+  })
+})
