@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { UserError } from '../domain/user-error.ts'
 import { parseWords, type Word } from '../domain/words.ts'
 
 /** The one place that listens to speech. */
@@ -19,6 +21,9 @@ export function createTranscriber(env: NodeJS.ProcessEnv): Transcriber {
   const model = resolve(REPO, env.VE_WHISPER_MODEL ?? 'models/ggml-base.en.bin')
   return {
     transcribe: (wav, signal) => new Promise((done, fail) => {
+      if (!existsSync(model)) {
+        return fail(new UserError(`The Whisper model file is missing (${model}). Download ggml-base.en.bin into the models folder, or set VE_WHISPER_MODEL to where it is.`, 2))
+      }
       const child = spawn(python, [SCRIPT, model, wav, VOCABULARY], { stdio: ['ignore', 'pipe', 'pipe'], ...(signal === undefined ? {} : { signal }) })
       let stdout = ''
       child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
