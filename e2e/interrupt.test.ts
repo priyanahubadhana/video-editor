@@ -15,7 +15,7 @@ describe('a render that is still running', () => {
 
   afterEach(() => {
     for (const child of running.splice(0)) child.kill('SIGKILL')
-    for (const pidFile of strays.splice(0)) if (existsSync(pidFile)) process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL')
+    for (const pidFile of strays.splice(0)) if (existsSync(pidFile)) try { process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL') } catch { /* already gone: the good case */ }
   })
 
   /** Starts the CLI with an ffmpeg that hangs at the final join; resolves once that join has started. */

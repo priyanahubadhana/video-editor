@@ -73,16 +73,28 @@ const spawnTool: RunTool = (tool, args) => {
   return { stdout: result.stdout, stderr: result.stderr }
 }
 
+/** How long a tool may take to exit after it is asked to stop, before it is killed outright. */
+const STOP_GRACE_MS = 5000
+
 const spawnToolAsync: RunToolAsync = (tool, args, signal) => new Promise((done, fail) => {
   const child = spawn(tool, args, { stdio: ['ignore', 'ignore', 'pipe'], ...(signal === undefined ? {} : { signal }) })
   let stderr = ''
+  let stopped = false
+  let hardKill: NodeJS.Timeout | undefined
   child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-4000) })
   child.on('error', (error) => {
-    if (error.name === 'AbortError') return fail(new CutError(`${tool} was stopped before it finished.`, 2))
+    if (error.name === 'AbortError') {
+      // Node has sent SIGTERM; the tool still holds its files, so reject only once it has exited (SIGKILL if it will not)
+      stopped = true
+      hardKill = setTimeout(() => child.kill('SIGKILL'), STOP_GRACE_MS)
+      return
+    }
     const missing = 'code' in error && error.code === 'ENOENT'
     fail(new CutError(missing ? `${tool} is not installed or not on PATH. Install ffmpeg and try again.` : `${tool} could not run: ${error.message}`, 2))
   })
   child.on('close', (status, killedBy) => {
+    clearTimeout(hardKill)
+    if (stopped) return fail(new CutError(`${tool} was stopped before it finished.`, 2))
     if (killedBy !== null) return fail(new CutError(stoppedBy(tool, killedBy), 2))
     if (status === 0) return done()
     fail(new CutError(`${tool} failed (exit ${status}):\n${stderr.trim().split('\n').slice(-5).join('\n')}`, 2))
