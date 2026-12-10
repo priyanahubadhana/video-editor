@@ -56,3 +56,8 @@ export function makeHangingJoinBin(dir: string): string {
   setTimeout(() => process.exit(1), 20000)
   return`)
 }
+
+/** A bin whose first video-encoding call (`libx264`) is killed by SIGKILL, as the out-of-memory killer would. */
+export function makeKilledRenderBin(dir: string): string {
+  return writeFakeBin(dir, "args.includes('libx264')", "  process.kill(process.pid, 'SIGKILL')")
+}

@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseCutList } from '../src/cut-list.ts'
 import { makeClip, probeStreamSeconds } from '../src/testing/make-clip.ts'
-import { cut, useTempDirs } from '../src/testing/run-cli.ts'
+import { makeKilledRenderBin } from '../src/testing/fake-ffmpeg.ts'
+import { cut, cutWithEnv, useTempDirs } from '../src/testing/run-cli.ts'
 
 describe('rendering (end to end)', () => {
   const tempDir = useTempDirs('render-e2e-')
@@ -23,5 +24,17 @@ describe('rendering (end to end)', () => {
     expect(list.parts).toHaveLength(11)
     expect(Math.abs(probeStreamSeconds(output, 'v') - list.outputSeconds)).toBeLessThan(1 / 25)
     expect(Math.abs(probeStreamSeconds(output, 'a') - list.outputSeconds)).toBeLessThan(1 / 25)
+  })
+
+  it.skipIf(process.platform === 'win32')('an ffmpeg killed by a signal is reported by the signal name, not "exit null"', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'talk.mp4', [{ kind: 'tone', seconds: 1 }, { kind: 'silence', seconds: 2 }, { kind: 'tone', seconds: 1 }])
+    const bin = makeKilledRenderBin(dir)
+
+    const result = cutWithEnv(dir, clip, { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` })
+
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('SIGKILL')
+    expect(result.stderr).not.toContain('exit null')
   })
 })
