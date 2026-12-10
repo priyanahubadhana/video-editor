@@ -2,8 +2,11 @@ import type { ZoomPlan } from '../domain/zoom-plan.ts'
 import { frameAt } from './join-frames.ts'
 import type { VideoSize } from '../domain/video-size.ts'
 
+/** How many times larger than the output the picture is scaled before the crop (and scaled back after), so the zoom can step in finer sizes. */
+const SUPERSAMPLE = 2
+
 /**
- * The ffmpeg filter text for a zoom plan, as one chain: scale the picture up (lanczos), then crop the original size back out around the focus point.
+ * The ffmpeg filter text for a zoom plan, as one chain: scale the picture up (lanczos), then crop the original size (times SUPERSAMPLE) back out around the focus point and scale that down to the original size.
  * Why scale then crop, not crop then scale: ffmpeg's crop reads its width and height once, but scale can re-read them on every frame (eval=frame),
  * so one pass can zoom by a different amount on different frames, with no extra branch per part in the graph.
  * Switches happen on frame numbers rounded from the plan's output seconds, the way the cut renderer rounds its part lengths, so zooms land on the cut's own join frames.
@@ -22,11 +25,11 @@ export function zoomFilter(plan: ZoomPlan, { size, fps }: { readonly size: Video
     return `${held ? `${segment.from - 1}` : `(${segment.from - 1}+${segment.to - segment.from}*(${eased}))`}*between(n,${first},${last})`
   }).join('+') || '0'
   const zoom = `(1+${extra})`
-  // even sizes, never under the original (the crop needs the room, and yuv420p wants even sides)
-  const scaledWidth = `(2*ceil(${size.width}*${zoom}/2))`
-  const scaledHeight = `(2*ceil(${size.height}*${zoom}/2))`
+  // The zoom steps by whole pixels of the scaled picture, so scale twice as large as the output: a step is then half as big (under 0.1% from 720 p up), and odd sizes are fine.
+  const scaledWidth = `round(${size.width * SUPERSAMPLE}*${zoom})`
+  const scaledHeight = `round(${size.height * SUPERSAMPLE}*${zoom})`
   // the crop starts focus-share of the way along the spare room, so the focus point stays where it was on screen, and the window never leaves the picture
-  const cropX = `${plan.focus.x}*(${scaledWidth}-${size.width})`
-  const cropY = `${plan.focus.y}*(${scaledHeight}-${size.height})`
-  return `scale=w='${scaledWidth}':h='${scaledHeight}':eval=frame:flags=lanczos,crop=${size.width}:${size.height}:x='${cropX}':y='${cropY}'`
+  const cropX = `${plan.focus.x}*(${scaledWidth}-${size.width * SUPERSAMPLE})`
+  const cropY = `${plan.focus.y}*(${scaledHeight}-${size.height * SUPERSAMPLE})`
+  return `scale=w='${scaledWidth}':h='${scaledHeight}':eval=frame:flags=lanczos,crop=${size.width * SUPERSAMPLE}:${size.height * SUPERSAMPLE}:x='${cropX}':y='${cropY}',scale=${size.width}:${size.height}:flags=lanczos,setsar=1`
 }

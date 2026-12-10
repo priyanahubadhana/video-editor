@@ -112,12 +112,12 @@ describe('zoom render with real ffmpeg', () => {
   })
 
   it('changes the zoom by at most 0.1% between neighbouring frames inside a push, on a 1280x720 picture', () => {
-    const plan = planZoom(partsOf(2, 12), { strength: 1.12, focus: { x: 0.5, y: 0.4 } })
+    const plan = planZoom(partsOf(2, 6.4), { strength: 1.12, focus: { x: 0.5, y: 0.4 } })
 
-    const sizes = scaledSizes(plan, { width: 1280, height: 720 }, 25, 14)
+    const sizes = scaledSizes(plan, { width: 1280, height: 720 }, 25, 8.4)
 
     const push = sizes.slice(51) // the push starts on frame 50 (the join); compare frames inside it
-    expect(push).toHaveLength(299)
+    expect(push).toHaveLength(159)
     const steps = push.slice(1).flatMap((size, i) => [Math.abs(size.width / (push[i]?.width ?? NaN) - 1), Math.abs(size.height / (push[i]?.height ?? NaN) - 1)])
     expect(Math.max(...steps)).toBeLessThanOrEqual(0.001)
   })
