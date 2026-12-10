@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { otherFrame, sceneFrame } from '../testing/punch-frames.ts'
+import { barsFrame, otherFrame, sceneFrame } from '../testing/punch-frames.ts'
 import { punchIn } from './punch-in.ts'
 
 describe('punchIn', () => {
@@ -15,5 +15,10 @@ describe('punchIn', () => {
   it('counts a punch-out the same as a punch-in, and not a drift under 1%', () => {
     expect(punchIn(sceneFrame(1.18), sceneFrame())).toBeCloseTo(1.18, 2)
     expect(punchIn(sceneFrame(), sceneFrame(1.008))).toBeUndefined()
+  })
+
+  it('reads a small punch-in on sharp edges to a tenth of a percent', () => {
+    // bars with hard edges, as in a real reference; sampling every other pixel read 6% as 6.8% here
+    expect(Math.abs((punchIn(barsFrame(), barsFrame(1.06)) ?? NaN) - 1.06)).toBeLessThan(0.002)
   })
 })

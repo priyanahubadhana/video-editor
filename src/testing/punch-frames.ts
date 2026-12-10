@@ -26,3 +26,6 @@ export const sceneFrame = (strength = 1, focus = { x: 0.5, y: 0.4 }): GreyFrame 
 
 /** A picture nothing like the scene. */
 export const otherFrame = (): GreyFrame => draw(OTHER, 1, { x: 0.5, y: 0.5 })
+
+/** Upright bars of flat colour with hard edges (like a test card), `strength` times closer around the default focus. */
+export const barsFrame = (strength = 1): GreyFrame => draw((x, y) => ([30, 220, 90, 160, 250, 10, 120][Math.min(6, Math.max(0, Math.floor(x * 7)))] ?? 0) + (y > 0.7 ? 5 : 0), strength, { x: 0.5, y: 0.4 })
