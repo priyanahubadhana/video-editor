@@ -55,4 +55,16 @@ describe('cut command safety (end to end)', () => {
     expect(result.stderr).not.toContain('    at ')
     expect(existsSync(join(dir, 'out'))).toBe(false)
   })
+
+  it('an all-silent clip exits 1 with a plain message and writes nothing', () => {
+    const dir = tempDir()
+    const clip = makeClip(dir, 'quiet.mp4', [{ kind: 'silence', seconds: 3 }])
+
+    const result = cut(dir, clip)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('only silence')
+    expect(result.stderr).not.toContain('    at ')
+    expect(existsSync(join(dir, 'out'))).toBe(false)
+  })
 })
