@@ -86,6 +86,13 @@ describe('learnStyle with little to go on', () => {
     expect(report).toContain('Loudness: not measured (no sound).')
   })
 
+  it('marks a number no video showed as unsure, never as learned', () => {
+    const { report } = learnStyle('quiet', [video({ name: 'still.mp4' })])
+
+    expect(report).toContain("Unsure, not learned (no video showed them, so these are normal's own numbers, not yours): pauses kept at cuts, punch-in zoom.")
+    expect(report).not.toContain('Unsure: none')
+  })
+
   it('past the built-ins, keeps the nearest one\'s ratio of shortest cut pause to padding', () => {
     const minSilenceFor = (pause: number): number | undefined => learnStyle('mine', [video({ cutPauses: [pause] })]).preset.cut?.minSilence
 
