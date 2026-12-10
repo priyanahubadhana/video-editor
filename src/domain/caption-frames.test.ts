@@ -9,4 +9,8 @@ describe('readCaption', () => {
     expect(caption === undefined ? undefined : { middle: (caption.top + caption.bottom) / 2 / 540, box: caption.box, text: caption.text })
       .toEqual({ middle: expect.closeTo(0.83, 2) as number, box: CREAM, text: INK })
   })
+  it('reads how tall the letters stand, from their top to the line they sit on', () => {
+    expect(readCaption(captionFrame({ capPx: 25 }))?.capPx).toBe(25)
+    expect(readCaption(captionFrame({ capPx: 40 }))?.capPx).toBe(40)
+  })
 })
