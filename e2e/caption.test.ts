@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { probeSeconds, makeClip } from '../src/testing/make-clip.ts'
@@ -29,5 +30,22 @@ describe('caption command end to end (fake transcriber)', () => {
       '1\n00:00:00,000 --> 00:00:01,000\nHey everyone, welcome\n\n2\n00:00:01,050 --> 00:00:01,550\nback.\n\n')
     expect(result.stdout).toContain('Captioned 4 words in 2 lines')
     expect(existsSync(join(dir, 'out/talk.cut.captioned.json'))).toBe(true)
+  })
+
+  it('leaves the input video exactly as it was (checksum and timestamp), also when it sits in inbox/, and writes only to --out', () => {
+    const { dir, video, env } = setup()
+    const inbox = join(dir, 'inbox')
+    mkdirSync(inbox)
+    const raw = join(inbox, 'talk.mp4')
+    renameSync(video, raw)
+    const before = { sum: createHash('sha256').update(readFileSync(raw)).digest('hex'), mtime: statSync(raw).mtimeMs }
+
+    const result = caption(dir, raw, env, '--out', 'edits')
+
+    expect(result.status, result.stderr).toBe(0)
+    expect({ sum: createHash('sha256').update(readFileSync(raw)).digest('hex'), mtime: statSync(raw).mtimeMs }).toEqual(before)
+    expect(readdirSync(inbox)).toEqual(['talk.mp4'])
+    expect(readdirSync(join(dir, 'edits')).sort()).toEqual(['talk.captioned.json', 'talk.captioned.mp4', 'talk.captioned.srt'])
+    expect(existsSync(join(dir, 'out'))).toBe(false)
   })
 })
