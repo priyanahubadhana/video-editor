@@ -1,4 +1,6 @@
 import type { Ffmpeg } from '../adapters/ffmpeg.ts'
+import type { Transcriber } from '../adapters/whisper.ts'
+import type { Word } from '../domain/words.ts'
 import type { OutputFolder } from '../adapters/output-folder.ts'
 
 /** A fake Ffmpeg: a 4 s, 25 fps clip with a 2 s silence in the middle, unless overridden. */
@@ -35,4 +37,9 @@ export function fakeOutputFolder<Saved = unknown>(): OutputFolder & { readonly e
       }
     },
   }
+}
+
+/** A fake Transcriber that hears exactly these words. */
+export function fakeTranscriber(words: readonly Word[]): Transcriber {
+  return { transcribe: async () => [...words] }
 }
