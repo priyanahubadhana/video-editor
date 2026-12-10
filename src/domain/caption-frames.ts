@@ -142,5 +142,18 @@ export function readCaption(frame: RgbFrame): FrameCaption | undefined {
     const box = readBox(frame, region, mean(frame, region.pixels), inRegion)
     if (box !== undefined) boxes.push(box)
   }
-  return boxes.reduce<FrameCaption | undefined>((best, box) => (best === undefined || (box.right - box.left) * (box.bottom - box.top) > (best.right - best.left) * (best.bottom - best.top) ? box : best), undefined)
+  const area = (box: FrameCaption): number => (box.right - box.left) * (box.bottom - box.top)
+  const biggest = boxes.reduce<FrameCaption | undefined>((best, box) => (best === undefined || area(box) > area(best) ? box : best), undefined)
+  if (biggest === undefined) return undefined
+  // a wrapped caption: another box of the same colour just above or below
+  const boxHeight = biggest.bottom - biggest.top + 1
+  const partner = boxes.find((box) => box !== biggest && near(box.box, biggest.box, FLAT)
+    && (Math.abs(box.top - biggest.bottom) <= boxHeight / 2 || Math.abs(biggest.top - box.bottom) <= boxHeight / 2))
+  if (partner === undefined) return biggest
+  return {
+    ...biggest,
+    top: Math.min(biggest.top, partner.top), bottom: Math.max(biggest.bottom, partner.bottom),
+    left: Math.min(biggest.left, partner.left), right: Math.max(biggest.right, partner.right),
+    words: biggest.words + partner.words,
+  }
 }
