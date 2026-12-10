@@ -1,12 +1,41 @@
 #!/bin/sh
-# Push guard: never push to main; typecheck and tests must pass first.
+# Push guard: never push to main; typecheck and tests must pass on the newest commit of each pushed branch.
+# Only the tip is checked (owner pick, 10 Dec 2026), so test-first "red" commits below a green tip can be pushed.
+# The check runs in a temporary detached worktree of that commit, so uncommitted work
+# in the working folder is neither tested nor touched.
 # Install once: git config core.hooksPath .githooks
-while read local_ref local_sha remote_ref remote_sha; do
+ROOT=$(git rev-parse --show-toplevel) || exit 1
+ZERO=0000000000000000000000000000000000000000
+SHAS=""
+while read -r local_ref local_sha remote_ref remote_sha; do
   case "$remote_ref" in
     refs/heads/main) echo "PUSH BLOCKED by the push guard: pushing to main. Open a pull request." >&2; exit 1;;
   esac
+  [ "$local_sha" = "$ZERO" ] && continue
+  # Only the tip of each pushed branch is checked; a skip marker counts only on that tip.
+  case " $SHAS " in *" $local_sha "*) ;; *) SHAS="$SHAS $local_sha";; esac
 done
-if git log -1 --format=%B | grep -q '^push-guard-skip: \([^ ]* \)\{4,\}'; then exit 0; fi
-npm run -s typecheck >/dev/null 2>&1 || { echo "PUSH BLOCKED by the push guard: typecheck. Run: npm run typecheck" >&2; exit 1; }
-npm test --silent >/dev/null 2>&1 || { echo "PUSH BLOCKED by the push guard: tests. Run: npm test" >&2; exit 1; }
+
+TMP=""
+cleanup() { [ -n "$TMP" ] && git worktree remove --force "$TMP" >/dev/null 2>&1; }
+trap cleanup EXIT INT TERM
+
+for sha in $SHAS; do
+  # The skip marker is read from the tip commit itself: a marker lower down never covers it.
+  if git log -1 --format=%B "$sha" | grep -q '^push-guard-skip: \([^ ]* \)\{4,\}'; then continue; fi
+  TMP=$(mktemp -d) || exit 1
+  git worktree add -q --detach "$TMP" "$sha" >/dev/null 2>&1 || { echo "PUSH BLOCKED by the push guard: cannot check out $sha" >&2; exit 1; }
+  [ -d "$ROOT/node_modules" ] && ln -s "$ROOT/node_modules" "$TMP/node_modules"
+  OUT="$TMP/.push-guard.log"
+  for step in "typecheck:npm run -s typecheck" "tests:npm test --silent"; do
+    name=${step%%:*}; cmd=${step#*:}
+    if ! (cd "$TMP" && $cmd >"$OUT" 2>&1); then
+      echo "PUSH BLOCKED by the push guard: $name on commit $(git rev-parse --short "$sha"). Last lines:" >&2
+      tail -n 25 "$OUT" >&2
+      echo "Fix it and commit, then push again (uncommitted changes are not tested)." >&2
+      exit 1
+    fi
+  done
+  cleanup; TMP=""
+done
 exit 0

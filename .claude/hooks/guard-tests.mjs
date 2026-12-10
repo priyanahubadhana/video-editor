@@ -7,13 +7,13 @@
 // Deleting a test file through Bash needs the same comment inside the command text.
 // Edit|Write|MultiEdit are wired in settings.json; the Bash branch works once a Bash matcher points here.
 import { existsSync, readFileSync } from 'node:fs'
-import { input } from './lib.mjs'
+import { input, commands, git } from './lib.mjs'
 
 const d = input()
 const t = d.tool_input || {}
 
 const testPathRe =
-  /(^|[\\/])e2e[\\/]|\.(spec|test)\.[cm]?[jt]sx?(\b|$)|(playwright|vitest)\.config\.[cm]?[jt]s/
+  /(^|[\\/])e2e[\\/]|(^|[\\/])src[\\/]testing[\\/]|\.(spec|test)\.[cm]?[jt]sx?(\b|$)|(playwright|vitest)\.config\.[cm]?[jt]s/
 const reasonRe = /test-guard-reason:\s*((?:[^\s*/]+\s+){4}[^\s*/]+)/
 const hasReason = (s) => reasonRe.test(s || '')
 const fail = (msg) => {
@@ -27,15 +27,53 @@ const fail = (msg) => {
 
 if (d.tool_name === 'Bash') {
   const c = String(t.command || '')
-  // Sandbox round 2: also moves, empties, in-place edits and roll-backs of tests.
-  const del =
-    /(^|[\s;&|(])(rm|unlink|del|erase|rmdir|Remove-Item|ri|mv|move|truncate)(\s|$)|git\s+(rm|mv)\b|\s-delete\b|\bsed\b[^|;&]*\s-i|\bperl\b[^|;&]*\s-i|git\s+(checkout|restore)\b[^|;&]*\s--?\s|>\s*[^\s|;&]*(\.(spec|test)\.[cm]?[jt]sx?|e2e\/)/i.test(
-      c,
-    )
-  const touchesTests =
-    testPathRe.test(c) || /\b(e2e|tests?)\/?(\s|$)|\*\.(spec|test)\b/.test(c)
-  if (del && touchesTests && !hasReason(c))
-    fail('this command deletes, moves, empties, rolls back or rewrites a test file.')
+  // A word that names a test file or folder. Scratch output (.scratch-out/) is never a test.
+  const isTest = (x) => {
+    const f = String(x).replace(/\\/g, '/').replace(/^(\.\/)+/, '')
+    if (/^\.scratch-out(\/|$)/.test(f)) return false
+    return testPathRe.test(f) || /(^|\/)(e2e|tests?)\/?$/.test(f) || /\*\.(spec|test)\b/.test(f)
+  }
+  const root = process.env.CLAUDE_PROJECT_DIR || d.cwd || process.cwd()
+  const exists = (f) => [root, d.cwd, process.cwd()].some((b) => b && existsSync(`${String(b).replace(/\\/g, '/')}/${f}`)) || existsSync(f)
+  const GONE = /^(rm|unlink|del|erase|rmdir|rd|remove-item|ri|mv|move|truncate|shred)$/
+  const bad = commands(c).some(({ w }) => {
+    if (!w.length) return false
+    const c0 = w[0].replace(/\\/g, '/').split('/').pop().toLowerCase().replace(/\.exe$/, '')
+    const rest = w.slice(1)
+    const anyTest = rest.some(isTest)
+    // mv of non-test files that happen to live under e2e/ (fixtures) is fine.
+    const strict = (x) => isTest(x) && (/\.(spec|test)\.|(playwright|vitest)\.config|src\/testing\//.test(String(x).replace(/\\/g, '/')) || !/\.[a-z0-9]+$/i.test(x))
+    if (/^(mv|move)$/.test(c0) ? rest.some(strict) : GONE.test(c0) && anyTest) return true
+    // Copying over a test (cp /dev/null x.test.ts): the destination is the last word.
+    // Copying a test to a NEW file (a template) is fine; over an existing one, or from a non-test, is not.
+    if (/^(cp|copy|install|rsync|ln)$/.test(c0)) {
+      const plain = rest.filter((x) => !x.startsWith('-'))
+      const ti = rest.findIndex((x) => x === '-t' || /^--target-directory(=|$)/.test(x))
+      const dest = ti >= 0 ? (rest[ti].includes('=') ? rest[ti].split('=').slice(1).join('=') : rest[ti + 1]) : plain[plain.length - 1]
+      if (dest && isTest(dest)) {
+        const fromTest = plain.length >= 2 && plain.slice(0, -1).every(isTest)
+        if (!(c0 === 'cp' && ti < 0 && fromTest && !exists(dest))) return true
+      }
+    }
+    if (c0 === 'tee' && anyTest) return true
+    if (c0 === 'dd' && rest.some((x) => /^of=/.test(x) && isTest(x.slice(3)))) return true
+    if (/^(sed|perl)$/.test(c0) && rest.some((x) => /^-[a-z]*i/.test(x)) && anyTest) return true
+    if (c0 === 'find' && anyTest && rest.some((x) => /^-(delete|exec|execdir)$/.test(x))) return true
+    const g = git(w)
+    if (g && /^(rm|mv)$/.test(g.sub) && g.args.some(isTest)) return true
+    // Roll-backs: checkout/restore of a test with or without `--`.
+    // (`checkout -b feature/tests` names a branch; `restore --staged` only unstages.)
+    const ga = g ? g.args : []
+    const creates = ga.some((x) => /^(-[a-z]*[bBc]|--orphan|--track)$/.test(x))
+    const unstage = g && g.sub === 'restore' && ga.some((x) => /^(--staged|-[a-z]*S[a-z]*)$/.test(x)) && !ga.some((x) => /^(--worktree|-[a-z]*W[a-z]*)$/.test(x))
+    if (g && /^(checkout|restore)$/.test(g.sub) && !creates && !unstage && ga.some(isTest)) return true
+    // Redirects: > x.test.ts, >> e2e/x.
+    return w.some((x, i) => {
+      const m = x.match(/^\d*>>?(.*)$/)
+      return !!m && isTest((m[1] || w[i + 1] || '').trim())
+    })
+  })
+  if (bad && !hasReason(c)) fail('this command deletes, moves, empties, rolls back or rewrites a test file.')
   process.exit(0)
 }
 
@@ -131,7 +169,7 @@ for (const w of ['grepInvert', 'testIgnore']) {
 }
 // Sandbox round 2: weaker matchers, early returns, fewer files run.
 const strongRe = /\.(toBe|toEqual|toStrictEqual|toHaveText|toHaveCount|toHaveLength|toHaveBeenCalledWith|toMatchObject|toContain|toHaveValue|toHaveAttribute)\s*\(/g
-const weakRe = /\.(toBeTruthy|toBeDefined|toBeFalsy|not\.toBeNull|toBeVisible)\s*\(\s*\)/g
+const weakRe = /\.(toBeTruthy|toBeDefined|toBeFalsy|not\.toBeNull|toBeVisible)\s*\(\s*\)|\.(toBeGreaterThan|toBeGreaterThanOrEqual|toBeLessThan|toBeLessThanOrEqual|toBeInstanceOf|toBeTypeOf)\s*\(|\bexpect\.(anything|any)\s*\(/g
 if (
   count(after, strongRe) < count(before, strongRe) &&
   count(after, weakRe) > count(before, weakRe) &&
