@@ -2,6 +2,7 @@ import { command, type CommandTable } from './step.ts'
 import { captionStep } from './caption/caption-step.ts'
 import { cutStep } from './cut/cut-step.ts'
 import { editStep } from './edit/edit-step.ts'
+import { compareStep } from './compare/compare-step.ts'
 import { learnStep } from './learn/learn-step.ts'
 import { zoomStep } from './zoom/zoom-step.ts'
 
@@ -12,4 +13,5 @@ export const STEPS: CommandTable = {
   caption: command(captionStep),
   edit: command(editStep),
   learn: command(learnStep),
+  compare: command(compareStep),
 }

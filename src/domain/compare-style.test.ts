@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest'
+import type { CaptionsSeen } from './caption-frames.ts'
+import type { VideoMeasures } from './learn-style.ts'
+import { CALM_STYLE } from './style.ts'
+import { compare, compareText } from './compare-style.ts'
+
+/** A 30 s video with three cuts and nothing else seen, with the given pauses kept at its cuts. */
+const video = (cutPauses: readonly number[]): VideoMeasures => ({ name: 'mine.mp4', seconds: 30, cutPauses, shotChanges: 3, punches: [] })
+
+/** The brand kit's own caption look as seen in a landscape video (box #F7F0E1, text #1B1F2E, 72 px of 1080 high, 83% down, 3 words), with changes. */
+const seenCaptions = (changes: Partial<CaptionsSeen> = {}): CaptionsSeen => ({
+  layout: 'landscape', centerY: 0.83, size: 72 / 1080, box: { r: 247, g: 240, b: 225 }, text: { r: 27, g: 31, b: 46 }, wordsPerLine: 3, ...changes,
+})
+
+describe('compare', () => {
+  it('says a video that keeps longer pauses than the style "pauses a bit long"', () => {
+    const { rows } = compare(video([0.5, 0.5, 0.5]), CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'pause kept at a cut')).toMatchObject({ style: '0.4 s', video: '0.5 s', verdict: 'pauses a bit long' })
+  })
+
+  it('says "pauses much shorter" for a video that keeps far shorter pauses than the style', () => {
+    const { rows } = compare(video([0.12, 0.12, 0.12]), CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'pause kept at a cut')?.verdict).toBe('pauses much shorter')
+  })
+
+  it('says "zoom a bit big" for punch-ins somewhat closer than the style\'s', () => {
+    const { rows } = compare({ ...video([0.4]), punches: [1.08, 1.08] }, CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'punch-in zoom')).toMatchObject({ style: '6% closer', video: '8% closer', verdict: 'zoom a bit big' })
+  })
+
+  it('calls no zoom close to a style that has no zoom', () => {
+    const { rows } = compare({ ...video([0.4]), punches: [1] }, { ...CALM_STYLE, zoom: { strength: 1 } })
+
+    expect(rows.find((row) => row.what === 'punch-in zoom')).toMatchObject({ verdict: 'close', closeness: 1 })
+  })
+
+  it('says "captions higher" for captions sitting above where the style puts them', () => {
+    const { rows } = compare({ ...video([0.4]), captions: seenCaptions({ centerY: 0.75 }) }, CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'caption height')).toMatchObject({ style: '83% down', video: '75% down', verdict: 'captions higher' })
+  })
+
+  it('says "captions a bit big" for text larger than the style\'s', () => {
+    const { rows } = compare({ ...video([0.4]), captions: seenCaptions({ size: 100 / 1080 }) }, CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'caption size')).toMatchObject({ style: '72 px', video: '100 px', verdict: 'captions a bit big' })
+  })
+
+  it('says the "caption box colour differs" when the box is a different colour from the style\'s', () => {
+    const { rows } = compare({ ...video([0.4]), captions: seenCaptions({ box: { r: 27, g: 31, b: 46 } }) }, CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'caption box colour')).toMatchObject({ style: '#F7F0E1', video: '#1B1F2E', verdict: 'caption box colour differs' })
+  })
+
+  it('says the "caption text colour differs" when the text is a different colour from the style\'s', () => {
+    const { rows } = compare({ ...video([0.4]), captions: seenCaptions({ text: { r: 255, g: 255, b: 255 } }) }, CALM_STYLE)
+
+    expect(rows.find((row) => row.what === 'caption text colour')).toMatchObject({ style: '#1B1F2E', video: '#FFFFFF', verdict: 'caption text colour differs' })
+  })
+
+  it('scores a video that matches the style on every field 100, and each field close', () => {
+    const matching: VideoMeasures = { ...video([0.4, 0.4]), punches: [1.06], captions: seenCaptions() }
+
+    const { rows, score } = compare(matching, CALM_STYLE)
+
+    expect(rows.map((row) => row.verdict)).toEqual(['close', 'close', 'close', 'close', 'close', 'close'])
+    expect(score).toBe(100)
+  })
+
+  it('shows fields that could not be measured as "not seen" and leaves them out of the score', () => {
+    const { rows, score } = compare({ ...video([]), punches: [1.06] }, CALM_STYLE)
+
+    expect(rows.map((row) => [row.what, row.video])).toEqual([
+      ['pause kept at a cut', 'not seen'], ['punch-in zoom', '6% closer'], ['caption height', 'not seen'], ['caption size', 'not seen'], ['caption box colour', 'not seen'], ['caption text colour', 'not seen'],
+    ])
+    expect(score).toBe(100)
+  })
+
+  it('gives no score when nothing could be measured', () => {
+    expect(compare(video([]), CALM_STYLE).score).toBeUndefined()
+  })
+})
+
+describe('compareText', () => {
+  it('prints the score and one aligned line per field', () => {
+    const comparison = compare({ ...video([0.5]), punches: [1.06] }, CALM_STYLE)
+
+    expect(compareText('mine.mp4', 'calm', comparison).split('\n')).toEqual([
+      'mine.mp4 against calm: 89 out of 100',
+      '',
+      'What                 Style      This video  Verdict',
+      'pause kept at a cut  0.4 s      0.5 s       pauses a bit long',
+      'punch-in zoom        6% closer  6% closer   close',
+      'caption height       83% down   not seen    not seen',
+      'caption size         72 px      not seen    not seen',
+      'caption box colour   #F7F0E1    not seen    not seen',
+      'caption text colour  #1B1F2E    not seen    not seen',
+    ])
+  })
+})
