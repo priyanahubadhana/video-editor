@@ -7,10 +7,20 @@ if (command !== 'cut' || clip === undefined) {
   console.error('Usage: node src/cli.ts cut <clip> [--style calm|normal|punchy] [--noise <dB>] [--out <folder>]')
   process.exit(1)
 }
-const FLAGS = ['--style', '--noise', '--out']
-for (const option of options.filter((_, i) => i % 2 === 0)) {
-  if (!FLAGS.includes(option)) {
-    console.error(`Unknown option "${option}". Valid flags: ${FLAGS.join(', ')}`)
+const NEEDS = {
+  '--style': `--style needs a style name: ${Object.keys(CUT_STYLES).join(', ')}`,
+  '--noise': '--noise needs a number in dB, for example --noise -30',
+  '--out': '--out needs a folder, for example --out edits',
+} as const
+for (let i = 0; i < options.length; i += 2) {
+  const option = options[i] ?? ''
+  if (!(option in NEEDS)) {
+    console.error(`Unknown option "${option}". Valid flags: ${Object.keys(NEEDS).join(', ')}`)
+    process.exit(1)
+  }
+  const value = options[i + 1]
+  if (value === undefined || value.startsWith('--')) {
+    console.error(NEEDS[option as keyof typeof NEEDS])
     process.exit(1)
   }
 }
