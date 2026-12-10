@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from 'node:fs'
+import { lstatSync, readdirSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import type { SkippedVideo } from '../domain/learn-style.ts'
 import { UserError } from '../domain/user-error.ts'
@@ -8,9 +8,13 @@ const VIDEO = ['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi']
 /** The videos in a folder, by name, and the ones it had to skip (a link to a file that is gone, a file it may not read). */
 export interface VideoFolder { readonly videos: string[]; readonly skipped: SkippedVideo[] }
 
-/** Why a video-named entry cannot be used, or undefined when it is a file to read, or 'folder' for a sub-folder (left out without a word). */
+/** Why a video-named entry cannot be used, or undefined when it is a file to read, or 'folder' for a sub-folder (left out without a word; a link to a folder is named). */
 function problemWith(path: string): string | 'folder' | undefined {
-  try { return statSync(path).isFile() ? undefined : 'folder' } catch (error) {
+  try {
+    const target = statSync(path)
+    if (target.isFile()) return undefined
+    return target.isDirectory() && lstatSync(path).isSymbolicLink() ? 'a link to a folder, not a video' : 'folder'
+  } catch (error) {
     const code = error instanceof Error && 'code' in error ? error.code : undefined
     return code === 'ENOENT' ? 'a link to a file that is not there' : code === 'ELOOP' ? 'a link that points back to itself' : 'I am not allowed to read it'
   }
