@@ -1,3 +1,4 @@
+import type { CaptionsSeen } from './caption-frames.ts'
 import { MAX_ZOOM_STRENGTH } from './zoom-plan.ts'
 import { DEFAULT_STYLE, STYLES, STYLE_PRESET_VERSION, type CutNumbers, type Style } from './style.ts'
 
@@ -16,6 +17,8 @@ export interface VideoMeasures {
   readonly words?: number
   /** Integrated loudness, LUFS; absent when there is no audio. */
   readonly lufs?: number
+  /** The caption look; absent when no captions were seen. */
+  readonly captions?: CaptionsSeen
 }
 
 /** A reference video that was left out, and why, in plain words. */
@@ -28,6 +31,17 @@ export interface LearnedPreset {
   readonly extends: string
   readonly cut?: { readonly minSilence: number; readonly padding: number }
   readonly zoom?: { readonly strength: number }
+  readonly caption?: LearnedCaption
+}
+
+/** A caption layout as learned: where the caption sits, its text size on the layout's own frame (1080 high landscape, 1920 high Shorts) and its words at a time. */
+export interface LearnedLayout { readonly sizePx: number; readonly centerY: number; readonly limits: { readonly maxWords: number } }
+
+/** The caption look as learned: the colours (the spoken word takes the text colour) and each layout that was seen. */
+export interface LearnedCaption {
+  readonly colours: { readonly pill: string; readonly ink: string; readonly active: string }
+  readonly landscape?: LearnedLayout
+  readonly shorts?: LearnedLayout
 }
 
 /** A learned style: the preset to save as JSON, and the plain-words report card. */

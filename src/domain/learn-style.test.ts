@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { learnStyle, type VideoMeasures } from './learn-style.ts'
 import { parseStyle } from './style.ts'
+import type { CaptionsSeen } from './caption-frames.ts'
 
 /** One reference video's measures: 60 s, no cuts seen, unless overridden. */
 const video = (overrides: Partial<VideoMeasures> = {}): VideoMeasures => ({ name: 'a.mp4', seconds: 60, cutPauses: [], shotChanges: 0, punches: [], ...overrides })
@@ -120,5 +121,19 @@ describe('learnStyle with little to go on', () => {
     const { report } = learnStyle('mine', [video({ name: 'a.mp4' })], [{ name: 'gone.mp4', reason: 'a link to a file that is not there' }, { name: 'broken.mp4', reason: 'not a video I can read' }])
 
     expect(report).toContain('Skipped: gone.mp4 (a link to a file that is not there), broken.mp4 (not a video I can read).')
+  })
+})
+
+/** Landscape captions as the brand kit draws them: 72 px on a 1080-high frame, at 83%, 3 words, ink on cream; unless overridden. */
+const captions = (overrides: Partial<CaptionsSeen> = {}): CaptionsSeen => ({
+  layout: 'landscape', centerY: 0.83, size: 72 / 1080, box: { r: 247, g: 240, b: 225 }, text: { r: 27, g: 31, b: 46 }, wordsPerLine: 3, ...overrides,
+})
+
+describe('learnStyle captions', () => {
+  it('learns the caption colours and the landscape layout, in a preset the editor reads; the spoken word takes the text colour', () => {
+    const { preset } = learnStyle('mine', [video({ captions: captions({ centerY: 0.7, box: { r: 30, g: 30, b: 36 }, text: { r: 255, g: 255, b: 255 } }) })])
+
+    expect(preset.caption).toEqual({ colours: { pill: '#1E1E24', ink: '#FFFFFF', active: '#FFFFFF' }, landscape: { sizePx: 72, centerY: 0.7, limits: { maxWords: 3 } } })
+    expect(parseStyle(JSON.stringify(preset), 'style.json').caption.landscape).toMatchObject({ sizePx: 72, centerY: 0.7, limits: { maxWords: 3 } })
   })
 })
