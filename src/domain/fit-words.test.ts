@@ -20,20 +20,20 @@ describe('fitWordsToSpeech', () => {
     expect(fitted).toEqual([{ text: 'Umm', start: 1, end: 1.2 }])
   })
 
-  it('moves a word that lies wholly inside a silence to the nearest speech, keeping its length', () => {
+  it('moves a word that lies wholly inside a silence to the end of the speech it trails, with a length from its letters', () => {
     const words = [{ text: 'Product.', start: 3.9, end: 4.4 }]
 
     const fitted = fitWordsToSpeech(words, [{ start: 3.2, end: 8 }], 8)
 
-    expect(fitted).toEqual([{ text: 'Product.', start: 2.7, end: 3.2 }])
+    expect(fitted).toEqual([{ text: 'Product.', start: 2.64, end: 3.2 }])
   })
 
-  it('moves a word that lies wholly in a silence before the speech to the start of that speech', () => {
+  it('moves a word that lies in a silence before any speech to the start of the first speech', () => {
     const words = [{ text: 'Umm', start: 0.2, end: 0.6 }]
 
     const fitted = fitWordsToSpeech(words, [{ start: 0, end: 1 }], 3)
 
-    expect(fitted).toEqual([{ text: 'Umm', start: 1, end: 1.4 }])
+    expect(fitted).toEqual([{ text: 'Umm', start: 1, end: 1.21 }])
   })
 
   it('shares the time between words that were squeezed into the same speech, in order and without overlap (gapless whisper-style input)', () => {

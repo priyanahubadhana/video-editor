@@ -15,21 +15,32 @@ function speechParts(silences: readonly Silence[], clipSeconds: number): SpeechP
 
 const round = (seconds: number): number => Math.round(seconds * 1e6) / 1e6
 
-/** How far a word is from a stretch of speech (0 when they overlap). */
-const distance = (word: Word, part: SpeechPart): number => Math.max(0, word.start - part.end, part.start - word.end)
+/** Overlap in seconds between a word and a stretch of speech. */
+const overlap = (word: Word, part: SpeechPart): number => Math.min(word.end, part.end) - Math.max(word.start, part.start)
 
-/** Fits one word into the speech: cut to the edges of the speech it overlaps, or, when it lies wholly in a silence, moved (keeping its length) to the nearest speech. */
+/** Whisper stretches a sentence's last word up to the next speech, so a word that only touches speech this much (seconds) is not in it. */
+const TOUCH = 0.1
+/** How long a word that lost its time is given, per letter, at least. */
+const SECONDS_PER_LETTER = 0.07
+const SHORTEST_WORD = 0.12
+
+/**
+ * Fits one word into the speech. A word in speech is cut to the edges of the speech it overlaps. A word that only lies in silence
+ * (or just touches speech) trails the speech before it, as whisper stretches words forward: it is moved to the end of that speech,
+ * or to the start of the first speech when none comes before; its length is estimated from its letters, as its own is bogus.
+ */
 function fitWord(word: Word, parts: readonly SpeechPart[]): Word {
-  const overlapping = parts.filter((part) => part.start < word.end && part.end > word.start)
-  const first = overlapping[0]
-  const last = overlapping[overlapping.length - 1]
+  const inside = parts.filter((part) => overlap(word, part) >= Math.min(TOUCH, (word.end - word.start) / 2))
+  const first = inside[0]
+  const last = inside[inside.length - 1]
   if (first !== undefined && last !== undefined) return { ...word, start: Math.max(word.start, first.start), end: Math.min(word.end, last.end) }
-  const nearest = parts.reduce<SpeechPart | undefined>((best, part) => (best === undefined || distance(word, part) < distance(word, best) ? part : best), undefined)
-  if (nearest === undefined) return word
-  const length = Math.min(word.end - word.start, nearest.end - nearest.start)
-  return word.start >= nearest.end
-    ? { ...word, start: round(nearest.end - length), end: nearest.end }
-    : { ...word, start: nearest.start, end: round(nearest.start + length) }
+  const before = parts.filter((part) => part.start <= word.start).pop()
+  const home = before ?? parts[0]
+  if (home === undefined) return word
+  const length = Math.min(Math.max(SHORTEST_WORD, word.text.length * SECONDS_PER_LETTER), home.end - home.start)
+  return before === undefined
+    ? { ...word, start: home.start, end: round(home.start + length) }
+    : { ...word, start: round(home.end - length), end: home.end }
 }
 
 /** Words that landed on top of each other (squeezed into the same speech) share their joint stretch in order, by the length of their text. */
