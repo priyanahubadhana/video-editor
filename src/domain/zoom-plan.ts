@@ -6,6 +6,9 @@ export interface Focus { readonly x: number; readonly y: number }
 /** A stretch of the output that goes from one zoom to another (1 = none; equal means held, `to` above `from` means a smoothstep-eased push). Times are output seconds. */
 export interface ZoomStretch { readonly start: number; readonly end: number; readonly from: number; readonly to: number }
 
+/** Where the zoom centres unless told: the middle across, 40% down (a talking head's eyes). */
+export const DEFAULT_FOCUS: Focus = { x: 0.5, y: 0.4 }
+
 export interface ZoomSettings { readonly strength: number; readonly focus: Focus }
 
 /** What the zoom step saves in `<name>.zoom.json`, and what the renderer needs: no choices are left to it. */

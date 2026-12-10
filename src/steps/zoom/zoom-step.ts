@@ -1,24 +1,16 @@
 import { UserError } from '../../domain/user-error.ts'
-import { ZOOM_STRENGTHS, type Focus } from '../../domain/zoom-plan.ts'
-import { TRIMMED_NOTE } from '../../domain/video-size.ts'
+import { DEFAULT_FOCUS, ZOOM_STRENGTHS, type Focus } from '../../domain/zoom-plan.ts'
 import type { Step } from '../step.ts'
-import { runZoom, type ZoomResult } from './zoom-command.ts'
+import { zoomStage, type ZoomOptions, type ZoomResult } from './zoom-command.ts'
+import { FLAG_HELP, outDirFrom } from '../flags.ts'
 
-/** What the owner asked for, already checked. */
-export interface ZoomArgs {
+/** What the owner asked for, already checked: --cut-list and --strength when given (a strength style name is already its number). */
+export interface ZoomArgs extends ZoomOptions {
   readonly video: string
-  readonly outDir: string
-  readonly focus: Focus
-  /** From --cut-list, when given. */
-  readonly cutList?: string
-  /** From --strength, when given (a style name is already turned into its number). */
-  readonly strength?: number
 }
 
 /** The strongest zoom a number may ask for: past this, the crop gets too soft. */
 const MAX_STRENGTH = 1.3
-/** Where the zoom centres unless told: the middle across, 40% down (a talking head's eyes). */
-const DEFAULT_FOCUS: Focus = { x: 0.5, y: 0.4 }
 
 /** Digits, then optionally a point and digits: 1, 1.12. */
 const PLAIN_DECIMAL = /^\d+(\.\d+)?$/
@@ -33,12 +25,11 @@ export const zoomStep: Step<ZoomArgs, ZoomResult> = {
     '--cut-list': '--cut-list needs the .cut.json the cut step saved, for example --cut-list out/talk.cut.json',
     '--strength': strengthHelp(),
     '--focus': focusHelp,
-    '--out': '--out needs a folder, for example --out edits',
+    '--out': FLAG_HELP.out,
   }),
   parse([video], flags) {
     if (video === undefined) throw new UserError(`Usage: node src/cli.ts ${this.usage()}`, 1)
-    const outDir = flags.get('--out') ?? 'out'
-    if (outDir === '') throw new UserError(this.flags()['--out'] ?? '', 1)
+    const outDir = outDirFrom(flags)
     const cutList = flags.get('--cut-list')
     const strengthText = flags.get('--strength')
     const focusText = flags.get('--focus')
@@ -48,13 +39,8 @@ export const zoomStep: Step<ZoomArgs, ZoomResult> = {
       ...(strengthText === undefined ? {} : { strength: parseStrength(strengthText) }),
     }
   },
-  run: ({ video, outDir, focus, cutList, strength }, env) => runZoom({
-    video, focus, output: env.outputFolder(outDir), ffmpeg: env.ffmpeg,
-    ...(cutList === undefined ? {} : { cutList }),
-    ...(strength === undefined ? {} : { strength }),
-    ...(env.signal === undefined ? {} : { signal: env.signal }),
-  }),
-  format: ({ plan, videoPath, planPath, trimmed }) => `Zoomed in on ${plan.stretches.filter((stretch) => stretch.to > 1).length} stretches: ${videoPath} (plan: ${planPath})${trimmed === true ? `, ${TRIMMED_NOTE}` : ''}`,
+  run: ({ video, ...options }, env) => zoomStage.run(video, options, env),
+  format: zoomStage.format,
 }
 
 function parseStrength(text: string): number {

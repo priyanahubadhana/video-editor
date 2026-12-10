@@ -1,8 +1,8 @@
 import { basename, extname, resolve } from 'node:path'
 import type { CutList } from '../../domain/cut-list.ts'
 import { UserError } from '../../domain/user-error.ts'
-import type { Ffmpeg, RenderOptions } from '../../adapters/ffmpeg.ts'
-import type { OutputFolder } from '../../adapters/output-folder.ts'
+import type { Stage, StepEnv } from '../step.ts'
+import { formatCutSummary } from './cut-summary.ts'
 import { trimmedIf } from '../../domain/video-size.ts'
 import { JOIN_FADE_SECONDS, planRender } from '../../render/plan-render.ts'
 import { planCuts } from './plan-cuts.ts'
@@ -21,18 +21,15 @@ export interface CutResult {
   readonly trimmed?: boolean
 }
 
-export interface CutRequest {
-  readonly clip: string
-  readonly output: OutputFolder
-  readonly ffmpeg: Ffmpeg
+/** How to cut, and where to put the result. */
+export interface CutOptions {
   readonly settings: CutSettings
-  /** Aborting stops the render and gives the claimed name back. */
-  readonly signal?: AbortSignal
-  readonly onProgress?: RenderOptions['onProgress']
+  readonly outDir: string
 }
 
-/** Cuts the silences out of `clip`, writes <name>.cut.mp4 and .cut.json into the output folder, returns what was made. */
-export async function runCut({ clip, output, ffmpeg, settings, signal, onProgress }: CutRequest): Promise<CutResult> {
+/** Cuts the silences out of `clip`, writes <name>.cut.mp4 and .cut.json into the output folder, returns what was made. Aborting env.signal stops the render and gives the claimed name back. */
+export async function runCut(clip: string, { settings, outDir }: CutOptions, { ffmpeg, outputFolder, signal, onProgress }: StepEnv): Promise<CutResult> {
+  const output = outputFolder(outDir)
   output.assertWritable()
   const info = ffmpeg.probe(clip)
   if (!ffmpeg.hasAudio(clip)) throw new UserError(`${clip} has no audio track, so there are no pauses to cut.`, 1)
@@ -51,3 +48,6 @@ export async function runCut({ clip, output, ffmpeg, settings, signal, onProgres
   })
   return { list: made.data, videoPath: made.files.mp4, listPath: made.dataPath, nothingToCut: info.seconds - outputSeconds < 1 / info.fps, ...trimmedIf(ffmpeg.videoSize(clip)) }
 }
+
+/** The cut as a stage of `edit`. */
+export const cutStage: Stage<CutOptions, CutResult> = { name: 'cut', run: runCut, format: formatCutSummary, report: (result) => `Cut: ${formatCutSummary(result)}` }

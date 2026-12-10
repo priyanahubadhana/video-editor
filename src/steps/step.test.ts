@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseArgs } from '../parse-args.ts'
-import { fakeFfmpeg, fakeOutputFolder } from '../testing/fakes.ts'
+import { fakeFfmpeg, fakeOutputFolder, fakeTranscriber } from '../testing/fakes.ts'
 import { command, type CommandTable, type Step } from './step.ts'
 
 /** A step that exists only in this test: everything it needs is in this file, plus the one table line below. */
@@ -26,7 +26,7 @@ describe('a step added with one table line', () => {
     const ffmpeg = fakeFfmpeg({ probe: () => { touched.push('ffmpeg'); return { seconds: 0, fps: 25 } } })
 
     const prepared = parseArgs(TABLE, ['echo', 'hello', '--out', 'edits'])
-    const printed = await prepared.run({ ffmpeg, outputFolder: (dir) => { touched.push(dir); return output } })
+    const printed = await prepared.run({ ffmpeg, outputFolder: (dir) => { touched.push(dir); return output }, transcriber: fakeTranscriber([]) })
 
     expect(printed).toBe('echo: hello')
     expect(prepared.outDir).toBe('edits')

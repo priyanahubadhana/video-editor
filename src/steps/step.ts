@@ -7,14 +7,28 @@ import { UserError } from '../domain/user-error.ts'
 export interface StepEnv {
   readonly ffmpeg: Ffmpeg
   readonly outputFolder: (dir: string) => OutputFolder
-  /** Listens to speech; only steps that need words use it (the CLI always hands one in). */
-  readonly transcriber?: Transcriber
+  /** Listens to speech; only steps that need words use it. */
+  readonly transcriber: Transcriber
   /** Aborting stops the step's work and gives back anything it claimed. */
   readonly signal?: AbortSignal
   /** Says one line to the owner while the step runs (a composed step tells each of its steps' progress this way). */
   readonly log?: (line: string) => void
   /** Called with (done, total) as the step's long work goes on. */
   readonly onProgress?: (done: number, total: number) => void
+}
+
+/**
+ * The work of one step, apart from reading the owner's words: from an input video and the step's options, make the step's files.
+ * The `edit` command runs a list of stages, each on the video the one before made.
+ */
+export interface Stage<Options, Result extends { readonly videoPath: string }> {
+  /** The step's name, as `edit` tells it ("Step 2 of 3: zoom"). */
+  readonly name: string
+  run(video: string, options: Options, env: StepEnv): Promise<Result>
+  /** The line the standalone command prints. */
+  format(result: Result): string
+  /** The line `edit` prints when the stage is done. */
+  report(result: Result): string
 }
 
 /** The `--flag value` pairs of one command, by flag name. */

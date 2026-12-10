@@ -1,8 +1,8 @@
 import { trimmedIf } from '../../domain/video-size.ts'
 import { basename, extname, resolve } from 'node:path'
-import type { Ffmpeg, SilenceOptions } from '../../adapters/ffmpeg.ts'
-import type { OutputFolder } from '../../adapters/output-folder.ts'
-import type { Transcriber } from '../../adapters/whisper.ts'
+import type { SilenceOptions } from '../../adapters/ffmpeg.ts'
+import type { Stage, StepEnv } from '../step.ts'
+import { TRIMMED_NOTE } from '../../domain/video-size.ts'
 import { groupLines, type CaptionLine } from '../../domain/caption-lines.ts'
 import { applyFixes, type Fix } from '../../domain/fixes.ts'
 import { fitWordsToSpeech } from '../../domain/fit-words.ts'
@@ -13,12 +13,9 @@ import { buildAss } from '../../render/captions-ass.ts'
 import { toSrt } from '../../render/srt.ts'
 import { markFillers, type Word } from '../../domain/words.ts'
 
-export interface CaptionRequest {
-  readonly video: string
-  readonly output: OutputFolder
-  readonly ffmpeg: Ffmpeg
-  readonly transcriber: Transcriber
-  readonly signal?: AbortSignal
+/** What to tell the listener and how to fix what it heard, and where to put the result. */
+export interface CaptionOptions {
+  readonly outDir: string
   /** Corrections to apply to what Whisper heard. */
   readonly fixes?: readonly Fix[]
   /** The owner's own words (from --words), told to Whisper and kept on one line. */
@@ -44,7 +41,8 @@ const SILENCE: SilenceOptions = { noiseDb: -35, minSilence: 0.2 }
 const FONTS_DIR = resolve(import.meta.dirname, '../../../assets/fonts')
 
 /** Listens to `video`, burns word captions into a copy, and writes <name>.captioned.mp4, .srt and .words.json into the output folder. */
-export async function runCaption({ video, output, ffmpeg, transcriber, signal, fixes = [], extraWords = [] }: CaptionRequest): Promise<CaptionResult> {
+export async function runCaption(video: string, { outDir, fixes = [], extraWords = [] }: CaptionOptions, { ffmpeg, outputFolder, transcriber, signal }: StepEnv): Promise<CaptionResult> {
+  const output = outputFolder(outDir)
   output.assertWritable()
   const info = ffmpeg.probe(video)
   if (!ffmpeg.hasAudio(video)) throw new UserError(`${video} has no audio track, so there is nothing to caption.`, 1)
@@ -69,3 +67,9 @@ export async function runCaption({ video, output, ffmpeg, transcriber, signal, f
     return { videoPath: made.files.mp4, srtPath: made.files.srt, wordsPath: made.dataPath, wordCount: spoken.length, lineCount: lines.length, ...trimmedIf(size) }
   })
 }
+
+/** The caption's one line: how many words and lines, and where the files are. */
+export const formatCaption = ({ videoPath, srtPath, wordCount, lineCount, trimmed }: CaptionResult): string => `Captioned ${wordCount} words in ${lineCount} lines: ${videoPath} (subtitles: ${srtPath})${trimmed === true ? `, ${TRIMMED_NOTE}` : ''}`
+
+/** The caption as a stage of `edit`. */
+export const captionStage: Stage<CaptionOptions, CaptionResult> = { name: 'caption', run: runCaption, format: formatCaption, report: formatCaption }

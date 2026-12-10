@@ -5,7 +5,7 @@ import type { CutList } from '../../domain/cut-list.ts'
 import type { ZoomPlan } from '../../domain/zoom-plan.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import { UserError } from '../../domain/user-error.ts'
-import { fakeFfmpeg, fakeOutputFolder } from '../../testing/fakes.ts'
+import { fakeFfmpeg, fakeOutputFolder, fakeEnv } from '../../testing/fakes.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import { runZoom, type ZoomFile } from './zoom-command.ts'
 
@@ -29,7 +29,7 @@ describe('runZoom with fakes', () => {
       zoom: async (_clip, plan, path) => { rendered.push({ path, plan }) },
     })
 
-    const result = await runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output, ffmpeg })
+    const result = await runZoom(join(dir, 'talk.cut.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output, ffmpeg }))
 
     const plan: ZoomPlan = {
       strength: 1.12, focus: FOCUS,
@@ -47,7 +47,7 @@ describe('runZoom with fakes', () => {
     const output = fakeOutputFolder<ZoomFile>()
     const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }), zoom: async () => {} })
 
-    await runZoom({ video: join(dir, 'my-edit.mp4'), focus: FOCUS, output, ffmpeg })
+    await runZoom(join(dir, 'my-edit.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output, ffmpeg }))
 
     expect(output.saved.map((file) => file.cutList)).toEqual([join(dir, 'my-edit.cut.json')])
   })
@@ -58,7 +58,7 @@ describe('runZoom with fakes', () => {
     const output = fakeOutputFolder<ZoomFile>()
     const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 9.5, fps: 25 }) })
 
-    const failure = runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output, ffmpeg })
+    const failure = runZoom(join(dir, 'talk.cut.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output, ffmpeg }))
 
     await expect(failure).rejects.toThrow(UserError)
     await expect(failure).rejects.toThrow(/9\.5 s.*7 s/)
@@ -72,7 +72,7 @@ describe('runZoom with fakes', () => {
     const output = fakeOutputFolder<ZoomFile>()
     const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }) })
 
-    const failure = runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output, ffmpeg })
+    const failure = runZoom(join(dir, 'talk.cut.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output, ffmpeg }))
 
     await expect(failure).rejects.toThrow(UserError)
     await expect(failure).rejects.toThrow("This cut list doesn't match the video")
@@ -82,7 +82,7 @@ describe('runZoom with fakes', () => {
   it('accepts a video one frame off the parts (25 fps: 7.04 s) and refuses two frames off (7.08 s)', async () => {
     const dir = tempDir()
     writeFileSync(join(dir, 'talk.cut.json'), JSON.stringify(CUT_LIST))
-    const run = (seconds: number) => runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output: fakeOutputFolder<ZoomFile>(), ffmpeg: fakeFfmpeg({ probe: () => ({ seconds, fps: 25 }) }) })
+    const run = (seconds: number) => runZoom(join(dir, 'talk.cut.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output: fakeOutputFolder<ZoomFile>(), ffmpeg: fakeFfmpeg({ probe: () => ({ seconds, fps: 25 }) }) }))
 
     await expect(run(7.04)).resolves.toBeDefined()
     await expect(run(7.08)).rejects.toThrow("This cut list doesn't match the video")
@@ -92,7 +92,7 @@ describe('runZoom with fakes', () => {
     const dir = tempDir()
     writeFileSync(join(dir, 'talk.cut.json'), '{"words": []}')
 
-    const failure = runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output: fakeOutputFolder(), ffmpeg: fakeFfmpeg() })
+    const failure = runZoom(join(dir, 'talk.cut.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output: fakeOutputFolder(), ffmpeg: fakeFfmpeg() }))
 
     await expect(failure).rejects.toThrow(UserError)
     await expect(failure).rejects.toThrow(/talk\.cut\.json is not a cut list: Cut list has no source/)
@@ -104,7 +104,7 @@ describe('runZoom with fakes', () => {
     const output = fakeOutputFolder<ZoomFile>()
     const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }), zoom: () => { throw new UserError('ffmpeg failed', 2) } })
 
-    await expect(runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output, ffmpeg })).rejects.toThrow('ffmpeg failed')
+    await expect(runZoom(join(dir, 'talk.cut.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output, ffmpeg }))).rejects.toThrow('ffmpeg failed')
 
     expect(output.events).toEqual(['assertWritable', 'claim talk.cut', 'abandon'])
   })
@@ -112,7 +112,7 @@ describe('runZoom with fakes', () => {
   it('stops before reading the cut list when the output folder is refused', async () => {
     const output = { ...fakeOutputFolder(), assertWritable: () => { throw new UserError('Refusing to write into inbox/', 1) } }
 
-    await expect(runZoom({ video: join(tempDir(), 'talk.cut.mp4'), focus: FOCUS, output, ffmpeg: fakeFfmpeg() })).rejects.toThrow(/inbox/)
+    await expect(runZoom(join(tempDir(), 'talk.cut.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output, ffmpeg: fakeFfmpeg() }))).rejects.toThrow(/inbox/)
   })
 
   it('zooms by the strength of the cut list\'s style when no strength is given', async () => {
@@ -120,7 +120,7 @@ describe('runZoom with fakes', () => {
     writeFileSync(join(dir, 'talk.cut.json'), JSON.stringify({ ...CUT_LIST, style: 'punchy' }))
     const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }) })
 
-    const { plan } = await runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output: fakeOutputFolder(), ffmpeg })
+    const { plan } = await runZoom(join(dir, 'talk.cut.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output: fakeOutputFolder(), ffmpeg }))
 
     expect(plan.strength).toBe(1.18)
     expect(plan.stretches[1]?.to).toBe(1.18)
@@ -131,7 +131,7 @@ describe('runZoom with fakes', () => {
     writeFileSync(join(dir, 'mine.json'), JSON.stringify({ ...CUT_LIST, style: 'calm' }))
     const ffmpeg = fakeFfmpeg({ probe: () => ({ seconds: 7, fps: 25 }) })
 
-    const { plan } = await runZoom({ video: join(dir, 'talk.cut.mp4'), cutList: join(dir, 'mine.json'), strength: 1.3, focus: FOCUS, output: fakeOutputFolder(), ffmpeg })
+    const { plan } = await runZoom(join(dir, 'talk.cut.mp4'), { cutList: join(dir, 'mine.json'), strength: 1.3, focus: FOCUS, outDir: 'out' }, fakeEnv({ output: fakeOutputFolder(), ffmpeg }))
 
     expect(plan.strength).toBe(1.3)
     expect(plan.stretches).toHaveLength(2)
@@ -160,7 +160,7 @@ describe('runZoom path attacks', () => {
     const target = join(dir, 'inbox', 'victim.mp4') // does not exist: the symlink dangles
     symlinkSync(target, join(dir, 'out', 'talk.cut.zoom.partial.mp4'))
 
-    const result = await runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output: realOutputFolder(join(dir, 'out')), ffmpeg })
+    const result = await runZoom(join(dir, 'talk.cut.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output: realOutputFolder(join(dir, 'out')), ffmpeg }))
 
     expect(existsSync(target)).toBe(false)
     expect(readdirSync(join(dir, 'inbox'))).toEqual([])
@@ -174,7 +174,7 @@ describe('runZoom path attacks', () => {
   ])('refuses to write into %s and writes nothing', async (_what, outFolder) => {
     const dir = setup()
 
-    await expect(runZoom({ video: join(dir, 'talk.cut.mp4'), focus: FOCUS, output: realOutputFolder(outFolder(dir)), ffmpeg })).rejects.toThrow(/inbox/)
+    await expect(runZoom(join(dir, 'talk.cut.mp4'), { focus: FOCUS, outDir: 'out' }, fakeEnv({ output: realOutputFolder(outFolder(dir)), ffmpeg }))).rejects.toThrow(/inbox/)
 
     expect(readdirSync(join(dir, 'inbox'))).toEqual([])
     expect(existsSync(join(dir, 'INBOX'))).toBe(false)

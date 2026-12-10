@@ -1,5 +1,6 @@
 import type { Ffmpeg } from '../adapters/ffmpeg.ts'
 import type { Transcriber } from '../adapters/whisper.ts'
+import type { StepEnv } from '../steps/step.ts'
 import type { Word } from '../domain/words.ts'
 import { inTempWorkFolder, produceFrom, type OutputFolder } from '../adapters/output-folder.ts'
 
@@ -42,6 +43,11 @@ export function fakeOutputFolder<Saved = unknown>(): OutputFolder & { readonly e
     produce(request, make) { return produceFrom(this.claim(request.base, request.step, request.artifacts, request.dataExtension), request.artifacts, make) },
     withWorkFolder: inTempWorkFolder,
   }
+}
+
+/** A StepEnv for a stage under test: the given fakes, every output folder the same `output`, and a transcriber that hears nothing unless one is given. */
+export function fakeEnv({ ffmpeg = fakeFfmpeg(), output = fakeOutputFolder(), transcriber = fakeTranscriber([]), signal }: { ffmpeg?: Ffmpeg; output?: OutputFolder; transcriber?: Transcriber; signal?: AbortSignal } = {}): StepEnv {
+  return { ffmpeg, outputFolder: () => output, transcriber, ...(signal === undefined ? {} : { signal }) }
 }
 
 /** A fake Transcriber that hears exactly these words. */

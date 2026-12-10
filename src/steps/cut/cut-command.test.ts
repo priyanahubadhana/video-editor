@@ -7,7 +7,7 @@ import type { CutList } from '../../domain/cut-list.ts'
 import { runCut } from './cut-command.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { NORMAL_SETTINGS } from './settings.ts'
-import { fakeFfmpeg, fakeOutputFolder } from '../../testing/fakes.ts'
+import { fakeFfmpeg, fakeOutputFolder, fakeEnv } from '../../testing/fakes.ts'
 
 describe('runCut with fakes', () => {
   it('renders the kept parts to the claimed name and saves the cut list', async () => {
@@ -15,7 +15,7 @@ describe('runCut with fakes', () => {
     const rendered: string[] = []
     const ffmpeg = fakeFfmpeg({ render: async (_clip, _parts, path) => { rendered.push(path) } })
 
-    const result = await runCut({ clip: 'inbox/talk.mp4', output, ffmpeg, settings: NORMAL_SETTINGS })
+    const result = await runCut('inbox/talk.mp4', { settings: NORMAL_SETTINGS, outDir: 'out' }, fakeEnv({ output, ffmpeg }))
 
     expect(result.list.outputSeconds).toBeCloseTo(2.24, 6)
     expect(result.videoPath).toBe('/fake/talk.cut.mp4')
@@ -30,7 +30,7 @@ describe('runCut with fakes', () => {
     const output = fakeOutputFolder()
     const ffmpeg = fakeFfmpeg({ render: () => { throw new UserError('ffmpeg failed', 2) } })
 
-    await expect(runCut({ clip: 'talk.mp4', output, ffmpeg, settings: NORMAL_SETTINGS })).rejects.toThrow('ffmpeg failed')
+    await expect(runCut('talk.mp4', { settings: NORMAL_SETTINGS, outDir: 'out' }, fakeEnv({ output, ffmpeg }))).rejects.toThrow('ffmpeg failed')
 
     expect(output.events).toEqual(['assertWritable', 'claim talk', 'abandon'])
   })
@@ -39,7 +39,7 @@ describe('runCut with fakes', () => {
     const output = fakeOutputFolder()
     const ffmpeg = fakeFfmpeg({ detectSilence: () => [{ start: 0, end: 4 }] })
 
-    await expect(runCut({ clip: 'quiet.mp4', output, ffmpeg, settings: NORMAL_SETTINGS })).rejects.toThrow(/only silence/)
+    await expect(runCut('quiet.mp4', { settings: NORMAL_SETTINGS, outDir: 'out' }, fakeEnv({ output, ffmpeg }))).rejects.toThrow(/only silence/)
 
     expect(output.events).toEqual(['assertWritable'])
   })
@@ -48,7 +48,7 @@ describe('runCut with fakes', () => {
     const output = { ...fakeOutputFolder(), assertWritable: () => { throw new UserError('Refusing to write into inbox/', 1) } }
     const ffmpeg = fakeFfmpeg({ probe: () => { throw new Error('should not probe') } })
 
-    await expect(runCut({ clip: 'talk.mp4', output, ffmpeg, settings: NORMAL_SETTINGS })).rejects.toThrow(/inbox/)
+    await expect(runCut('talk.mp4', { settings: NORMAL_SETTINGS, outDir: 'out' }, fakeEnv({ output, ffmpeg }))).rejects.toThrow(/inbox/)
   })
 })
 
@@ -64,7 +64,7 @@ describe('runCut path attacks', () => {
     // like ffmpeg: opens the path it is given and writes, following any symlink
     const ffmpeg = fakeFfmpeg({ render: async (_clip, _plan, path) => { writeFileSync(path, 'video') } })
 
-    const result = await runCut({ clip: 'talk.mp4', output: realOutputFolder(join(dir, 'out')), ffmpeg, settings: NORMAL_SETTINGS })
+    const result = await runCut('talk.mp4', { settings: NORMAL_SETTINGS, outDir: 'out' }, fakeEnv({ output: realOutputFolder(join(dir, 'out')), ffmpeg }))
 
     expect(existsSync(target)).toBe(false)
     expect(readdirSync(join(dir, 'inbox'))).toEqual([])

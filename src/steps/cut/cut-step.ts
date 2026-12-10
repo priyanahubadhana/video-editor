@@ -1,14 +1,12 @@
 import { UserError } from '../../domain/user-error.ts'
 import type { Step } from '../step.ts'
-import { runCut, type CutResult } from './cut-command.ts'
-import { formatCutSummary } from './cut-summary.ts'
+import { cutStage, type CutOptions, type CutResult } from './cut-command.ts'
+import { FLAG_HELP, outDirFrom } from '../flags.ts'
 import { CUT_STYLES, type CutSettings } from './settings.ts'
 
 /** What the owner asked for, already checked. */
-export interface CutArgs {
+export interface CutArgs extends CutOptions {
   readonly clip: string
-  readonly settings: CutSettings
-  readonly outDir: string
 }
 
 const styleIds = (): string => [...CUT_STYLES.keys()].join(', ')
@@ -20,24 +18,23 @@ export const cutStep: Step<CutArgs, CutResult> = {
   flags: () => ({
     '--style': `--style needs a style name: ${styleIds()}`,
     '--noise': '--noise needs a number in dB, for example --noise -30',
-    '--out': '--out needs a folder, for example --out edits',
+    '--out': FLAG_HELP.out,
   }),
   parse([clip], flags) {
     if (clip === undefined) throw new UserError(`Usage: node src/cli.ts ${this.usage()}`, 1)
-    const styleId = flags.get('--style') ?? 'normal'
-    const style = CUT_STYLES.get(styleId)
-    if (style === undefined) throw new UserError(`Unknown style "${styleId}". Styles: ${styleIds()}`, 1)
+    const style = cutStyleNamed(flags.get('--style'))
     const noiseText = flags.get('--noise')
     const noiseDb = noiseText === undefined ? style.noiseDb : Number(noiseText)
     if (noiseText?.trim() === '' || !Number.isFinite(noiseDb)) throw new UserError(this.flags()['--noise'] ?? '', 1)
-    const outDir = flags.get('--out') ?? 'out'
-    if (outDir === '') throw new UserError(this.flags()['--out'] ?? '', 1)
-    return { clip, settings: { ...style, noiseDb }, outDir }
+    return { clip, settings: { ...style, noiseDb }, outDir: outDirFrom(flags) }
   },
-  run: ({ clip, settings, outDir }, env) => runCut({
-    clip, settings, output: env.outputFolder(outDir), ffmpeg: env.ffmpeg,
-    ...(env.signal === undefined ? {} : { signal: env.signal }),
-    ...(env.onProgress === undefined ? {} : { onProgress: env.onProgress }),
-  }),
-  format: formatCutSummary,
+  run: ({ clip, ...options }, env) => cutStage.run(clip, options, env),
+  format: cutStage.format,
+}
+
+/** The cut settings of the style the owner named with --style (normal when none); an unknown name is refused, listing the styles. */
+export function cutStyleNamed(styleId = 'normal'): CutSettings {
+  const style = CUT_STYLES.get(styleId)
+  if (style === undefined) throw new UserError(`Unknown style "${styleId}". Styles: ${styleIds()}`, 1)
+  return style
 }
