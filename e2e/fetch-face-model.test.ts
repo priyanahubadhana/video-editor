@@ -97,4 +97,16 @@ describe('scripts/fetch-face-model.mjs', () => {
     expect(existsSync(protectedFile)).toBe(false)
     expect(readdirSync(models)).toEqual(['blaze_face_short_range.tflite'])
   })
+
+  it('two runs at once both end with the one model in place and leave no part files', async () => {
+    const dir = tempDir()
+    const url = await serve(MODEL_BYTES)
+    const args = ['--url', url, '--sha256', sha256(MODEL_BYTES), '--to', dir]
+
+    const runs = await Promise.all([fetchModel(...args), fetchModel(...args)])
+
+    expect(runs.map((run) => run.code)).toEqual([0, 0])
+    expect(readdirSync(dir)).toEqual(['blaze_face_short_range.tflite'])
+    expect(readFileSync(join(dir, 'blaze_face_short_range.tflite'))).toEqual(MODEL_BYTES)
+  })
 })
