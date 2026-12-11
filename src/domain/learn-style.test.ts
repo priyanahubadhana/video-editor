@@ -295,3 +295,11 @@ describe('learnStyle from mixed references', () => {
     expect(preset.zoom?.strength).toBe(1.25)
   })
 })
+
+describe('learnStyle report when the videos cut without zooming in', () => {
+  it('does not call the punch-in unsure or taken from the built-in: the style has none', () => {
+    const { report } = learnStyle('mine', [video({ cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] })])
+
+    expect(report).not.toMatch(/not learned.*punch-in zoom/)
+  })
+})
