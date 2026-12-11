@@ -138,6 +138,21 @@ describe('createCutoutMaker', () => {
     expect(row.filter((colour) => deltaE(colour, '#FF0000') < 30)).toEqual([])
   })
 
+  it('when the helper sees no person (it prints nothing and exits 0), falls back to the framed photo of the frame instead of failing', async () => {
+    const dir = tempDir()
+    const video = join(dir, 'room.mp4')
+    execFileSync('ffmpeg', ['-n', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x2050A0:s=320x180:r=25:d=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', video])
+    const python = writeFakePython(dir, { output: '' })
+
+    const cutout = await createCutoutMaker({ VE_PYTHON: python, VE_CUTOUT_MODEL: fakeCutoutModel(dir) }).cutOut({ video, seconds: 1, face }, workFolderIn(tempDir()))
+
+    expect(existsSync(join(dir, 'fake-python.args'))).toBe(true)
+    expect(cutout.height).toBeGreaterThan(cutout.width)
+    const pixels = decodePngRgba(readFileSync(cutout.path))
+    expect(pixels.alpha(0, 0)).toBe(0)
+    expect(deltaE(pixels.at(Math.floor(cutout.width / 2), Math.floor(cutout.height / 2)), '#2050A0')).toBeLessThan(6)
+  })
+
   it('only reads a video in inbox/: the raw clip is left byte for byte and nothing is written beside it', async () => {
     const dir = tempDir()
     const inbox = join(dir, 'inbox')
