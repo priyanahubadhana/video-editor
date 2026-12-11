@@ -84,4 +84,16 @@ describe('createFaceFinder', () => {
     expect((failure as UserError).exitCode).toBe(2)
     expect((failure as UserError).message).toBe('MediaPipe needs the OpenGL ES libraries (libEGL, libGLESv2), which this computer is missing. On Ubuntu or Debian: sudo apt install libegl1 libgles2')
   })
+
+  it('check runs the helper with --check and the model, giving it no frames', async () => {
+    const dir = tempDir()
+    const python = writeFakePython(dir, { output: '' })
+    const model = fakeFaceModel(dir)
+
+    await createFaceFinder({ VE_PYTHON: python, VE_FACE_MODEL: model }).check()
+
+    expect(existsSync(join(dir, 'fake-python.args'))).toBe(true)
+    expect(JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8'))).toEqual([expect.stringMatching(/find-faces\.py$/), '--check', model])
+    expect(readFileSync(join(dir, 'fake-python.stdin'), 'utf8')).toBe('')
+  })
 })

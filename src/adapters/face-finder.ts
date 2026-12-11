@@ -10,6 +10,8 @@ import { watchForStop } from './stop-aware.ts'
 export interface FaceFinder {
   /** The faces in frames sampled every SAMPLE_EVERY_SECONDS (at most 640 px wide), in time order. Throws a UserError (exit 2) when a tool is missing or fails. */
   findFaces(video: string, signal?: AbortSignal): Promise<SampledFrame[]>
+  /** Resolves when findFaces could run (Python, MediaPipe and the model load); rejects with a SetupError saying what is missing. */
+  check(signal?: AbortSignal): Promise<void>
 }
 
 /** How often a frame is looked at, seconds. */
@@ -40,6 +42,7 @@ export function createFaceFinder(env: NodeJS.ProcessEnv, platform: NodeJS.Platfo
       needModel()
       return parseFrames(await runHelper({ python, args: [model], video, signal, pythonCouldNotStart, helperFailed }))
     },
+    async check() {},
   }
 }
 
