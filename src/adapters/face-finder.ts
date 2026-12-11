@@ -1,9 +1,10 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { isRecord } from '../domain/is-record.ts'
 import type { Box, Face, Point, SampledFrame } from '../domain/frame-picker.ts'
 import { SetupError, UserError } from '../domain/user-error.ts'
+import { watchForStop } from './stop-aware.ts'
 
 /** The one place that looks for faces in a video: ffmpeg samples the frames and pipes them into the MediaPipe helper (scripts/find-faces.py). */
 export interface FaceFinder {
@@ -23,22 +24,76 @@ const SAMPLE_FILTER = `fps=${1 / SAMPLE_EVERY_SECONDS},scale='min(640,iw)':-2`
 /** MediaPipe through the Python helper; the interpreter (VE_PYTHON, else `py` on Windows and python3 elsewhere) and model file (VE_FACE_MODEL) come from `env`. */
 export function createFaceFinder(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): FaceFinder {
   const python = env.VE_PYTHON ?? (platform === 'win32' ? 'py' : 'python3')
+  const pipInstall = platform === 'win32' && env.VE_PYTHON === undefined ? 'py -m pip install mediapipe' : 'pip install mediapipe'
   const model = resolve(REPO, env.VE_FACE_MODEL ?? 'models/blaze_face_short_range.tflite')
+  const needModel = (): void => {
+    if (!existsSync(model)) {
+      throw new SetupError(`The face model file is missing (${model}). Get it with: node scripts/fetch-face-model.mjs (it downloads blaze_face_short_range.tflite into the models folder), or set VE_FACE_MODEL to where it is.`)
+    }
+  }
+  const pythonCouldNotStart = (error: Error): SetupError => new SetupError('code' in error && error.code === 'ENOENT'
+    ? 'PLACEHOLDER'
+    : `Python could not be started from ${python}; set VE_PYTHON to your Python program.`, error.message)
   return {
-    async findFaces(video) {
-      if (!existsSync(model)) {
-        throw new SetupError(`The face model file is missing (${model}). Get it with: node scripts/fetch-face-model.mjs (it downloads blaze_face_short_range.tflite into the models folder), or set VE_FACE_MODEL to where it is.`)
-      }
-      const sampler = spawn('ffmpeg', ['-nostdin', '-loglevel', 'error', '-i', inputPath(video), '-map', '0:v:0', '-vf', SAMPLE_FILTER, '-f', 'image2pipe', '-c:v', 'ppm', '-'], { stdio: ['ignore', 'pipe', 'pipe'] })
-      const helper = spawn(python, [SCRIPT, model], { stdio: ['pipe', 'pipe', 'pipe'] })
-      sampler.stdout.pipe(helper.stdin)
-      let stdout = ''
-      helper.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
-      const status = await new Promise<number | null>((done) => helper.on('close', done))
-      if (status !== 0) throw new UserError('The face finder could not look at the video.', 2)
-      return parseFrames(stdout)
+    async findFaces(video, signal) {
+      needModel()
+      return parseFrames(await runHelper({ python, args: [model], video, signal, pythonCouldNotStart }))
     },
   }
+}
+
+interface HelperRun {
+  readonly python: string
+  readonly args: readonly string[]
+  /** The video whose sampled frames go to the helper's stdin; none for a check. */
+  readonly video?: string
+  readonly signal?: AbortSignal | undefined
+  readonly pythonCouldNotStart: (error: Error) => SetupError
+}
+
+/** Runs the helper (with ffmpeg piping the video's frames into it); resolves with what it printed once both have exited. */
+function runHelper({ python, args, video, signal, pythonCouldNotStart }: HelperRun): Promise<string> {
+  return new Promise((done, fail) => {
+    const withSignal = signal === undefined ? {} : { signal }
+    const helper = spawn(python, [SCRIPT, ...args], { stdio: ['pipe', 'pipe', 'pipe'], ...withSignal })
+    const sampler = video === undefined
+      ? undefined
+      : spawn('ffmpeg', ['-nostdin', '-loglevel', 'error', '-i', inputPath(video), '-map', '0:v:0', '-vf', SAMPLE_FILTER, '-f', 'image2pipe', '-c:v', 'ppm', '-'], { stdio: ['ignore', 'pipe', 'pipe'], ...withSignal })
+    // a helper that dies before reading every frame is reported by its own exit below
+    helper.stdin.on('error', () => {})
+    if (sampler === undefined) helper.stdin.end()
+    else sampler.stdout.pipe(helper.stdin)
+    const helperStop = watchForStop(helper)
+    const samplerStop = sampler === undefined ? undefined : watchForStop(sampler)
+    let stdout = ''
+    let helperErr = ''
+    let samplerErr = ''
+    let failure: UserError | undefined
+    helper.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString() })
+    helper.stderr.on('data', (chunk: Buffer) => { helperErr = (helperErr + chunk.toString()).slice(-4000) })
+    sampler?.stderr.on('data', (chunk: Buffer) => { samplerErr = (samplerErr + chunk.toString()).slice(-4000) })
+    helper.on('error', (error) => {
+      if (helperStop.handleError(error)) return
+      failure ??= pythonCouldNotStart(error)
+      sampler?.kill()
+    })
+    sampler?.on('error', (error) => {
+      if (samplerStop?.handleError(error) === true) return
+      failure ??= new SetupError('code' in error && error.code === 'ENOENT' ? 'ffmpeg is not installed or not on PATH. Install ffmpeg and try again.' : `ffmpeg could not run: ${error.message}`)
+      helper.stdin.end()
+    })
+    const exited = (child: ChildProcess): Promise<number | null> => new Promise((closed) => {
+      if (child.exitCode !== null || child.signalCode !== null) closed(child.exitCode)
+      else child.on('close', (status) => closed(status))
+    })
+    void Promise.all([exited(helper), sampler === undefined ? Promise.resolve(0) : exited(sampler)]).then(([helperStatus, samplerStatus]) => {
+      if (helperStop.wasStopped() || samplerStop?.wasStopped() === true) return fail(new UserError('Looking for faces was stopped before it finished.', 2))
+      if (failure !== undefined) return fail(failure)
+      if (samplerStatus !== 0) return fail(new UserError(`ffmpeg could not read the video ${video ?? ''}.`, 2, samplerErr))
+      if (helperStatus !== 0) return fail(new UserError('The face finder could not look at the video.', 2, helperErr))
+      return done(stdout)
+    })
+  })
 }
 
 /** A path ffmpeg reads as a file, never as an option or a protocol (a name starting with "-" or holding ":"). */

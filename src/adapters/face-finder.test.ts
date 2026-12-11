@@ -49,4 +49,15 @@ describe('createFaceFinder', () => {
     expect((failure as SetupError).message).toBe(`The face model file is missing (${model}). Get it with: node scripts/fetch-face-model.mjs (it downloads blaze_face_short_range.tflite into the models folder), or set VE_FACE_MODEL to where it is.`)
     expect(existsSync(join(dir, 'fake-python.args'))).toBe(false)
   })
+
+  it('says in one plain sentence (exit 2) that Python is missing, naming what it looked for and how to install MediaPipe', async () => {
+    const dir = tempDir()
+    const video = makeVideoOnlyClip(dir, 'clip.mp4', 1)
+    const python = join(dir, 'no-such-python')
+
+    const failure = await createFaceFinder({ VE_PYTHON: python, VE_FACE_MODEL: fakeFaceModel(dir) }).findFaces(video).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SetupError)
+    expect((failure as SetupError).message).toBe(`Python was not found (${python}). Install Python 3 and then run: pip install mediapipe. Or set VE_PYTHON to the Python that has it.`)
+  })
 })
