@@ -136,4 +136,10 @@ describe('compare against a learned style', () => {
 
     expect(rows.find((row) => row.what === 'loudness')).toMatchObject({ style: '-14 LUFS', video: '-23 LUFS', verdict: 'much quieter' })
   })
+
+  it('says "captions much longer" for captions showing far more words at a time than the reference videos', () => {
+    const { rows } = compare({ ...video([0.4]), captions: seenCaptions({ wordsPerLine: 7 }) }, LEARNED)
+
+    expect(rows.find((row) => row.what === 'words per line')).toMatchObject({ style: '3', video: '7', verdict: 'captions much longer' })
+  })
 })
