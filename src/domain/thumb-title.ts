@@ -10,8 +10,15 @@ export const MAX_LINE_CHARS = 14
 /** The title as two parts, one per box or per line (one part when it is a single word). */
 export function splitTitle(title: string): string[] {
   const words = title.split(' ')
-  const cut = Math.ceil(words.length / 2)
-  return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')].filter((part) => part !== '')
+  if (words.length < 2) return [title]
+  let best: string[] = []
+  let bestLongest = Infinity
+  for (let cut = 1; cut < words.length; cut++) {
+    const parts = [words.slice(0, cut).join(' '), words.slice(cut).join(' ')]
+    const longest = Math.max(...parts.map((part) => part.length))
+    if (longest < bestLongest) { best = parts; bestLongest = longest }
+  }
+  return best
 }
 
 /** The words for a thumbnail: the owner's `--title` as given, or else the transcript's main words. */
