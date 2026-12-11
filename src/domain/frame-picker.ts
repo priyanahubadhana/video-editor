@@ -42,7 +42,9 @@ export function pickFrames(frames: readonly SampledFrame[]): FramePicks {
   const picks = clear.map(({ frame, face }): FramePick => {
     const box = inShares(face.box, frame)
     const sharpness = sharpest > 0 ? face.sharpness / sharpest : 1
-    return { seconds: frame.seconds, score: box.width * box.height * sharpness, face: box }
+    // 1 with the face's middle in the middle of the picture, 0.5 with it on the left or right edge
+    const centred = 1 - Math.abs(box.x + box.width / 2 - 0.5)
+    return { seconds: frame.seconds, score: box.width * box.height * sharpness * centred, face: box }
   })
   return { kind: 'picked', picks: picks.sort((a, b) => b.score - a.score || a.seconds - b.seconds) }
 }
