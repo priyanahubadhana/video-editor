@@ -130,4 +130,10 @@ describe('compare against a learned style', () => {
 
     expect(rows.find((row) => row.what === 'cut rate')).toMatchObject({ style: 'a cut every 2 s', video: 'a cut every 10 s', verdict: 'cuts much slower' })
   })
+
+  it('says "much quieter" for a video far quieter than the reference videos', () => {
+    const { rows } = compare({ ...video([0.4]), lufs: -23 }, LEARNED)
+
+    expect(rows.find((row) => row.what === 'loudness')).toMatchObject({ style: '-14 LUFS', video: '-23 LUFS', verdict: 'much quieter' })
+  })
 })
