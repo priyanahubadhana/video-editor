@@ -141,23 +141,31 @@ function oneBox(parts: readonly string[], seeds: PaintedBox['seeds']): readonly 
   return [{ box: boxFor(parts, sizeFor(parts, maxWidth), { left }, 315, maxWidth, BRAND.yellow, BRAND.ink), edge: BRAND.yellowEdge, seeds }]
 }
 
-/** The left part for the two-box variant (template 2 has boxes to x 890; narrowed to 800 so the person has room left of the clear corner). */
+/** The most room the two-box variant's title may take (template 2 has boxes to x 890; kept to 800 so the person has room left of the clear corner). */
 const TWO_BOX_AREA: Rect = { x: 40, y: 60, width: 760, height: 600 }
-/** Where the cutout may go in the two-box variant: right of the title area to CUTOUT_RIGHT. */
-const TWO_BOX_CUTOUT_AREA: Rect = { x: TWO_BOX_AREA.x + TWO_BOX_AREA.width, y: 120, width: CUTOUT_RIGHT - TWO_BOX_AREA.x - TWO_BOX_AREA.width, height: HEIGHT - 120 }
 /** The widest a box of the two-box variant may be. */
 const TWO_BOX_MAX_WIDTH = 720
+/** How far the second box's right end reaches past the first box's (template 2: the second sits lower and further right). */
+const SECOND_BOX_STEP = 80
 
-/** Variant 3 (template 2): the first part in a blue box top-left, the second in a green box lower right, both the same size. */
+/** Variant 3 (template 2): the first part in a blue box top-left, the second in a green box lower right, both the same size; the second only as far right as it needs, so a short title leaves the person more room. */
 function twoBoxes(parts: readonly string[]): readonly PaintedBox[] {
   const size = sizeFor(parts, TWO_BOX_MAX_WIDTH)
   const [first = '', second] = parts
-  const boxes: PaintedBox[] = [{ box: boxFor([first], size, { left: 60 }, 210, TWO_BOX_MAX_WIDTH, BRAND.blue, BRAND.violet), edge: BRAND.blueEdge, seeds: { box: 81, text: 6 } }]
+  const firstBox = boxFor([first], size, { left: 60 }, 210, TWO_BOX_MAX_WIDTH, BRAND.blue, BRAND.violet)
+  const boxes: PaintedBox[] = [{ box: firstBox, edge: BRAND.blueEdge, seeds: { box: 81, text: 6 } }]
   if (second !== undefined) {
-    const right = TWO_BOX_AREA.x + TWO_BOX_AREA.width - 10
+    const width = boxFor([second], size, { left: 0 }, 510, TWO_BOX_MAX_WIDTH, BRAND.green, BRAND.ink).width
+    const right = Math.min(TWO_BOX_AREA.x + TWO_BOX_AREA.width - 10, Math.max(firstBox.x + firstBox.width + SECOND_BOX_STEP, TWO_BOX_AREA.x + 20 + width))
     boxes.push({ box: boxFor([second], size, { right }, 510, TWO_BOX_MAX_WIDTH, BRAND.green, BRAND.ink), edge: BRAND.greenEdge, seeds: { box: 83, text: 7 } })
   }
   return boxes
+}
+
+/** The two-box variant's title area, ending 10 px past its boxes, and the cutout's room from there to CUTOUT_RIGHT. */
+function twoBoxAreas(boxes: readonly TitleBox[]): readonly [Rect, Rect] {
+  const right = Math.max(...boxes.map((box) => box.x + box.width)) + 10
+  return [{ ...TWO_BOX_AREA, width: right - TWO_BOX_AREA.x }, { x: right, y: 120, width: CUTOUT_RIGHT - right, height: HEIGHT - 120 }]
 }
 
 /** The brush arrow from the first box's right end down to the top of the second (template 2). */
@@ -171,7 +179,7 @@ function arrowBetween(first: TitleBox, second: TitleBox): string {
 export function layoutThumbnail(parts: readonly string[], cutout: Cutout, variant: ThumbVariant): ThumbLayout {
   const painted = variant === 3 ? twoBoxes(parts) : oneBox(parts, variant === 1 ? { box: 71, text: 3 } : { box: 72, text: 5 })
   const boxes = painted.map(({ box }) => box)
-  const [titleArea, cutoutArea] = variant === 3 ? [TWO_BOX_AREA, TWO_BOX_CUTOUT_AREA] : [ONE_BOX_AREA, oneBoxCutoutArea(boxes[0])]
+  const [titleArea, cutoutArea] = variant === 3 ? twoBoxAreas(boxes) : [ONE_BOX_AREA, oneBoxCutoutArea(boxes[0])]
   const [wash, washEdge] = variant === 1 ? [BRAND.lavender, BRAND.lavenderEdge] : [BRAND.pink, BRAND.pinkEdge]
   const placed = placeCutout(cutout, cutoutArea)
   const [first, second] = boxes
