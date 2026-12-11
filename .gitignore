@@ -7,3 +7,4 @@ inbox/
 .env.*
 !.env.example
 models/
+scripts/__pycache__/
