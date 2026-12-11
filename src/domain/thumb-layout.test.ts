@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { UserError } from './user-error.ts'
 import { layoutThumbnail, type Cutout, type Rect } from './thumb-layout.ts'
 
 const CUTOUT: Cutout = { href: 'data:image/png;base64,AAAA', width: 900, height: 1000 }
@@ -25,5 +26,10 @@ describe('layoutThumbnail', () => {
     expect(box?.fontSize).toBeGreaterThanOrEqual(116)
     for (const line of box?.lines ?? []) expect(line.width).toBeLessThanOrEqual((box?.width ?? 0) - 2 * 30)
     expect(box !== undefined && inside(box, geometry.titleArea)).toBe(true)
+  })
+  it('refuses, in a plain sentence, a title that does not fit even at 116 px', () => {
+    const refuse = (): unknown => layoutThumbnail(['Weekend Workflow', 'wins'], CUTOUT, 1)
+    expect(refuse).toThrow(UserError)
+    expect(refuse).toThrow(/does not fit/)
   })
 })
