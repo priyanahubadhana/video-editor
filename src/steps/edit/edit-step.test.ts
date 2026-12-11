@@ -226,4 +226,18 @@ describe('edit', () => {
     expect((error as UserError).exitCode).toBe(1)
     expect((error as UserError).message).toBe('--style: I cannot read nope-style.json. Check the path.')
   })
+
+  it('burns no captions with a style that has none: cut and zoom as before, the zoomed video is the finished one', async () => {
+    const dir = tempDir()
+    const preset = join(dir, 'plain.style.json')
+    writeFileSync(preset, JSON.stringify({ id: 'plain', version: 1, noCaptions: true }))
+    const lines: string[] = []
+
+    await command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out'), '--style', preset])
+      .run({ ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello', 'there'])), log: (line) => lines.push(line) })
+
+    expect(lines.filter((line) => line.startsWith('Step '))).toEqual(['Step 1 of 2: cut', 'Step 2 of 2: zoom'])
+    expect(readFileSync(join(dir, 'out', 'talk.edited.mp4'), 'utf8')).toBe('zoomed video')
+    expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4', 'talk.cut.zoom.json', 'talk.cut.zoom.mp4', 'talk.edited.json', 'talk.edited.mp4'])
+  })
 })
