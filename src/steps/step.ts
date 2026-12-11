@@ -54,6 +54,8 @@ export interface Step<Args extends { readonly outDir: string }, Result> {
   readonly positionals: number
   /** The flags it accepts, each with what to say when its value is missing. */
   flags(): Readonly<Record<string, string>>
+  /** The switches it accepts (flags with no value after them, read as present or not), each with what it does. */
+  switches?(): Readonly<Record<string, string>>
   /** Checks the words; throws a UserError (exit 1) for anything the owner got wrong. */
   parse(positional: readonly string[], flags: FlagValues): Args
   run(args: Args, env: StepEnv): Promise<Result>
