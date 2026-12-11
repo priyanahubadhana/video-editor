@@ -68,6 +68,9 @@ export const editStep: Step<EditArgs, EditResult> = {
   parse([clip], flags) {
     if (clip === undefined) throw new UserError(`Usage: node src/cli.ts ${this.usage()}`, 1)
     const style = styleFrom(flags)
+    if (style.noCaptions === true) for (const flag of ['--words', '--fix']) {
+      if (flags.has(flag)) throw new UserError(`${flag} does nothing with the style ${style.id}: it has no captions. Leave ${flag} out, or pick a style with captions.`, 1)
+    }
     return { clip, outDir: outDirFrom(flags), style, ...wordsAndFixesFrom(flags) }
   },
   async run(args, env) {
@@ -85,7 +88,8 @@ export const editStep: Step<EditArgs, EditResult> = {
     }
     const edited = await env.outputFolder(args.outDir).produce({ base: basename(args.clip, extname(args.clip)), step: 'edited', artifacts: ['mp4'] }, async (partials) => {
       partials.linkOrCopy('mp4', video)
-      return { source: args.clip, captioned: video }
+      // the label says what the finished video is: only a style with captions makes a captioned one
+      return args.style.noCaptions === true ? { source: args.clip, zoomed: video } : { source: args.clip, captioned: video }
     })
     return { editedPath: edited.files.mp4, stageVideos }
   },
