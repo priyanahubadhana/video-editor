@@ -22,7 +22,7 @@ export interface CutoutFile extends Cutout {
 
 /** The one place that cuts a person out of a frame. */
 export interface CutoutMaker {
-  /** The person in `frame` as a tight-cropped RGBA PNG, saved in `work` (never over another file). Throws a UserError (exit 2) when a tool is missing or fails. */
+  /** The person in `frame` as a tight-cropped RGBA PNG, saved in `work` (never over another file); the framed photo when there is no face or no person. Throws a UserError (exit 2) when a tool is missing or fails. */
   cutOut(frame: CutoutFrame, work: WorkFolder, signal?: AbortSignal): Promise<CutoutFile>
   /** Resolves when cutOut could run (Python, MediaPipe and the model load); rejects with a SetupError saying what is missing. */
   check(signal?: AbortSignal): Promise<void>
@@ -41,7 +41,8 @@ export function createCutoutMaker(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
     async cutOut({ video, seconds, face }, work, signal) {
       const stopped = 'Cutting out the person was stopped before it finished.'
       const unreadable = `ffmpeg could not read a frame at ${seconds} s of the video ${video}.`
-      if (face === undefined) return save(rasterise(framedPhoto(asCutout(await runPiped({ ffmpegArgs: centreArgs(video, seconds), signal, stopped, unreadable }))).svg), work)
+      const framed = async (): Promise<CutoutFile> => save(rasterise(framedPhoto(asCutout(await runPiped({ ffmpegArgs: centreArgs(video, seconds), signal, stopped, unreadable }))).svg), work)
+      if (face === undefined) return framed()
       const png = await helper.run({
         args: [face.x, face.y, face.width, face.height].map(String),
         ffmpegArgs: frameArgs(video, seconds),
@@ -49,7 +50,8 @@ export function createCutoutMaker(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
         stopped,
         unreadable,
       })
-      return save(png, work)
+      // the helper prints nothing when the segmenter sees no person: the framed photo stands in, as with no face
+      return png.length === 0 ? framed() : save(png, work)
     },
     check: (signal) => helper.check(signal),
   }
