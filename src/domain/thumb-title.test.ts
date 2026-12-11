@@ -14,3 +14,11 @@ describe('chooseTitle refusing a title', () => {
     )
   })
 })
+
+describe('chooseTitle with a line that is too long', () => {
+  it('refuses a title that cannot be set in two lines of at most 14 characters, saying so plainly', () => {
+    expect(() => chooseTitle('Procrastination destroys everything', [])).toThrowError(
+      expect.objectContaining({ exitCode: 1, message: expect.stringContaining('14 characters') }),
+    )
+  })
+})
