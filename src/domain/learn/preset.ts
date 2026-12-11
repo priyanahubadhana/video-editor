@@ -48,8 +48,10 @@ export function learnedPreset(id: string, learned: Aggregate): { readonly preset
     const colour = learned.colour(measure)
     return colour === undefined ? sum : merge(sum, measure.toPreset(colour))
   }, {})
-  const base = part.cut?.padding === undefined ? DEFAULT_STYLE : closestInPace(part.cut.padding)
-  const preset: StylePreset = { id, version: STYLE_PRESET_VERSION, extends: base.id, ...part }
+  // what most videos were seen without: no captions, no punch-in
+  const withLacks = MEASURES.reduce((sum, { whenAbsent }) => (whenAbsent !== undefined && learned.lacks(whenAbsent.absence) ? merge(sum, whenAbsent.lacking) : sum), part)
+  const base = withLacks.cut?.padding === undefined ? DEFAULT_STYLE : closestInPace(withLacks.cut.padding)
+  const preset: StylePreset = { id, version: STYLE_PRESET_VERSION, extends: base.id, ...withLacks }
   if (!isLearned(preset)) throw new Error(`learn made an incomplete caption look for ${id}`)
   return { preset: checkedPreset(preset), base }
 }
