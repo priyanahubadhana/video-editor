@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseTitle } from './thumb-title.ts'
+import { chooseTitle, splitTitle } from './thumb-title.ts'
 
 describe('chooseTitle with --title', () => {
   it('uses the title as given, with stray spaces tidied', () => {
@@ -26,5 +26,11 @@ describe('chooseTitle with a line that is too long', () => {
 describe('chooseTitle with a long word and short ones', () => {
   it('accepts a title when some way of breaking it into two lines fits', () => {
     expect(chooseTitle('Productivity is key', [])).toBe('Productivity is key')
+  })
+})
+
+describe('splitTitle', () => {
+  it('splits a title into two parts of the most even length, never in the middle of a word', () => {
+    expect(splitTitle('Productivity is key')).toEqual(['Productivity', 'is key'])
   })
 })
