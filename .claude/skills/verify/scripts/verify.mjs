@@ -135,8 +135,8 @@ function measure(input, output, dir) {
 
 // ---------- journey ----------
 async function journey(feature) {
-  const scripted = { captions: journeyCaptions, zooms: journeyZooms, edit: journeyEdit, learn: journeyLearn, compare: journeyCompare }
-  if (feature !== 'cut-styles' && scripted[feature] === undefined) { say(`journey "${feature}" is not scripted; follow .claude/skills/verify/features/ (scripted: cut-styles, captions, zooms, edit, learn, compare)`); process.exit(2) }
+  const scripted = { captions: journeyCaptions, zooms: journeyZooms, edit: journeyEdit, learn: journeyLearn, compare: journeyCompare, thumb: journeyThumb }
+  if (feature !== 'cut-styles' && scripted[feature] === undefined) { say(`journey "${feature}" is not scripted; follow .claude/skills/verify/features/ (scripted: cut-styles, captions, zooms, edit, learn, compare, thumb)`); process.exit(2) }
   const run = readPointer()
   if (run?.clip === undefined && feature !== 'zooms') { say('no talk clip: run make-talk first'); process.exit(1) }
   if (feature === 'zooms' && run === undefined) { say('no work folder: run make-talk first'); process.exit(1) }
@@ -546,14 +546,89 @@ function journeyCompare(run) {
   finish('compare', run, failures, { feature: 'compare', numbers })
 }
 
+// ---------- journey thumb (real MediaPipe and Whisper) ----------
+/** Every file name `journey thumb` assumes about what `thumb` leaves in its --out folder. The ONE place to change if the thumb step's files change. */
+const THUMB_FILES = { thumbnails: ['talk-face.thumb.1.png', 'talk-face.thumb.2.png', 'talk-face.thumb.3.png'], check: 'talk-face.thumb.check.png', data: 'talk-face.thumb.json' }
+/** The public-domain portrait the face tests use (e2e/fixtures/README.md). */
+const PORTRAIT = join(repo, 'e2e', 'fixtures', 'portrait.jpg')
+/** YouTube's time stamp covers the bottom-right 140x60 of a 1280x720 thumbnail; the wash's own grain reaches about 13 from its flat colour. */
+const CORNER = { x: 1140, y: 660, width: 140, height: 60 }
+const CORNER_TOLERANCE = 18
+
+/** The largest colour distance (ΔE) from `colour` of any pixel in `rect` of `png`, read with ffmpeg. */
+function worstDistance(png, rect, colour, deltaE) {
+  const raw = tool('ffmpeg', ['-loglevel', 'error', '-i', png, '-vf', `crop=${rect.width}:${rect.height}:${rect.x}:${rect.y}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])
+  let worst = 0
+  for (let i = 0; i + 2 < raw.length; i += 3) {
+    const hex = `#${[raw[i], raw[i + 1], raw[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase()
+    worst = Math.max(worst, deltaE(hex, colour))
+  }
+  return worst
+}
+
+async function journeyThumb(run) {
+  const { failures, expect } = newChecker()
+  const sabotage = sabotageName()
+  const dir = join(run.runDir, 'thumb'); mkdirSync(dir, { recursive: true })
+  const { deltaE } = await import(pathToFileURL(join(repo, 'src', 'domain', 'colour.ts')).href)
+  const { BRAND } = await import(pathToFileURL(join(repo, 'src', 'domain', 'brand-art.ts')).href)
+  // a talking head: the portrait, 600 px high on grey at 1280x720, speaking the talk clip's flite sentences
+  const inbox = join(run.workDir, 'inbox-thumb'); mkdirSync(inbox, { recursive: true })
+  const clip = join(inbox, 'talk-face.mp4')
+  if (!existsSync(clip)) {
+    tool('ffmpeg', ['-n', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x606070:s=1280x720:r=25', '-loop', '1', '-framerate', '25', '-i', PORTRAIT, '-i', run.clip,
+      '-filter_complex', '[1:v]scale=-2:600[p];[0:v][p]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v]', '-map', '[v]', '-map', '2:a', '-shortest', '-c:v', 'libx264', '-c:a', 'aac', clip])
+  }
+  chmodSync(clip, 0o444); chmodSync(inbox, 0o555)
+  const before = sha(clip)
+  const outFolder = freshOut(run, 'thumb')
+  const started = Date.now()
+  const result = driveCli(run, dir, ['thumb', clip, '--out', outFolder])
+  const numbers = { seconds: (Date.now() - started) / 1000 }
+  expect('thumb: exit 0', result.status === 0, result.status === 0 ? `${numbers.seconds.toFixed(1)} s` : result.stderr.trim())
+  const files = [...THUMB_FILES.thumbnails, THUMB_FILES.check, THUMB_FILES.data].map((name) => join(outFolder, name))
+  expect('the three thumbnails, the check picture and the data file exist', files.every((f) => existsSync(f)), existsSync(outFolder) ? readdirSync(outFolder).join(', ') : 'no folder')
+  if (result.status !== 0 || !files.every((f) => existsSync(f))) { chmodSync(inbox, 0o755); return finish('thumb', run, failures, { feature: 'thumb', numbers }) }
+  const title = /Thumbnails for "([^"]+)"/.exec(result.stdout)?.[1] ?? ''
+  const script = new Set(normalWords(SENTENCES.join(' ')))
+  numbers.title = title
+  expect('the title is made from what was said (every title word is in the script)', title !== '' && normalWords(title).every((w) => script.has(w)), `"${title}"`)
+  const maxBytes = sabotage === 'size' ? 1024 : 2 * 1024 * 1024
+  const washes = [BRAND.lavender, BRAND.pink, BRAND.pink]
+  // the sabotage looks where the person stands instead of the time-stamp corner
+  const corner = sabotage === 'corner' ? { ...CORNER, x: 900 } : CORNER
+  numbers.thumbnails = THUMB_FILES.thumbnails.map((name, i) => {
+    const path = join(outFolder, name)
+    const size = sizeOf(probeJson(path))
+    const bytes = readFileSync(path).length
+    const cornerDistance = Number(worstDistance(path, corner, washes[i], deltaE).toFixed(1))
+    copyFileSync(path, join(dir, name))
+    expect(`${name}: 1280x720`, size.width === 1280 && size.height === 720, `${size.width}x${size.height}`)
+    expect(`${name}: under 2 MB (YouTube's limit)`, bytes < maxBytes, `${(bytes / 1024).toFixed(0)} KB`)
+    expect(`${name}: bottom-right 140x60 is plain wash (worst ΔE under ${CORNER_TOLERANCE})`, cornerDistance < CORNER_TOLERANCE, `worst ΔE ${cornerDistance}`)
+    return { name, ...size, bytes, cornerDistance }
+  })
+  copyFileSync(join(outFolder, THUMB_FILES.check), join(dir, THUMB_FILES.check)); copyFileSync(join(outFolder, THUMB_FILES.data), join(dir, THUMB_FILES.data))
+  const check = sizeOf(probeJson(join(outFolder, THUMB_FILES.check)))
+  expect('the check picture is wider than one thumbnail (three side by side)', check.width > 1280, `${check.width}x${check.height}`)
+  writeFileSync(join(dir, 'numbers.json'), JSON.stringify(numbers, null, 2))
+  const after = sha(clip); writeChecksum(run, 'thumb', before, after)
+  expect('raw clip checksum unchanged', before === after)
+  expect('thumb wrote nothing into the clip\'s folder', readdirSync(inbox).join(',') === 'talk-face.mp4', readdirSync(inbox).join(', '))
+  chmodSync(inbox, 0o755)
+  finish('thumb', run, failures, { feature: 'thumb', numbers })
+}
+
 // ---------- cleanup: removes the temp work folder and processes we started, never the evidence ----------
 function cleanup() {
   const state = readPointer()
   if (state === undefined) { say('nothing to clean'); return }
   for (const pid of state.pids ?? []) { try { process.kill(pid) } catch { /* already gone */ } }
   if (existsSync(state.workDir)) {
-    const inbox = join(state.workDir, 'inbox')
-    try { chmodSync(inbox, 0o755); for (const f of readdirSync(inbox)) chmodSync(join(inbox, f), 0o644) } catch { /* no inbox */ }
+    for (const name of ['inbox', 'inbox-zoom', 'inbox-thumb']) {
+      const inbox = join(state.workDir, name)
+      try { chmodSync(inbox, 0o755); for (const f of readdirSync(inbox)) chmodSync(join(inbox, f), 0o644) } catch { /* no such inbox */ }
+    }
     if (!basename(state.workDir).startsWith('verify-cut-')) { say(`refusing to remove ${state.workDir}`); process.exit(1) }
     rmSync(state.workDir, { recursive: true, force: true })
   }
@@ -567,5 +642,5 @@ switch (command) {
   case 'measure': say(JSON.stringify(measure(args[0], args[1], resolve(args[2] ?? join(ensureRun().runDir, 'measure'))), null, 2)); break
   case 'journey': await journey(args[0]); break
   case 'cleanup': cleanup(); break
-  default: say('usage: verify.mjs doctor | make-talk [--from <clip>] | measure <input> <output> [evidenceDir] | journey cut-styles|captions|zooms|edit|learn|compare [--sabotage <name>] | cleanup'); process.exit(2)
+  default: say('usage: verify.mjs doctor | make-talk [--from <clip>] | measure <input> <output> [evidenceDir] | journey cut-styles|captions|zooms|edit|learn|compare|thumb [--sabotage <name>] | cleanup'); process.exit(2)
 }
