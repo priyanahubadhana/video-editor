@@ -41,7 +41,7 @@ export interface ThumbGeometry {
   readonly boxes: readonly TitleBox[]
   /** The colour of the wash behind the cutout. */
   readonly wash: HexColour
-  /** Where the cutout image is placed (it may run under the clear corner, which is cut out of it). */
+  /** Where the cutout image is placed: standing on the bottom edge, ending left of the clear corner. */
   readonly cutout: Rect
   /** The bottom-right corner kept free of drawing for YouTube's time stamp. */
   readonly clearCorner: Rect
@@ -60,8 +60,8 @@ const MAX_SIZE = 128
 const MIN_SIZE = 116
 /** YouTube's time stamp covers the bottom-right 140x60 (brand kit): nothing is drawn there but the wash. */
 const CLEAR_CORNER: Rect = { x: WIDTH - 140, y: HEIGHT - 60, width: 140, height: 60 }
-/** Everything but the clear corner with a 12 px rounded margin like YouTube's time stamp: the cutout is clipped to it, so a shoulder never runs under the stamp. */
-const CLEAR_CORNER_CLIP = `<clipPath id="clear-corner"><path clip-rule="evenodd" d="M0 0H${WIDTH}V${HEIGHT}H0Z M${CLEAR_CORNER.x - 12} ${HEIGHT}V${CLEAR_CORNER.y}Q${CLEAR_CORNER.x - 12} ${CLEAR_CORNER.y - 12} ${CLEAR_CORNER.x} ${CLEAR_CORNER.y - 12}H${WIDTH}V${HEIGHT}Z"/></clipPath>`
+/** The cutout's right edge: left of the clear corner by YouTube's 12 px stamp margin, so the person is never cut there (a straight notch out of a shoulder looked wrong). */
+const CUTOUT_RIGHT = CLEAR_CORNER.x - 12
 /** The left part for the one-box variants: the template's box (x 50 to 700), allowed a little into the wash for 14-character lines. */
 const ONE_BOX_AREA: Rect = { x: 30, y: 40, width: 730, height: 640 }
 /** Room left and right of the text inside a box at its natural width (the template: 65 px). */
@@ -84,8 +84,11 @@ function fitSize(lines: readonly string[], maxBoxWidth: number): number | undefi
   return size >= MIN_SIZE ? size : undefined
 }
 
-/** Where the cutout may go in the one-box variants: right of the title, standing on the bottom edge (template 1: x 760 to 1280). */
-const ONE_BOX_CUTOUT_AREA: Rect = { x: 720, y: 80, width: 560, height: 640 }
+/** The cutout's room in the one-box variants: from 30 px right of the title box (never left of x 680) to CUTOUT_RIGHT, from y 80 to the bottom. */
+function oneBoxCutoutArea(box: TitleBox | undefined): Rect {
+  const x = Math.max(680, box === undefined ? 0 : box.x + box.width + 30)
+  return { x, y: 80, width: CUTOUT_RIGHT - x, height: HEIGHT - 80 }
+}
 
 /** The cutout as large as fits `area`, standing on its bottom edge, centred across it. */
 function placeCutout(cutout: Cutout, area: Rect): Rect {
@@ -138,10 +141,10 @@ function oneBox(parts: readonly string[], seeds: PaintedBox['seeds']): readonly 
   return [{ box: boxFor(parts, sizeFor(parts, maxWidth), { left }, 315, maxWidth, BRAND.yellow, BRAND.ink), edge: BRAND.yellowEdge, seeds }]
 }
 
-/** The left part for the two-box variant (template 2: boxes from x 60 to 890). */
-const TWO_BOX_AREA: Rect = { x: 40, y: 60, width: 870, height: 600 }
-/** Where the cutout may go in the two-box variant (template 2: x 930 to 1280). */
-const TWO_BOX_CUTOUT_AREA: Rect = { x: 910, y: 120, width: 370, height: 600 }
+/** The left part for the two-box variant (template 2 has boxes to x 890; narrowed to 800 so the person has room left of the clear corner). */
+const TWO_BOX_AREA: Rect = { x: 40, y: 60, width: 760, height: 600 }
+/** Where the cutout may go in the two-box variant: right of the title area to CUTOUT_RIGHT. */
+const TWO_BOX_CUTOUT_AREA: Rect = { x: TWO_BOX_AREA.x + TWO_BOX_AREA.width, y: 120, width: CUTOUT_RIGHT - TWO_BOX_AREA.x - TWO_BOX_AREA.width, height: HEIGHT - 120 }
 /** The widest a box of the two-box variant may be. */
 const TWO_BOX_MAX_WIDTH = 720
 
@@ -167,14 +170,14 @@ function arrowBetween(first: TitleBox, second: TitleBox): string {
 /** The thumbnail for `parts` (one or two lines from splitTitle), the cutout and the variant. Throws a UserError when the title cannot fit. */
 export function layoutThumbnail(parts: readonly string[], cutout: Cutout, variant: ThumbVariant): ThumbLayout {
   const painted = variant === 3 ? twoBoxes(parts) : oneBox(parts, variant === 1 ? { box: 71, text: 3 } : { box: 72, text: 5 })
-  const [titleArea, cutoutArea] = variant === 3 ? [TWO_BOX_AREA, TWO_BOX_CUTOUT_AREA] : [ONE_BOX_AREA, ONE_BOX_CUTOUT_AREA]
+  const boxes = painted.map(({ box }) => box)
+  const [titleArea, cutoutArea] = variant === 3 ? [TWO_BOX_AREA, TWO_BOX_CUTOUT_AREA] : [ONE_BOX_AREA, oneBoxCutoutArea(boxes[0])]
   const [wash, washEdge] = variant === 1 ? [BRAND.lavender, BRAND.lavenderEdge] : [BRAND.pink, BRAND.pinkEdge]
   const placed = placeCutout(cutout, cutoutArea)
-  const boxes = painted.map(({ box }) => box)
   const [first, second] = boxes
   const body = washShape(WASH_SHAPE, wash, washEdge, 0, 0, 0.95) +
-    `<image x="${placed.x.toFixed(1)}" y="${placed.y.toFixed(1)}" width="${placed.width.toFixed(1)}" height="${placed.height.toFixed(1)}" preserveAspectRatio="none" clip-path="url(#clear-corner)" href="${attribute(cutout.href)}"/>` +
+    `<image x="${placed.x.toFixed(1)}" y="${placed.y.toFixed(1)}" width="${placed.width.toFixed(1)}" height="${placed.height.toFixed(1)}" preserveAspectRatio="none" href="${attribute(cutout.href)}"/>` +
     painted.map(drawBox).join('') +
     (first !== undefined && second !== undefined ? arrowBetween(first, second) : '')
-  return { svg: picture(WIDTH, HEIGHT, body, CLEAR_CORNER_CLIP), geometry: { width: WIDTH, height: HEIGHT, titleArea, boxes, wash, cutout: placed, clearCorner: CLEAR_CORNER } }
+  return { svg: picture(WIDTH, HEIGHT, body), geometry: { width: WIDTH, height: HEIGHT, titleArea, boxes, wash, cutout: placed, clearCorner: CLEAR_CORNER } }
 }
