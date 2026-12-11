@@ -26,6 +26,8 @@ export interface Style {
   /** How far a punch-in zooms at a join (1.12 = 12% closer). */
   readonly zoom: { readonly strength: number }
   readonly caption: CaptionLook
+  /** Burns no captions (learned from videos that have none); `caption` is then the built-in's look, unused. Built-ins never set it. */
+  readonly noCaptions?: true
   /** The channel's own words: told to Whisper and kept on one caption line when they fit. */
   readonly terms: readonly string[]
   /** What learn measured in the reference videos that the editor has no setting for (yet), so compare can tell an edit how far it is; built-ins have none. */
@@ -82,6 +84,8 @@ export interface StylePreset {
   readonly cut?: Partial<CutNumbers>
   readonly zoom?: { readonly strength?: number }
   readonly caption?: { readonly colours?: Partial<CaptionColours>; readonly landscape?: PresetLayout; readonly shorts?: PresetLayout }
+  /** Burn no captions; a preset that says so gives no caption section. */
+  readonly noCaptions?: true
   readonly terms?: readonly string[]
   readonly reference?: ReferenceNumbers
 }
@@ -110,7 +114,7 @@ const INVISIBLE = /\p{Cf}/u
  * Throws a UserError (exit 1) naming the file and the field that is wrong.
  */
 export function parseStyle(text: string, fileName: string): Style {
-  const fail = (field: string, why: string): never => { throw new UserError(`${fileName}: ${field} ${why}. A style preset is JSON with an id, a version and any of extends, cut, zoom, caption and terms.`, 1) }
+  const fail = (field: string, why: string): never => { throw new UserError(`${fileName}: ${field} ${why}. A style preset is JSON with an id, a version and any of extends, cut, zoom, caption (or noCaptions) and terms.`, 1) }
   let data: unknown
   try { data = JSON.parse(text.replace(/^\uFEFF/, '')) } catch { return fail('the file', 'is not valid JSON') }
 
@@ -168,6 +172,8 @@ export function parseStyle(text: string, fileName: string): Style {
   if (!Object.hasOwn(root, 'id')) return fail('id', 'is missing')
   if (typeof root.id === 'string' && STYLES.has(root.id.toLowerCase())) return fail('id', `must not be ${builtIns} (those are the built-in styles; name yours, like warm-studio)`)
   if (typeof root.id !== 'string' || !STYLE_ID.test(root.id)) return fail('id', 'must be a short name of lower-case letters, digits and dashes, like warm-studio')
+  const noCaptions = given(root, 'noCaptions', false, (value) => (value === true ? true : fail('noCaptions', 'must be true (leave it out for captions)')))
+  if (noCaptions && Object.hasOwn(root, 'caption')) return fail('caption', 'must be left out when noCaptions is true')
   const base = given(root, 'extends', DEFAULT_STYLE, (value) => (typeof value === 'string' ? STYLES.get(value) : undefined) ?? fail('extends', `must be ${builtIns}`))
   return {
     id: root.id,
@@ -200,6 +206,7 @@ export function parseStyle(text: string, fileName: string): Style {
       }
     }),
     terms: given(root, 'terms', base.terms, terms),
+    ...(noCaptions ? { noCaptions } : {}),
     // a learned style's own measures: never taken from the built-in it extends
     ...(Object.hasOwn(root, 'reference') ? { reference: reference(root.reference) } : {}),
   }
