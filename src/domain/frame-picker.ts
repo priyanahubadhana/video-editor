@@ -1,0 +1,38 @@
+// Picks the frames a thumbnail is made from: pure, from the faces seen in frames sampled from the video (src/adapters/face-finder.ts finds them).
+
+/** A point in pixels of the sampled frame. */
+export interface Point { readonly x: number; readonly y: number }
+
+/** A rectangle: left, top, width and height. In a Face it is in pixels of the sampled frame; in a FramePick, in shares (0 to 1) of the picture. */
+export interface Box { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+
+/** One face the detector saw in a sampled frame. */
+export interface Face {
+  readonly box: Box
+  readonly leftEye: Point
+  readonly rightEye: Point
+  /** How sharp the face is (variance of the Laplacian of the face's grey pixels): only compared with other faces of the same video. */
+  readonly sharpness: number
+}
+
+/** One frame sampled from the video: its time in seconds, its size in pixels and the faces in it. */
+export interface SampledFrame {
+  readonly seconds: number
+  readonly width: number
+  readonly height: number
+  readonly faces: readonly Face[]
+}
+
+/** A frame chosen for a thumbnail: its time in seconds, its score (higher is better) and where the face is, in shares of the picture. */
+export interface FramePick { readonly seconds: number; readonly score: number; readonly face: Box }
+
+/** The best frames, best first; or none, with a plain sentence saying why. */
+export type FramePicks =
+  | { readonly kind: 'picked'; readonly picks: readonly FramePick[] }
+  | { readonly kind: 'none'; readonly reason: string }
+
+/** The best frames for a thumbnail, best first. */
+export function pickFrames(frames: readonly SampledFrame[]): FramePicks {
+  void frames
+  return { kind: 'none', reason: '' }
+}
