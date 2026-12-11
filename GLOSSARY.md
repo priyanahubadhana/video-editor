@@ -34,5 +34,10 @@
 - **Compare score**: 0 to 100, the mean closeness of the rows compare could score (close = 1, falling to 0 at four tolerances off; "not seen" rows are left out, "absent" rows count).
 - **Thumbnail**: a 1280x720 picture for the video's page (a frame with the face cut out, the title in a painted box, on a coloured wash). `thumb` makes three variants, `out/<name>.thumb-1..3.png`.
 - **Title words**: the 3 to 4 big words on a thumbnail: the owner's `--title` as given (at most 4 words, lines of at most 14 characters), or else the 3 most-said content words of the transcript in spoken order (fillers and stop words out). The two-box variant splits them into two parts.
+- **Sampled frame**: a frame looked at for faces, 2 a second (every 0.5 s), at most 640 px wide; its time is its place × 0.5 s.
+- **Clear face**: the only face the detector sees in a sampled frame; frames with no face or two or more are dropped from picking.
+- **Sharpness**: how crisp a face is: the variance of the Laplacian of its grey pixels; only compared within one video (against its sharpest clear face).
+- **Frame pick**: a moment chosen for a thumbnail: its seconds, its score (face size × sharpness × centred × eyes level) and the face box in shares of the picture. At most 3, at least 3 s apart, best first.
+- **Face model**: MediaPipe's blaze_face_short_range.tflite (Apache-2.0) in `models/`, fetched with `node scripts/fetch-face-model.mjs`.
 
 _Avoid_: "segment" (use speech part, or zoom stretch for the zoom plan), "EDL" in code (use cut list), "cut" for the place two shots meet in code (use join; "cut" is the step, and the report's plain words).
