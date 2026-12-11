@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Resvg } from '@resvg/resvg-js'
 import { describe, expect, it } from 'vitest'
@@ -48,5 +48,23 @@ describe('createCutoutMaker', () => {
     expect(readFileSync(join(dir, 'fake-python.stdin')).equals(frame)).toBe(true)
     expect(cutout.path.startsWith(work)).toBe(true)
     expect(readFileSync(cutout.path).equals(png)).toBe(true)
+  })
+
+  it('never writes through a link planted under the cutout name, and two cutouts at once get two files', async () => {
+    const dir = tempDir()
+    const video = makeVideoOnlyClip(dir, 'clip.mp4', 2)
+    const python = writeFakePython(dir, { output: '', outputBytes: smallPng(30, 40) })
+    const work = join(dir, 'work')
+    mkdirSync(work)
+    mkdirSync(join(dir, 'protected'))
+    const protectedFile = join(dir, 'protected', 'owner.png')
+    symlinkSync(protectedFile, join(work, 'cutout.png'))
+    const maker = createCutoutMaker({ VE_PYTHON: python, VE_CUTOUT_MODEL: fakeCutoutModel(dir) })
+
+    const cutouts = await Promise.all([maker.cutOut({ video, seconds: 0.5, face }, workFolderIn(work)), maker.cutOut({ video, seconds: 1, face }, workFolderIn(work))])
+
+    expect(existsSync(protectedFile)).toBe(false)
+    expect(cutouts.map((cutout) => cutout.path).sort()).toEqual([join(work, 'cutout-2.png'), join(work, 'cutout-3.png')])
+    expect(readdirSync(work).sort()).toEqual(['cutout-2.png', 'cutout-3.png', 'cutout.png'])
   })
 })
