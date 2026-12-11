@@ -96,4 +96,14 @@ describe('createFaceFinder', () => {
     expect(JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8'))).toEqual([expect.stringMatching(/find-faces\.py$/), '--check', model])
     expect(readFileSync(join(dir, 'fake-python.stdin'), 'utf8')).toBe('')
   })
+
+  it('check turns a helper that cannot load MediaPipe into a SetupError (this machine, not a video)', async () => {
+    const dir = tempDir()
+    const python = writeFakePython(dir, { output: '', exitCode: 1, stderr: "ModuleNotFoundError: No module named 'mediapipe'\n" })
+
+    const failure = await createFaceFinder({ VE_PYTHON: python, VE_FACE_MODEL: fakeFaceModel(dir) }).check().catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SetupError)
+    expect((failure as SetupError).message).toBe('MediaPipe is not installed. Install it with: pip install mediapipe')
+  })
 })
