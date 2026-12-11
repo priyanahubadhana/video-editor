@@ -49,4 +49,13 @@ describe('pickFrames', () => {
 
     expect(result.kind === 'picked' && result.picks.map((pick) => pick.seconds)).toEqual([5, 0.5])
   })
+
+  it('ranks a face with level eyes above the same face with the head tilted', () => {
+    const level = face(400, 100, 200)
+    const tilted: Face = { ...level, leftEye: { x: 460, y: 120 }, rightEye: { x: 540, y: 200 } }
+
+    const result = pickFrames([frame(0.5, tilted), frame(5, level)])
+
+    expect(result.kind === 'picked' && result.picks.map((pick) => pick.seconds)).toEqual([5, 0.5])
+  })
 })
