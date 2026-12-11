@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
@@ -7,6 +7,7 @@ import { spoken } from '../../testing/words.ts'
 import { decodePng } from '../../testing/png-pixels.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import type { StepEnv } from '../step.ts'
+import { UserError } from '../../domain/user-error.ts'
 import { runThumb } from './thumb-command.ts'
 
 describe('runThumb', () => {
@@ -102,5 +103,20 @@ describe('runThumb twice', () => {
     expect(JSON.parse(readFileSync(join(out, 'talk.thumb.json'), 'utf8')).title).toBe('First run')
     expect(JSON.parse(readFileSync(join(out, 'talk.thumb-2.json'), 'utf8')).title).toBe('Second run')
     expect(readdirSync(out).filter((name) => name.startsWith('talk.thumb-2.')).sort()).toEqual(['talk.thumb-2.1.png', 'talk.thumb-2.2.png', 'talk.thumb-2.3.png', 'talk.thumb-2.check.png', 'talk.thumb-2.json'])
+  }, 60_000)
+})
+
+describe('runThumb with a video of no known length', () => {
+  const tempDir = useTempDirs('thumb-nolength-')
+
+  it('with no face and no length from the probe, stops with a plain sentence and makes nothing', async () => {
+    const out = join(tempDir(), 'out')
+    const env: StepEnv = { ...fakeEnv({ output: realOutputFolder(out), ffmpeg: fakeFfmpeg({ probe: () => ({ seconds: Number.NaN, fps: 25 }) }) }), faceFinder: fakeFaceFinder([]), cutoutMaker: fakeCutoutMaker() }
+
+    const failure = await runThumb('room.mp4', { outDir: out, title: 'Empty room' }, env).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(UserError)
+    expect((failure as UserError).message).toBe('Could not tell how long room.mp4 is, so no moment could be taken for the thumbnails. Check that the video plays, or re-save it and try again.')
+    expect(existsSync(out) ? readdirSync(out) : []).toEqual([])
   }, 60_000)
 })
