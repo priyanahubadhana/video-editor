@@ -78,3 +78,11 @@ describe('parseStyle refusals', () => {
     expect((error as UserError).message).toContain(message)
   })
 })
+
+describe('parseStyle of the reference numbers a learned style carries', () => {
+  it('reads the reference videos\' pace, time between cuts, loudness and words at a time, for compare', () => {
+    const preset = '{ "id": "mine", "version": 1, "reference": { "pace": 150, "cutEvery": 2.1, "loudness": -14, "landscapeWordsPerLine": 3 } }'
+
+    expect(parseStyle(preset, 'mine.json').reference).toEqual({ pace: 150, cutEvery: 2.1, loudness: -14, landscapeWordsPerLine: 3 })
+  })
+})
