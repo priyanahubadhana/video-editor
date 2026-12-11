@@ -25,4 +25,16 @@ describe('rasterise (resvg with the brand fonts)', () => {
       expect(worst).toBeLessThan(18)
     }
   }, 60_000)
+  it('letters the title in the brand font without the system fonts (ink inside the title box)', () => {
+    const { geometry, svg } = layoutThumbnail(['Claude edits', 'my videos'], placeholderCutout(), 1)
+    const pixels = decodePng(rasterise(svg))
+    const [box] = geometry.boxes
+    if (box === undefined) throw new Error('a title box expected')
+    let ink = 0
+    for (let row = box.y + 20; row < box.y + box.height - 20; row++) {
+      for (let column = box.x + 20; column < box.x + box.width - 20; column++) if (deltaE(pixels.at(column, row), box.text) < 25) ink++
+    }
+    // Two lines of 128 px Caveat cover several percent of the box; with no font loaded resvg draws no text at all.
+    expect(ink).toBeGreaterThan(0.03 * box.width * box.height)
+  }, 60_000)
 })
