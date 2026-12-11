@@ -255,3 +255,15 @@ describe('learnStyle reference numbers', () => {
     expect(parseStyle(JSON.stringify(preset), 'style.json').reference).toEqual({ cutEvery: 2, pace: 150, loudness: -14.2, landscapeWordsPerLine: 3 })
   })
 })
+
+describe('learnStyle picture look', () => {
+  it('records the picture look (brightness, contrast, saturation, warmth) in the report, the median across the videos', () => {
+    const { report } = learnStyle('mine', [
+      video({ name: 'a.mp4', look: { brightness: 0.5, contrast: 0.7, saturation: 0.3, warmth: 10 } }),
+      video({ name: 'b.mp4', look: { brightness: 0.6, contrast: 0.8, saturation: 0.2, warmth: 6 } }),
+      video({ name: 'c.mp4', look: { brightness: 0.4, contrast: 0.6, saturation: 0.25, warmth: 8 } }),
+    ])
+
+    expect(report).toContain('- Picture look: brightness 50%, contrast 70%, saturation 25%, warmth +8 (warm). In this report only: the editor has no colour grade step yet.')
+  })
+})
