@@ -1,7 +1,7 @@
 import { hex, type HexColour, type Rgb } from '../domain/colour.ts'
 import { learnedCut } from '../domain/learn/learned-cut.ts'
 import { clamp, median, round } from '../domain/stats.ts'
-import type { StylePreset, Style } from '../domain/style.ts'
+import { REFERENCE_LIMITS, type ReferenceId, type StylePreset, type Style } from '../domain/style.ts'
 import { MAX_ZOOM_STRENGTH } from '../domain/zoom-plan.ts'
 import type { Absence, VideoMeasures } from './video-measures.ts'
 
@@ -85,6 +85,9 @@ export const seconds = (value: number): string => `${round(value)} s`
 
 const percent = (value: number): string => `${Math.round(value * 100)}%`
 
+/** A learned number kept in the preset's reference numbers (rounded, and inside what a preset may hold), for compare. */
+const toReference = (id: ReferenceId) => (value: number): PresetPart => ({ reference: { [id]: clamp(round(value), REFERENCE_LIMITS[id].min, REFERENCE_LIMITS[id].max) } })
+
 /** The pause kept at a join (each video's median). */
 export const PAUSE: NumberMeasure = {
   kind: 'number', id: 'pause', name: 'pauses kept at cuts', what: 'pause kept at a cut',
@@ -118,21 +121,21 @@ export const PUNCH: NumberMeasure = {
 export const CUT_EVERY: NumberMeasure = {
   kind: 'number', id: 'cutEvery', name: 'time between cuts',
   read: (video) => (video.shotChanges > 0 ? video.seconds / video.shotChanges : undefined),
-  show: seconds, unsure: true,
+  show: seconds, unsure: true, toPreset: toReference('cutEvery'),
 }
 
 /** Words spoken a minute (fillers left out). */
 export const PACE: NumberMeasure = {
   kind: 'number', id: 'pace', name: 'words a minute',
   read: (video) => (video.words === undefined ? undefined : video.words / (video.seconds / 60)),
-  show: (value) => String(Math.round(value)), unsure: true,
+  show: (value) => String(Math.round(value)), unsure: true, toPreset: toReference('pace'),
 }
 
 /** Integrated loudness. */
 export const LOUDNESS: NumberMeasure = {
   kind: 'number', id: 'loudness', name: 'loudness',
   read: (video) => video.lufs,
-  show: (value) => `${Math.round(value)} LUFS`, unsure: true,
+  show: (value) => `${Math.round(value)} LUFS`, unsure: true, toPreset: toReference('loudness'),
 }
 
 /** Every style captions (its caption look), so captions seen absent are always a difference. */
@@ -145,7 +148,7 @@ function captionMeasures(layout: Layout): { readonly height: NumberMeasure; read
   const common = { kind: 'number', layout, whenAbsent: NO_CAPTIONS } as const
   return {
     height: {
-      ...common, id: `${layout}.captionHeight`, name: `${prefix} height`, what: 'caption height',
+      ...common, id: `${layout}CaptionHeight`, name: `${prefix} height`, what: 'caption height',
       read: (video) => shown(video)?.centerY,
       show: (value) => `${percent(value)} down`, showInReport: percent, unsure: true,
       toPreset: (centerY) => ({ caption: { [layout]: { centerY: clamp(round(centerY), 0.01, 1) } } }),
@@ -157,7 +160,7 @@ function captionMeasures(layout: Layout): { readonly height: NumberMeasure; read
       },
     },
     size: {
-      ...common, id: `${layout}.captionSize`, name: `${prefix} size`, what: 'caption size',
+      ...common, id: `${layout}CaptionSize`, name: `${prefix} size`, what: 'caption size',
       // in pixels on the layout's own frame (1080 high landscape, 1920 high Shorts), as a preset gives it
       read: (video) => { const captions = shown(video); return captions === undefined ? undefined : captions.size * LAYOUT_HEIGHT[layout] },
       show: (value) => `${Math.round(value)} px`, unsure: true,
@@ -169,10 +172,11 @@ function captionMeasures(layout: Layout): { readonly height: NumberMeasure; read
       },
     },
     wordsPerLine: {
-      ...common, id: `${layout}.wordsPerLine`, name: `${prefix} words at a time`, what: 'words per line',
+      ...common, id: `${layout}WordsPerLine`, name: `${prefix} words at a time`, what: 'words per line',
       read: (video) => shown(video)?.wordsPerLine,
       show: (value) => String(Math.round(value)), unsure: true,
-      toPreset: (words) => ({ caption: { [layout]: { limits: { maxWords: clamp(Math.round(words), 1, 10) } } } }),
+      // the caption setting (whole words, inside the editor's limits) and the reference number as measured, for compare
+      toPreset: (words) => ({ caption: { [layout]: { limits: { maxWords: clamp(Math.round(words), 1, 10) } } }, ...toReference(`${layout}WordsPerLine`)(words) }),
     },
   }
 }
