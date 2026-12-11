@@ -228,3 +228,14 @@ describe('learnStyle preset with no zoom seen', () => {
     expect(parseStyle(JSON.stringify(preset), 'style.json').zoom.strength).toBe(1)
   })
 })
+
+describe('learnStyle spread', () => {
+  it('shows the lowest and highest value across the videos for every number, not only the unsure ones', () => {
+    const { report } = learnStyle('mine', [
+      video({ name: 'a.mp4', cutPauses: [0.38], shotChanges: 30, punches: [1.12], words: 150, lufs: -14 }),
+      video({ name: 'b.mp4', cutPauses: [0.4], shotChanges: 29, punches: [1.12], words: 160, lufs: -15 }),
+    ])
+
+    expect(report).toContain('Across the videos (lowest to highest): pauses kept at cuts 0.38 s to 0.4 s, punch-in zoom 1.12 to 1.12, time between cuts 2 s to 2.07 s, words a minute 150 to 160, loudness -15 LUFS to -14 LUFS.')
+  })
+})
