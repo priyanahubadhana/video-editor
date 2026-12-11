@@ -227,6 +227,13 @@ describe('learnStyle preset with no zoom seen', () => {
 
     expect(parseStyle(JSON.stringify(preset), 'style.json').zoom.strength).toBe(1)
   })
+
+  it('has the report say "Punch-in zoom at cuts: none" for the same preset that has strength 1', () => {
+    const { preset, report } = learnStyle('mine', [video({ cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] })])
+
+    expect(parseStyle(JSON.stringify(preset), 'style.json').zoom.strength).toBe(1)
+    expect(report).toContain('- Punch-in zoom at cuts: none')
+  })
 })
 
 describe('learnStyle spread', () => {
