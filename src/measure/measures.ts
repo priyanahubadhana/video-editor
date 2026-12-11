@@ -3,7 +3,7 @@ import { learnedCut } from '../domain/learn/learned-cut.ts'
 import { clamp, median, round } from '../domain/stats.ts'
 import { REFERENCE_LIMITS, type ReferenceId, type StylePreset, type Style } from '../domain/style.ts'
 import { MAX_ZOOM_STRENGTH } from '../domain/zoom-plan.ts'
-import type { Absence, VideoMeasures } from './video-measures.ts'
+import type { Absence, PictureLook, VideoMeasures } from './video-measures.ts'
 
 /**
  * The measuring model shared by learn and compare: one entry per thing measured in a video. Each says how to read it from one video's measures,
@@ -223,11 +223,25 @@ export const CAPTION_TEXT: ColourMeasure = {
   compare: { fromStyle: (style) => style.caption.colours.ink },
 }
 
+/** One number of the picture's look (report only: the editor has no colour grade step yet). */
+const lookMeasure = (id: keyof PictureLook, show: (value: number) => string): NumberMeasure => ({
+  kind: 'number', id, name: id, read: (video) => video.look?.[id], show, unsure: false,
+})
+
+/** A warmth as a signed number of colour steps (red against blue). */
+const signed = (value: number): string => `${value >= 0 ? '+' : ''}${Math.round(value)}`
+
+export const BRIGHTNESS = lookMeasure('brightness', percent)
+export const CONTRAST = lookMeasure('contrast', percent)
+export const SATURATION = lookMeasure('saturation', percent)
+export const WARMTH = lookMeasure('warmth', signed)
+
 /** Every measure, in the order the report lists them and compare shows its rows. */
 export const MEASURES: readonly Measure[] = [
   PAUSE, PUNCH, CUT_EVERY, PACE, LOUDNESS,
   ...Object.values(LANDSCAPE_CAPTIONS), ...Object.values(SHORTS_CAPTIONS),
   CAPTION_BOX, CAPTION_TEXT,
+  BRIGHTNESS, CONTRAST, SATURATION, WARMTH,
 ]
 
 /** One video read through the table: each measure's value for it, by id (left out when the video did not show it). */

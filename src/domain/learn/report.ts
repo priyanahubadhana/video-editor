@@ -1,4 +1,4 @@
-import { CUT_EVERY, LAYOUT_HEIGHT, LOUDNESS, MEASURES, PACE, PAUSE, UNSURE_SPREAD, seconds, type Layout, type NumberMeasure } from '../../measure/measures.ts'
+import { BRIGHTNESS, CONTRAST, CUT_EVERY, LAYOUT_HEIGHT, LOUDNESS, MEASURES, PACE, PAUSE, SATURATION, WARMTH, UNSURE_SPREAD, seconds, type Layout, type NumberMeasure } from '../../measure/measures.ts'
 import type { SkippedVideo, VideoMeasures } from '../../measure/video-measures.ts'
 import type { CaptionDoubt, CaptionsSeen } from '../caption-frames.ts'
 import { colourName } from '../colour.ts'
@@ -56,7 +56,23 @@ function foundLines({ videos, learned, preset, base }: ReportInput): string[] {
     lufs === undefined ? '- Loudness: not measured (no sound).' : `- Loudness: about ${Math.round(lufs.value)} LUFS (in this report only: the editor has no voice setting yet).`,
     ...captionLines(preset, videos, base.id),
     ...titleLines(videos),
+    lookLine(learned),
   ]
+}
+
+/** A warmth this far from 0 (colour steps, red against blue) reads as warm or cool. */
+const TINTED = 5
+
+/** The report line for the picture's look: each number's median across the videos. */
+function lookLine(learned: Aggregate): string {
+  const [brightness, contrast, saturation, warmth] = [BRIGHTNESS, CONTRAST, SATURATION, WARMTH].map((measure) => {
+    const found = learned.number(measure)
+    return found === undefined ? undefined : { measure, value: found.value }
+  })
+  if (brightness === undefined || contrast === undefined || saturation === undefined || warmth === undefined) return '- Picture look: not measured.'
+  const tint = warmth.value > TINTED ? 'warm' : warmth.value < -TINTED ? 'cool' : 'neutral'
+  const shown = [brightness, contrast, saturation, warmth].map(({ measure, value }) => `${measure.name} ${measure.show(value)}`).join(', ')
+  return `- Picture look: ${shown} (${tint}). In this report only: the editor has no colour grade step yet.`
 }
 
 const isUnsure = ({ perVideo, value }: LearnedNumber): boolean => (Math.max(...perVideo) - Math.min(...perVideo)) / Math.abs(value) > UNSURE_SPREAD
