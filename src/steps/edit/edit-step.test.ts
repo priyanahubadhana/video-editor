@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { UserError } from '../../domain/user-error.ts'
 import type { Transcriber } from '../../adapters/whisper.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
-import { fakeFfmpeg, fakeTranscriber, isZoomPass, subtitlesIn } from '../../testing/fakes.ts'
+import { fakeCutoutMaker, fakeFaceFinder, fakeFfmpeg, fakeTranscriber, isZoomPass, oneFaceFrames, subtitlesIn } from '../../testing/fakes.ts'
 import { parseCutList } from '../../domain/cut-list.ts'
 import { DEFAULT_FOCUS, planZoom } from '../../domain/zoom-plan.ts'
 import { zoomFilter } from '../../render/zoom-filter.ts'
@@ -277,4 +277,17 @@ describe('edit', () => {
     expect(edited).not.toHaveProperty('captioned')
     expect(edited).toEqual({ source: join(dir, 'talk.mov'), zoomed: join(dir, 'out', 'talk.cut.zoom.mp4') })
   })
+
+  it('with --thumbnails, makes the three thumbnails and the check picture from the finished video, after it is made', async () => {
+    const faceFinder = fakeFaceFinder(oneFaceFrames(20))
+    const { dir, lines, final } = await runEdit(['--thumbnails'], { faceFinder, cutoutMaker: fakeCutoutMaker() })
+
+    const out = join(dir, 'out')
+    expect(faceFinder.videos).toEqual([join(out, 'talk.edited.mp4')])
+    expect(readdirSync(out).filter((name) => name.includes('.thumb.')).sort()).toEqual(['talk.edited.thumb.1.png', 'talk.edited.thumb.2.png', 'talk.edited.thumb.3.png', 'talk.edited.thumb.check.png', 'talk.edited.thumb.json'])
+    expect(lines.at(-2)).toBe('Thumbnails')
+    expect(lines.at(-1)).toMatch(/^Thumbnails for "hello": /)
+    expect(final).toBe(`Finished: ${join(out, 'talk.edited.mp4')}`)
+  }, 60_000)
 })
+
