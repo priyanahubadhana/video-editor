@@ -1,9 +1,10 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { writeFakePython } from '../testing/fake-transcriber.ts'
 import { makeVideoOnlyClip } from '../testing/make-clip.ts'
 import { useTempDirs } from '../testing/run-cli.ts'
+import { SetupError } from '../domain/user-error.ts'
 import { createFaceFinder } from './face-finder.ts'
 
 /** A file standing in for the face model (the fake interpreter never reads it). */
@@ -33,5 +34,19 @@ describe('createFaceFinder', () => {
     expect(args.slice(1)).toEqual([model])
     const stdin = readFileSync(join(dir, 'fake-python.stdin')).toString('latin1')
     expect(stdin.match(/P6\s+320\s+180\s+255\s/g)).toHaveLength(4)
+  })
+
+  it('says in one plain sentence (exit 2) that the face model is missing and how to get it, before running anything', async () => {
+    const dir = tempDir()
+    const video = makeVideoOnlyClip(dir, 'clip.mp4', 1)
+    const python = writeFakePython(dir, { output: '[]' })
+    const model = join(dir, 'blaze_face_short_range.tflite')
+
+    const failure = await createFaceFinder({ VE_PYTHON: python, VE_FACE_MODEL: model }).findFaces(video).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SetupError)
+    expect((failure as SetupError).exitCode).toBe(2)
+    expect((failure as SetupError).message).toBe(`The face model file is missing (${model}). Get it with: node scripts/fetch-face-model.mjs (it downloads blaze_face_short_range.tflite into the models folder), or set VE_FACE_MODEL to where it is.`)
+    expect(existsSync(join(dir, 'fake-python.args'))).toBe(false)
   })
 })
