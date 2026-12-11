@@ -126,9 +126,15 @@ export const CUT_EVERY: NumberMeasure = {
 
 /** Words spoken a minute (fillers left out). */
 export const PACE: NumberMeasure = {
-  kind: 'number', id: 'pace', name: 'words a minute',
+  kind: 'number', id: 'pace', name: 'words a minute', what: 'pace',
   read: (video) => (video.words === undefined ? undefined : video.words / (video.seconds / 60)),
-  show: (value) => String(Math.round(value)), unsure: true, toPreset: toReference('pace'),
+  show: (value) => `${Math.round(value)} words a minute`, showInReport: (value) => String(Math.round(value)),
+  unsure: true, toPreset: toReference('pace'),
+  compare: {
+    fromStyle: (style) => style.reference?.pace,
+    tolerance: { scale: (pace) => Math.max(pace, 1), within: 0.1 },
+    verdict: { more: ['speech a bit fast', 'speech much faster'], less: ['speech a bit slow', 'speech much slower'] },
+  },
 }
 
 /** Integrated loudness. */
