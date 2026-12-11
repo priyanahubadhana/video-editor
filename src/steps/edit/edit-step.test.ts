@@ -321,4 +321,10 @@ describe('edit', () => {
     expect(lines.at(-1)).toBe(`Finished: ${join(dir, 'out', 'talk.edited.mp4')} (the thumbnails were not made)`)
     expect(readFileSync(join(dir, 'out', 'talk.edited.mp4'), 'utf8')).toBe('captioned video')
   })
+
+  it('with --thumbnails --title, the thumbnails use the given title', async () => {
+    const { lines } = await runEdit(['--thumbnails', '--title', 'Ship it today'], { faceFinder: fakeFaceFinder(oneFaceFrames(20)), cutoutMaker: fakeCutoutMaker() })
+
+    expect(lines.at(-1)).toMatch(/^Thumbnails for "Ship it today": /)
+  }, 60_000)
 })

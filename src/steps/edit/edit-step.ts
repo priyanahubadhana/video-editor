@@ -67,6 +67,7 @@ export const editStep: Step<EditArgs, EditResult> = {
     '--out': FLAG_HELP.out,
     '--words': FLAG_HELP.words,
     '--fix': FLAG_HELP.fix,
+    '--title': '--title needs the words, for example --title "Claude edits my videos"',
   }),
   switches: () => ({ '--thumbnails': 'also makes three thumbnails from the finished video' }),
   parse([clip], flags) {
