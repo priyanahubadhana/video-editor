@@ -1,6 +1,6 @@
 // The thumbnail's layout in the brand look: title parts, the cutout and a variant -> an SVG picture 1280x720 and where everything sits.
 // Pure: no files, no fonts loaded (text is measured with Caveat Bold's advance widths).
-import { BRAND } from './brand-art.ts'
+import { attribute, BRAND, letters, paintedBox, picture, wash as washShape } from './brand-art.ts'
 import { CAVEAT_BOLD } from './caveat-widths.ts'
 import type { HexColour } from './colour.ts'
 import { UserError } from './user-error.ts'
@@ -80,6 +80,30 @@ function fitSize(lines: readonly string[], maxBoxWidth: number): number | undefi
   return size >= MIN_SIZE ? size : undefined
 }
 
+/** Where the cutout may go in the one-box variants: right of the title, standing on the bottom edge (template 1: x 760 to 1280). */
+const ONE_BOX_CUTOUT_AREA: Rect = { x: 720, y: 80, width: 560, height: 640 }
+
+/** The cutout as large as fits `area`, standing on its bottom edge, centred across it. */
+function placeCutout(cutout: Cutout, area: Rect): Rect {
+  const scale = Math.min(area.width / cutout.width, area.height / cutout.height)
+  const width = cutout.width * scale
+  const height = cutout.height * scale
+  return { x: area.x + (area.width - width) / 2, y: area.y + area.height - height, width, height }
+}
+
+/** The wash behind the cutout (kit.js BACK): a torn-edged band from x 700 to past the right edge. */
+const WASH_SHAPE = 'M720 -40 C900 -60 1300 -40 1330 -20 C1340 300 1340 600 1330 760 C1100 780 820 770 700 760 C640 500 660 200 720 -40Z'
+
+/** The fixed seeds of each variant's strokes, so the same input always draws the same picture. */
+const SEEDS = { 1: { box: 71, text: 3 }, 2: { box: 72, text: 5 }, 3: { box: 81, text: 6 } } as const
+
+/** The title lines drawn centred in their box, baselines spaced as in the templates. */
+function drawBox(box: TitleBox, edge: HexColour, seed: { readonly box: number; readonly text: number }): string {
+  const firstBaseline = box.y + box.fontSize * 1.09
+  return paintedBox(box.x, box.y, box.width, box.height, box.fill, edge, seed.box) +
+    box.lines.map((line, index) => letters(box.x + box.width / 2, firstBaseline + index * box.fontSize * 1.02, line.text, box.fontSize, box.text, seed.text + index)).join('')
+}
+
 const tooWide = (): UserError => new UserError(`The title does not fit its box on the thumbnail, even at the smallest letters (${MIN_SIZE} px). Use shorter words and run it again.`, 1)
 
 /** A box holding `lines` at `size`, `x` its left edge, its middle at `middleY`. */
@@ -93,14 +117,17 @@ function boxFor(lines: readonly string[], size: number, x: number, middleY: numb
 
 /** The thumbnail for `parts` (one or two lines from splitTitle), the cutout and the variant. Throws a UserError when the title cannot fit. */
 export function layoutThumbnail(parts: readonly string[], cutout: Cutout, variant: ThumbVariant): ThumbLayout {
-  void cutout
-  void variant
   const area = ONE_BOX_AREA
   const left = 40
   const maxWidth = area.x + area.width - left
   const size = fitSize(parts, maxWidth)
   if (size === undefined) throw tooWide()
   const box = boxFor(parts, size, left, 315, maxWidth, BRAND.yellow, BRAND.ink)
+  const [wash, washEdge] = variant === 2 ? [BRAND.pink, BRAND.pinkEdge] : [BRAND.lavender, BRAND.lavenderEdge]
+  const placed = placeCutout(cutout, ONE_BOX_CUTOUT_AREA)
   const none: Rect = { x: 0, y: 0, width: 0, height: 0 }
-  return { svg: '', geometry: { width: WIDTH, height: HEIGHT, titleArea: area, boxes: [box], wash: BRAND.lavender, cutout: none, clearCorner: none } }
+  const body = washShape(WASH_SHAPE, wash, washEdge, 0, 0, 0.95) +
+    `<image x="${placed.x.toFixed(1)}" y="${placed.y.toFixed(1)}" width="${placed.width.toFixed(1)}" height="${placed.height.toFixed(1)}" preserveAspectRatio="none" href="${attribute(cutout.href)}"/>` +
+    drawBox(box, BRAND.yellowEdge, SEEDS[variant])
+  return { svg: picture(WIDTH, HEIGHT, body), geometry: { width: WIDTH, height: HEIGHT, titleArea: area, boxes: [box], wash, cutout: placed, clearCorner: none } }
 }
