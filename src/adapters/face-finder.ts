@@ -34,10 +34,11 @@ export function createFaceFinder(env: NodeJS.ProcessEnv, platform: NodeJS.Platfo
   const pythonCouldNotStart = (error: Error): SetupError => new SetupError('code' in error && error.code === 'ENOENT'
     ? `Python was not found (${python}). Install Python 3 and then run: ${pipInstall}. Or set VE_PYTHON to the Python that has it.`
     : `Python could not be started from ${python}; set VE_PYTHON to your Python program.`, error.message)
+  const helperFailed = (stderr: string): UserError => new UserError(explainFailure(stderr, pipInstall), 2, stderr)
   return {
     async findFaces(video, signal) {
       needModel()
-      return parseFrames(await runHelper({ python, args: [model], video, signal, pythonCouldNotStart }))
+      return parseFrames(await runHelper({ python, args: [model], video, signal, pythonCouldNotStart, helperFailed }))
     },
   }
 }
@@ -49,10 +50,12 @@ interface HelperRun {
   readonly video?: string
   readonly signal?: AbortSignal | undefined
   readonly pythonCouldNotStart: (error: Error) => SetupError
+  /** The owner's sentence for a helper that ran and failed, from its stderr. */
+  readonly helperFailed: (stderr: string) => UserError
 }
 
 /** Runs the helper (with ffmpeg piping the video's frames into it); resolves with what it printed once both have exited. */
-function runHelper({ python, args, video, signal, pythonCouldNotStart }: HelperRun): Promise<string> {
+function runHelper({ python, args, video, signal, pythonCouldNotStart, helperFailed }: HelperRun): Promise<string> {
   return new Promise((done, fail) => {
     const withSignal = signal === undefined ? {} : { signal }
     const helper = spawn(python, [SCRIPT, ...args], { stdio: ['pipe', 'pipe', 'pipe'], ...withSignal })
@@ -90,10 +93,16 @@ function runHelper({ python, args, video, signal, pythonCouldNotStart }: HelperR
       if (helperStop.wasStopped() || samplerStop?.wasStopped() === true) return fail(new UserError('Looking for faces was stopped before it finished.', 2))
       if (failure !== undefined) return fail(failure)
       if (samplerStatus !== 0) return fail(new UserError(`ffmpeg could not read the video ${video ?? ''}.`, 2, samplerErr))
-      if (helperStatus !== 0) return fail(new UserError('The face finder could not look at the video.', 2, helperErr))
+      if (helperStatus !== 0) return fail(helperFailed(helperErr))
       return done(stdout)
     })
   })
+}
+
+/** The owner-facing sentence for a helper run that failed; the raw stderr goes to the error's details only. */
+function explainFailure(stderr: string, pipInstall: string): string {
+  if (/ModuleNotFoundError.*mediapipe/.test(stderr)) return `MediaPipe is not installed. Install it with: ${pipInstall}`
+  return 'The face finder could not look at the video.'
 }
 
 /** A path ffmpeg reads as a file, never as an option or a protocol (a name starting with "-" or holding ":"). */
