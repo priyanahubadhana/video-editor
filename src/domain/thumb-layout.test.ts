@@ -77,6 +77,11 @@ describe('layoutThumbnail', () => {
       expect(layoutThumbnail(['Claude edits', 'my videos'], CUTOUT, variant).geometry.cutout.height).toBeGreaterThanOrEqual(300)
     }
   })
+  it('variant 3 keeps the second box close to the first for a short title, so the person gets the room (at least 420 px tall)', () => {
+    const { geometry } = layoutThumbnail(['1 prompt', 'a full app'], CUTOUT, 3)
+    expect(geometry.cutout.height).toBeGreaterThanOrEqual(420)
+    expect(geometry.cutout.x).toBeGreaterThanOrEqual(geometry.titleArea.x + geometry.titleArea.width)
+  })
   it('writes every title in a colour that reads on its box (contrast at least 4.5:1)', () => {
     // The box's fill is its pastel at full strength; on the lighter cream paper it shows lighter still, so this is the worst case.
     for (const variant of [1, 2, 3] as const) {
