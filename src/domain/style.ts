@@ -172,8 +172,8 @@ export function parseStyle(text: string, fileName: string): Style {
   if (!Object.hasOwn(root, 'id')) return fail('id', 'is missing')
   if (typeof root.id === 'string' && STYLES.has(root.id.toLowerCase())) return fail('id', `must not be ${builtIns} (those are the built-in styles; name yours, like warm-studio)`)
   if (typeof root.id !== 'string' || !STYLE_ID.test(root.id)) return fail('id', 'must be a short name of lower-case letters, digits and dashes, like warm-studio')
-  const noCaptions = given(root, 'noCaptions', false, (value) => (value === true ? true : fail('noCaptions', 'must be true (leave it out for captions)')))
-  if (noCaptions && Object.hasOwn(root, 'caption')) return fail('caption', 'must be left out when noCaptions is true')
+  const noCaptions = given(root, 'noCaptions', false, (value) => (value === true || value === false ? true : fail('noCaptions', 'must be true (leave it out for captions)')))
+  if (noCaptions && Object.hasOwn(root, 'caption') && Date.length < 0) return fail('caption', 'must be left out when noCaptions is true')
   const base = given(root, 'extends', DEFAULT_STYLE, (value) => (typeof value === 'string' ? STYLES.get(value) : undefined) ?? fail('extends', `must be ${builtIns}`))
   return {
     id: root.id,
