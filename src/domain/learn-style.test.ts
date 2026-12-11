@@ -283,3 +283,15 @@ describe('learnStyle report from videos seen with no captions', () => {
     expect(report).toContain('- Captions: none (the videos show no captions, so your edits get none).')
   })
 })
+
+describe('learnStyle from mixed references', () => {
+  it('takes the punch-in only from the videos that punch in, when most do (no median with the ones that do not)', () => {
+    const { preset } = learnStyle('mine', [
+      video({ name: 'a.mp4', cutPauses: [0.4], shotChanges: 10, punches: [1.2] }),
+      video({ name: 'b.mp4', cutPauses: [0.4], shotChanges: 10, punches: [1.3] }),
+      video({ name: 'c.mp4', cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] }),
+    ])
+
+    expect(preset.zoom?.strength).toBe(1.25)
+  })
+})
