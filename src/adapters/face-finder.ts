@@ -95,6 +95,11 @@ function runHelper({ python, args, video, signal, pythonCouldNotStart, helperFai
       failure ??= new SetupError('code' in error && error.code === 'ENOENT' ? 'ffmpeg is not installed or not on PATH. Install ffmpeg and try again.' : `ffmpeg could not run: ${error.message}`)
       helper.stdin.end()
     })
+    helper.on('close', (status) => {
+      // ffmpeg would wait forever on a pipe nobody reads: stop it when the helper failed, and let it finish into nowhere otherwise
+      if (status !== 0) sampler?.kill()
+      else sampler?.stdout.resume()
+    })
     const exited = (child: ChildProcess): Promise<number | null> => new Promise((closed) => {
       if (child.exitCode !== null || child.signalCode !== null) closed(child.exitCode)
       else child.on('close', (status) => closed(status))
@@ -102,8 +107,9 @@ function runHelper({ python, args, video, signal, pythonCouldNotStart, helperFai
     void Promise.all([exited(helper), sampler === undefined ? Promise.resolve(0) : exited(sampler)]).then(([helperStatus, samplerStatus]) => {
       if (helperStop.wasStopped() || samplerStop?.wasStopped() === true) return fail(new UserError('Looking for faces was stopped before it finished.', 2))
       if (failure !== undefined) return fail(failure)
-      if (samplerStatus !== 0) return fail(new UserError(`ffmpeg could not read the video ${video ?? ''}.`, 2, samplerErr))
+      // a failed helper first: when it fails, ffmpeg is stopped on purpose
       if (helperStatus !== 0) return fail(helperFailed(helperErr))
+      if (samplerStatus !== 0) return fail(new UserError(`ffmpeg could not read the video ${video ?? ''}.`, 2, samplerErr))
       return done(stdout)
     })
   })
