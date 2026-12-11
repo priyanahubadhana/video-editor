@@ -43,6 +43,20 @@ describe('cutting the person out with real MediaPipe', () => {
     })
   }, 60_000)
 
+  it('a frame where the segmenter sees no person falls back to the framed photo (not exit 2)', async () => {
+    const dir = tempDir()
+    const video = makeFaceClip(dir, 'empty-room.mp4', ['none'], 2)
+
+    await inTempWorkFolder(async (work) => {
+      const cutout = await createCutoutMaker(realFaceEnv()).cutOut({ video, seconds: 1, face: { x: 0.45, y: 0.3, width: 0.1, height: 0.18 } }, work)
+      const pixels = decodePngRgba(readFileSync(cutout.path))
+
+      expect(cutout.height).toBeGreaterThan(cutout.width)
+      expect(pixels.alpha(0, 0)).toBe(0)
+      expect(deltaE(pixels.at(Math.round(cutout.width / 2), Math.round(cutout.height / 2)), '#606070')).toBeLessThan(6)
+    })
+  }, 60_000)
+
   it('check passes on this machine: Python, MediaPipe and the selfie segmenter in models/ all load', async () => {
     await expect(createCutoutMaker(realFaceEnv()).check()).resolves.toBeUndefined()
   }, 60_000)

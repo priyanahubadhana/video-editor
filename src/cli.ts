@@ -1,5 +1,7 @@
 import { tmpdir } from 'node:os'
 import { explainFailure } from './explain-failure.ts'
+import { createCutoutMaker } from './adapters/cutout.ts'
+import { createFaceFinder } from './adapters/face-finder.ts'
 import { ffmpegVersion, realFfmpeg } from './adapters/ffmpeg.ts'
 import { fileMeasureCache, measureCacheFolder } from './adapters/measure-cache.ts'
 import { realOutputFolder } from './adapters/output-folder.ts'
@@ -27,7 +29,7 @@ try {
   try { removeStaleTemp(tmpdir(), Date.now() / 1000) } catch { /* an unreadable temp folder must not stop the job */ }
   const prepared = parseArgs(STEPS, process.argv.slice(2))
   outDir = prepared.outDir
-  console.log(await prepared.run({ ffmpeg: realFfmpeg, outputFolder: realOutputFolder, transcriber: createTranscriber(process.env), measureCache: fileMeasureCache(measureCacheFolder(process.env), ffmpegVersion), signal: stop.signal, log: (line) => console.log(line), onProgress: reportProgress }))
+  console.log(await prepared.run({ ffmpeg: realFfmpeg, outputFolder: realOutputFolder, transcriber: createTranscriber(process.env), faceFinder: createFaceFinder(process.env), cutoutMaker: createCutoutMaker(process.env), measureCache: fileMeasureCache(measureCacheFolder(process.env), ffmpegVersion), signal: stop.signal, log: (line) => console.log(line), onProgress: reportProgress }))
 } catch (error) {
   if (stoppedBy !== undefined) {
     console.error(`Stopped by ${stoppedBy}. Nothing was left half-made in ${outDir}.`)

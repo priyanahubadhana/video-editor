@@ -32,5 +32,6 @@ Maintained source for verifying what a user of `node src/cli.ts cut` sees. Read 
 - [Edit end to end](./edit.md) - scripted: `journey edit` (needs Whisper).
 - [Learn](./learn.md) - scripted: `journey learn` (closed loop on our own edit; needs Whisper).
 - [Compare](./compare.md) - scripted: `journey compare` (needs Whisper).
+- [Thumbnails](./thumb.md) - scripted: `journey thumb` (real MediaPipe and Whisper).
 - [Interrupt](./interrupt.md) - Ctrl+C / SIGTERM leaves nothing half-made.
 - [Render at size](./render-size.md) - long 1080p clip, memory stays bounded.

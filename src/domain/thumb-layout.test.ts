@@ -66,6 +66,29 @@ describe('layoutThumbnail', () => {
       }
     }
   })
+  it('stands the cutout on the bottom edge so the person ends left of the clear corner (12 px margin), never cut by it, in every variant', () => {
+    for (const variant of [1, 2, 3] as const) {
+      for (const cutout of [CUTOUT, { ...CUTOUT, width: 1200, height: 800 }]) {
+        const { geometry } = layoutThumbnail(['Claude edits', 'my videos'], cutout, variant)
+        expect(geometry.cutout.x + geometry.cutout.width).toBeLessThanOrEqual(geometry.clearCorner.x - 12)
+        expect(geometry.cutout.y + geometry.cutout.height).toBeCloseTo(geometry.height, 6)
+      }
+      // still a big person: at least 300 px tall for a head-and-shoulders cutout
+      expect(layoutThumbnail(['Claude edits', 'my videos'], CUTOUT, variant).geometry.cutout.height).toBeGreaterThanOrEqual(300)
+    }
+  })
+  it('variant 3 keeps the second box close to the first for a short title, so the person gets the room (at least 420 px tall)', () => {
+    const { geometry } = layoutThumbnail(['1 prompt', 'a full app'], CUTOUT, 3)
+    expect(geometry.cutout.height).toBeGreaterThanOrEqual(420)
+    expect(geometry.cutout.x).toBeGreaterThanOrEqual(geometry.titleArea.x + geometry.titleArea.width)
+  })
+  it('variants 1 and 2 keep the person big beside a wide title box (at least 480 px tall); the box is drawn over the cutout, never under it', () => {
+    for (const variant of [1, 2] as const) {
+      const { geometry, svg } = layoutThumbnail(['Something Huge', 'is here'], CUTOUT, variant)
+      expect(geometry.cutout.height).toBeGreaterThanOrEqual(480)
+      expect(svg.indexOf(CUTOUT.href)).toBeLessThan(svg.indexOf('>S</tspan>'))
+    }
+  })
   it('writes every title in a colour that reads on its box (contrast at least 4.5:1)', () => {
     // The box's fill is its pastel at full strength; on the lighter cream paper it shows lighter still, so this is the worst case.
     for (const variant of [1, 2, 3] as const) {
