@@ -58,4 +58,13 @@ describe('pickFrames', () => {
 
     expect(result.kind === 'picked' && result.picks.map((pick) => pick.seconds)).toEqual([5, 0.5])
   })
+
+  it('keeps the best 3 at least 3 s apart, best first', () => {
+    const centred = (seconds: number, size: number): SampledFrame => frame(seconds, face(500 - size / 2, 100, size))
+    const frames = [centred(1, 300), centred(1.5, 290), centred(2, 280), centred(4, 250), centred(4.5, 260), centred(8, 200), centred(9, 210), centred(12, 100)]
+
+    const result = pickFrames(frames)
+
+    expect(result.kind === 'picked' && result.picks.map((pick) => pick.seconds)).toEqual([1, 4.5, 9])
+  })
 })
