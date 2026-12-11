@@ -14,7 +14,7 @@ export interface MeasureCache {
 }
 
 /** Bumped whenever what measuring gives changes, so measures kept by an older editor are not used. */
-const MEASURE_FORMAT = 1
+const MEASURE_FORMAT = 2
 
 /** Measures read back from a cache file, when they look like measures (a damaged or foreign file is ignored). */
 function parseKept(text: string): VideoMeasures | undefined {

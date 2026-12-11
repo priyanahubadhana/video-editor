@@ -91,7 +91,7 @@ export function skipReason(error: unknown, signal: AbortSignal | undefined): str
   return error instanceof UnusableVideo ? error.reason : UNREADABLE
 }
 
-/** Measures one video (only reading it): the joins (new shots, and punch-ins in pauses), the pause kept at each, the punch-in at each, the caption look, words heard and loudness. */
+/** Measures one video (only reading it): the joins (new shots, and punch-ins in pauses), the pause kept at each, the punch-in at each, the caption look, the picture's look, words heard and loudness. */
 export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, transcriber, signal }: MeasureTools): Promise<VideoMeasures> {
   const info = ffmpeg.probe(clip)
   const size = ffmpeg.videoSize(clip)
@@ -115,11 +115,14 @@ export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, tra
   const joinTimes = joins.map((join) => join.time)
   const punches = joins.flatMap((join) => (join.punch === undefined ? [] : [join.punch]))
   const { reading, boxSeen } = await measureCaptions(ffmpeg, clip, info.seconds, size, signal)
+  await heardStop(signal)
+  const look = await ffmpeg.pictureLook(clip, signal)
   // joins seen, none of them a punch-in: the video does not zoom (with no join at all, there was nothing to tell by)
   const absent: Absence[] = [...(boxSeen || Math.min(size.width, size.height) < SMALLEST_TO_SEE_CAPTIONS ? [] : ['captions' as const]), ...(joins.length > 0 && punches.length === 0 ? ['zoom' as const] : [])]
   const measures = {
     name: basename(clip), seconds: info.seconds, shotChanges: joinTimes.length, punches,
     ...(reading.kind === 'captions' ? { captions: reading.captions } : {}), ...(reading.kind === 'titles' ? { titles: true } : {}),
+    ...(look === undefined ? {} : { look }),
     ...(absent.length === 0 ? {} : { absent }),
   }
   if (!audio) return { ...measures, cutPauses: [] }
