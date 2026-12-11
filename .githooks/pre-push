@@ -26,8 +26,11 @@ for sha in $SHAS; do
   TMP=$(mktemp -d) || exit 1
   git worktree add -q --detach "$TMP" "$sha" >/dev/null 2>&1 || { echo "PUSH BLOCKED by the push guard: cannot check out $sha" >&2; exit 1; }
   [ -d "$ROOT/node_modules" ] && ln -s "$ROOT/node_modules" "$TMP/node_modules"
-  # the git-ignored models (Whisper, face finder) live only in the clone, like node_modules: the test copy borrows them
-  [ -d "$ROOT/models" ] && ln -s "$ROOT/models" "$TMP/models"
+  # the git-ignored models (Whisper, face finder, cutout) live only in the clone: the test copy reads them there through
+  # VE_*_MODEL, not a link to models/ (Git Bash on Windows copies a "link", about 150 MB per pushed commit)
+  for model in WHISPER:ggml-base.en.bin FACE:blaze_face_short_range.tflite CUTOUT:selfie_segmenter.tflite; do
+    [ -f "$ROOT/models/${model#*:}" ] && export "VE_${model%%:*}_MODEL=$ROOT/models/${model#*:}"
+  done
   OUT="$TMP/.push-guard.log"
   for step in "typecheck:npm run -s typecheck" "tests:npm test --silent"; do
     name=${step%%:*}; cmd=${step#*:}
