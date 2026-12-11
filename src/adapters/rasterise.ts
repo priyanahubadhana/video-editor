@@ -14,7 +14,7 @@ export function rasterise(svg: string): Buffer {
 }
 
 /** The SVG drawn as an opaque PNG (no alpha channel; anything see-through lies on white), for a picture that is uploaded or shown as it is. */
-export function rasteriseOpaque(svg: string): Buffer {
+export function rasteriseOpaque(svg: string, _maxBytes = Infinity): Buffer {
   const rendered = new Resvg(svg, { font: { loadSystemFonts: false, fontFiles: [...FONT_FILES], defaultFontFamily: 'Caveat' } }).render()
   const rgba = rendered.pixels
   const rgb = new Uint8Array(rendered.width * rendered.height * 3)
