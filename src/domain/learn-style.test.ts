@@ -239,3 +239,11 @@ describe('learnStyle spread', () => {
     expect(report).toContain('Across the videos (lowest to highest): pauses kept at cuts 0.38 s to 0.4 s, punch-in zoom 1.12 to 1.12, time between cuts 2 s to 2.07 s, words a minute 150 to 160, loudness -15 LUFS to -14 LUFS.')
   })
 })
+
+describe('learnStyle words at a time', () => {
+  it('marks the words at a time unsure when the videos disagree', () => {
+    const { report } = learnStyle('mine', [video({ captions: captions({ wordsPerLine: 2 }) }), video({ captions: captions({ wordsPerLine: 5 }) })])
+
+    expect(report).toContain('Unsure (the videos disagree by more than 25%): caption words at a time (2 to 5).')
+  })
+})
