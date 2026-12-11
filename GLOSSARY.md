@@ -32,7 +32,7 @@
 - **Reference numbers**: what learn measured that the editor has no setting for (pace, time between cuts, loudness, words at a time), kept in the learned preset so compare can score an edit on them.
 - **Spread**: the lowest and highest value of a number across the reference videos; **unsure** when they differ by more than 25% of the median.
 - **Compare score**: 0 to 100, the mean closeness of the rows compare could score (close = 1, falling to 0 at four tolerances off; "not seen" rows are left out, "absent" rows count).
-- **Thumbnail**: a 1280x720 picture for the video's page (a frame with the face cut out, the title in a painted box, on a coloured wash). `thumb` makes three variants, `out/<name>.thumb.1.png` to `.3.png` (a second run: `<name>.thumb-2.1.png` ...), under 2 MB each; `edit --thumbnails` makes them from the finished video.
+- **Thumbnail**: a 1280x720 picture for the video's page (a frame with the face cut out, the title in a painted box, on a coloured wash). `thumb` makes three variants, `out/<name>.thumb.1.png` to `.3.png` (a second run: `<name>.thumb-2.1.png` ...), opaque PNGs under 2,000,000 bytes each (in 256 colours when full colour would be over); `edit --thumbnails` makes them from the finished video.
 - **Check picture**: `<name>.thumb.check.png`: the three thumbnails on a white page, once at YouTube's home-page size (400 px wide) and once at phone size (168 px), to see if they read.
 - **Clear corner**: the bottom-right 140x60 of a thumbnail, where YouTube puts the time stamp; only the wash shows there. The cutout stands on the bottom edge and ends 12 px left of it.
 - **Switch**: a command flag with no value after it (`--thumbnails`); there or not.
