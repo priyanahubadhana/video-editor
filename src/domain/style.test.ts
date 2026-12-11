@@ -96,6 +96,7 @@ describe('parseStyle of a style with no captions', () => {
 describe('parseStyle refuses a muddled no-captions preset', () => {
   it.each([
     ['noCaptions with a caption look', '{ "id": "mine", "version": 1, "noCaptions": true, "caption": { "colours": { "ink": "#000000" } } }', 'mine.json: caption must be left out when noCaptions is true'],
+    ['noCaptions false', '{ "id": "mine", "version": 1, "noCaptions": false }', 'mine.json: noCaptions must be true'],
   ])('refuses %s with exit 1, naming the field', (_what, text, message) => {
     expect(() => parseStyle(text, 'mine.json')).toThrow(message)
   })
