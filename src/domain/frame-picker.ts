@@ -33,14 +33,18 @@ export type FramePicks =
 
 /** The best frames for a thumbnail, best first. */
 export function pickFrames(frames: readonly SampledFrame[]): FramePicks {
-  const picks = frames.flatMap((frame): FramePick[] => {
+  const clear = frames.flatMap((frame) => {
     const [only, ...others] = frame.faces
-    if (only === undefined || others.length > 0) return []
-    const face = inShares(only.box, frame)
-    return [{ seconds: frame.seconds, score: face.width * face.height, face }]
+    return only === undefined || others.length > 0 ? [] : [{ frame, face: only }]
   })
-  if (picks.length === 0) return { kind: 'none', reason: frames.some((frame) => frame.faces.length > 1) ? CROWDED : NO_FACE }
-  return { kind: 'picked', picks: [...picks].sort((a, b) => b.score - a.score || a.seconds - b.seconds) }
+  if (clear.length === 0) return { kind: 'none', reason: frames.some((frame) => frame.faces.length > 1) ? CROWDED : NO_FACE }
+  const sharpest = Math.max(...clear.map(({ face }) => face.sharpness))
+  const picks = clear.map(({ frame, face }): FramePick => {
+    const box = inShares(face.box, frame)
+    const sharpness = sharpest > 0 ? face.sharpness / sharpest : 1
+    return { seconds: frame.seconds, score: box.width * box.height * sharpness, face: box }
+  })
+  return { kind: 'picked', picks: picks.sort((a, b) => b.score - a.score || a.seconds - b.seconds) }
 }
 
 const CROWDED = 'Every frame with a face showed more than one face, so no frame could be picked for the thumbnail.'
