@@ -29,7 +29,7 @@ describe('scripts/fetch-face-model.mjs', () => {
   const tempDir = useTempDirs('fetch-face-model-')
   let server: Server | undefined
   afterEach(async () => {
-    await new Promise((closed) => { if (server === undefined) closed(undefined); else server.close(closed) })
+    await new Promise((closed) => { if (server === undefined) closed(undefined); else { server.closeAllConnections(); server.close(closed) } })
     server = undefined
   })
   /** Serves `bytes` at every path on a local port; returns the URL of the model. */
@@ -121,5 +121,30 @@ describe('scripts/fetch-face-model.mjs', () => {
     expect(run.code).toBe(0)
     expect(readdirSync(dir)).toEqual(['selfie_segmenter.tflite'])
     expect(readFileSync(model)).toEqual(MODEL_BYTES)
+  })
+
+  it('gives up on a server that never finishes the download, saving nothing', async () => {
+    const dir = tempDir()
+    // the server sends the start of the file, then nothing more
+    server = createServer((_request, response) => { response.writeHead(200, { 'content-length': '1000' }); response.write('half') })
+    await new Promise<void>((listening) => server?.listen(0, '127.0.0.1', listening))
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/blaze_face_short_range.tflite`
+
+    const run = await fetchModel('--url', url, '--sha256', sha256(MODEL_BYTES), '--to', dir, '--timeout', '1')
+
+    expect(run.code).toBe(1)
+    expect(run.stderr).toBe(`The face model could not be downloaded from ${url}: it took longer than 1 s. Check the internet connection and run this again.\n`)
+    expect(readdirSync(dir)).toEqual([])
+  })
+
+  it('refuses a download bigger than any model could be (10 MB), saving nothing', async () => {
+    const dir = tempDir()
+    const url = await serve(Buffer.alloc(10 * 1024 * 1024 + 1))
+
+    const run = await fetchModel('--url', url, '--sha256', sha256(MODEL_BYTES), '--to', dir)
+
+    expect(run.code).toBe(1)
+    expect(run.stderr).toBe(`The file at ${url} is bigger than 10 MB, far bigger than the face model. Nothing was saved.\n`)
+    expect(readdirSync(dir)).toEqual([])
   })
 })

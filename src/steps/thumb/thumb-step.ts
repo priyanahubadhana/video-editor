@@ -1,7 +1,7 @@
 import { chooseTitle, splitTitle } from '../../domain/thumb-title.ts'
 import { layoutThumbnail } from '../../domain/thumb-layout.ts'
 import { UserError } from '../../domain/user-error.ts'
-import type { Step } from '../step.ts'
+import type { FlagValues, Step } from '../step.ts'
 import { FLAG_HELP, outDirFrom } from '../flags.ts'
 import { thumbStage, type ThumbOptions, type ThumbResult } from './thumb-command.ts'
 
@@ -9,6 +9,9 @@ import { thumbStage, type ThumbOptions, type ThumbResult } from './thumb-command
 export interface ThumbArgs extends ThumbOptions {
   readonly video: string
 }
+
+/** What to say when --title has no words after it. */
+export const TITLE_HELP = '--title needs the words, for example --title "Claude edits my videos"'
 
 /** A size-only stand-in for the person, to check the title fits each variant before any work. */
 const ANY_CUTOUT = { href: '', width: 4, height: 5 }
@@ -20,15 +23,20 @@ function checkedTitle(given: string): string {
   return title
 }
 
+/** The checked `--title` among the flags, as options to spread ({} when not given). */
+export function titleFrom(flags: FlagValues): { readonly title?: string } {
+  const title = flags.get('--title')
+  return title === undefined ? {} : { title: checkedTitle(title) }
+}
+
 /** The thumb step: its flags, its parsing, its run and its summary line, all in this folder. */
 export const thumbStep: Step<ThumbArgs, ThumbResult> = {
   positionals: 1,
   usage: () => 'thumb <video> [--title "..."] [--out <folder>]',
-  flags: () => ({ '--title': '--title needs the words, for example --title "Claude edits my videos"', '--out': FLAG_HELP.out }),
+  flags: () => ({ '--title': TITLE_HELP, '--out': FLAG_HELP.out }),
   parse([video], flags) {
     if (video === undefined) throw new UserError(`Usage: node src/cli.ts ${this.usage()}`, 1)
-    const title = flags.get('--title')
-    return { video, outDir: outDirFrom(flags), ...(title === undefined ? {} : { title: checkedTitle(title) }) }
+    return { video, outDir: outDirFrom(flags), ...titleFrom(flags) }
   },
   run: ({ video, ...options }, env) => thumbStage.run(video, options, env),
   format: thumbStage.format,

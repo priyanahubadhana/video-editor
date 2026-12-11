@@ -8,9 +8,9 @@ export const PORTRAIT = resolve(import.meta.dirname, '../../e2e/fixtures/portrai
 
 /**
  * What one stretch of a face clip shows, on a plain 1280x720 grey: nothing; the portrait 600 px high in the middle, sharp or blurred;
- * two copies of it side by side; or a smaller copy (480 px high) near the left edge.
+ * two copies of it side by side; a smaller copy (480 px high) near the left edge; or the sharp one under heavy film grain (the worst case for a PNG's size).
  */
-export type FaceShot = 'none' | 'sharp' | 'blurred' | 'two' | 'small-left'
+export type FaceShot = 'none' | 'sharp' | 'blurred' | 'two' | 'small-left' | 'grainy'
 
 const BACKGROUND = 'color=c=0x606070:s=1280x720:r=25'
 
@@ -24,6 +24,7 @@ function shotGraph(shot: FaceShot, index: number, seconds: number): string {
     case 'sharp': return `${background};${portrait}scale=-2:600[p${index}];[bg${index}][p${index}]overlay=(W-w)/2:(H-h)/2:shortest=1${out}`
     case 'blurred': return `${background};${portrait}scale=-2:600,gblur=sigma=12[p${index}];[bg${index}][p${index}]overlay=(W-w)/2:(H-h)/2:shortest=1${out}`
     case 'two': return `${background};${portrait}scale=-2:600,split[l${index}][r${index}];[bg${index}][l${index}]overlay=60:60:shortest=1[t${index}];[t${index}][r${index}]overlay=W-w-60:60:shortest=1${out}`
+    case 'grainy': return `${background};${portrait}scale=-2:600[p${index}];[bg${index}][p${index}]overlay=(W-w)/2:(H-h)/2:shortest=1,noise=alls=60:allf=t${out}`
     case 'small-left': return `${background};${portrait}scale=-2:480[p${index}];[bg${index}][p${index}]overlay=40:(H-h)/2:shortest=1${out}`
   }
 }

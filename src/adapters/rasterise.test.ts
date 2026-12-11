@@ -3,7 +3,10 @@ import { deltaE } from '../domain/colour.ts'
 import { layoutThumbnail } from '../domain/thumb-layout.ts'
 import { placeholderCutout } from '../testing/placeholder-cutout.ts'
 import { decodePng, isPng } from '../testing/png-pixels.ts'
-import { rasterise } from './rasterise.ts'
+import { rasterise, rasteriseOpaque } from './rasterise.ts'
+
+/** The PNG's colour type from its IHDR: 2 full colour, 3 a palette, 6 full colour with alpha. */
+const colourType = (png: Buffer): number => png.readUInt8(25)
 
 describe('rasterise (resvg with the brand fonts)', () => {
   it('draws each variant as a 1280x720 PNG under 2 MB with the bottom-right 140x60 plain wash', () => {
@@ -36,5 +39,35 @@ describe('rasterise (resvg with the brand fonts)', () => {
     }
     // Two lines of 128 px Caveat cover several percent of the box; with no font loaded resvg draws no text at all.
     expect(ink).toBeGreaterThan(0.03 * box.width * box.height)
+  }, 60_000)
+
+  it('draws a thumbnail opaque: a full-colour PNG with no alpha channel, the same picture as with one', () => {
+    const { svg } = layoutThumbnail(['Claude edits', 'my videos'], placeholderCutout(), 1)
+
+    const png = rasteriseOpaque(svg)
+
+    expect(colourType(png)).toBe(2)
+    const opaque = decodePng(png)
+    const withAlpha = decodePng(rasterise(svg))
+    for (const [x, y] of [[10, 10], [400, 300], [900, 500], [1270, 710]] as const) expect(opaque.at(x, y)).toBe(withAlpha.at(x, y))
+  }, 60_000)
+
+  it('over the byte limit (a frame of fine noise), shrinks to a 256-colour PNG under the limit that still looks the same', () => {
+    // fine coloured noise over the whole frame: about 2.7 MB in full colour, the worst case for a PNG
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><filter id="n" x="0" y="0" width="1" height="1">' +
+      '<feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7"/><feComponentTransfer><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer></filter>' +
+      '<rect width="1280" height="720" filter="url(#n)"/></svg>'
+    const full = rasteriseOpaque(svg)
+    expect(full.length).toBeGreaterThan(2_000_000)
+
+    const png = rasteriseOpaque(svg, 2_000_000)
+
+    expect(png.length).toBeLessThan(2_000_000)
+    expect(colourType(png)).toBe(3)
+    const shrunk = decodePng(png)
+    const original = decodePng(full)
+    let total = 0
+    for (let y = 5; y < 720; y += 50) for (let x = 5; x < 1280; x += 50) total += deltaE(shrunk.at(x, y), original.at(x, y))
+    expect(total / (15 * 26)).toBeLessThan(6)
   }, 60_000)
 })

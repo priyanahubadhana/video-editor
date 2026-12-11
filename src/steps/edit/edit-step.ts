@@ -8,7 +8,8 @@ import { FLAG_HELP, outDirFrom, styleFrom, styleHelp, styleUsage, wordsAndFixesF
 import { captionStage } from '../caption/caption-command.ts'
 import { cutStage } from '../cut/cut-command.ts'
 import { cutSettingsOf } from '../cut/settings.ts'
-import { thumbStage } from '../thumb/thumb-command.ts'
+import { checkThumb, thumbStage } from '../thumb/thumb-command.ts'
+import { TITLE_HELP, titleFrom } from '../thumb/thumb-step.ts'
 import { zoomStage } from '../zoom/zoom-command.ts'
 
 /** What the owner asked for, already checked. */
@@ -20,6 +21,8 @@ export interface EditArgs {
   readonly fixes?: readonly Fix[]
   /** Also make the thumbnails (thumb's three variants and check picture) from the finished video. */
   readonly thumbnails: boolean
+  /** The thumbnails' title words, already checked (absent: the transcript's main words). */
+  readonly title?: string
 }
 
 /** What a finished edit made: the one file to hand to the owner, and the video each stage made, in order. */
@@ -61,12 +64,13 @@ function stagesFor({ outDir, style, extraWords, fixes }: EditArgs): readonly Bou
 /** The edit step: runs the stages in turn, each on the video the one before made, telling each as it starts and ends, then names the finished file. */
 export const editStep: Step<EditArgs, EditResult> = {
   positionals: 1,
-  usage: () => `edit <raw clip> [${styleUsage()}] [--out <folder>] [--words <words.txt>] [--fix <fixes.txt>] [--thumbnails]`,
+  usage: () => `edit <raw clip> [${styleUsage()}] [--out <folder>] [--words <words.txt>] [--fix <fixes.txt>] [--thumbnails [--title "..."]]`,
   flags: () => ({
     '--style': styleHelp(),
     '--out': FLAG_HELP.out,
     '--words': FLAG_HELP.words,
     '--fix': FLAG_HELP.fix,
+    '--title': TITLE_HELP,
   }),
   switches: () => ({ '--thumbnails': 'also makes three thumbnails from the finished video' }),
   parse([clip], flags) {
@@ -75,11 +79,14 @@ export const editStep: Step<EditArgs, EditResult> = {
     if (style.noCaptions === true) for (const flag of ['--words', '--fix']) {
       if (flags.has(flag)) throw new UserError(`${flag} does nothing with the style ${style.id}: it has no captions. Leave ${flag} out, or pick a style with captions.`, 1)
     }
-    return { clip, outDir: outDirFrom(flags), style, thumbnails: flags.has('--thumbnails'), ...wordsAndFixesFrom(flags) }
+    if (flags.has('--title') && !flags.has('--thumbnails')) throw new UserError('--title is the thumbnails\' title, so it does nothing without --thumbnails. Add --thumbnails, or leave --title out.', 1)
+    return { clip, outDir: outDirFrom(flags), style, thumbnails: flags.has('--thumbnails'), ...titleFrom(flags), ...wordsAndFixesFrom(flags) }
   },
   async run(args, env) {
     const say = env.log ?? (() => {})
     const stages = stagesFor(args)
+    // a machine that cannot make thumbnails is told now, not after the whole edit
+    if (args.thumbnails) await checkThumb(env)
     const stageVideos: string[] = []
     let video = args.clip
     for (const [i, stage] of stages.entries()) {
@@ -98,7 +105,13 @@ export const editStep: Step<EditArgs, EditResult> = {
     if (args.thumbnails) {
       // after the finished file is made, so a thumbnail problem never costs the edit
       say('Thumbnails')
-      say(thumbStage.report(await thumbStage.run(edited.files.mp4, { outDir: args.outDir }, env)))
+      try {
+        say(thumbStage.report(await thumbStage.run(edited.files.mp4, { outDir: args.outDir, ...(args.title === undefined ? {} : { title: args.title }) }, env)))
+      } catch (error) {
+        // the failure is printed after this, so the owner still learns where the finished video is
+        say(`Finished: ${edited.files.mp4} (the thumbnails were not made)`)
+        throw error
+      }
     }
     return { editedPath: edited.files.mp4, stageVideos }
   },

@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { basename, extname, resolve } from 'node:path'
 import type { CutoutFrame } from '../../adapters/cutout.ts'
 import type { WorkFolder } from '../../adapters/output-folder.ts'
-import { rasterise } from '../../adapters/rasterise.ts'
+import { rasteriseOpaque } from '../../adapters/rasterise.ts'
 import type { Box } from '../../domain/frame-picker.ts'
 import { pickFrames } from '../../domain/frame-picker.ts'
 import { layoutThumbnail, type ThumbVariant } from '../../domain/thumb-layout.ts'
@@ -27,6 +27,8 @@ export interface ThumbResult {
   readonly thumbnails: readonly string[]
   readonly checkPath: string
   readonly title: string
+  /** The moment (seconds) each variant shows, in variant order; with fewer than three picks some are the same. */
+  readonly moments: readonly number[]
 }
 
 /** What `<name>.thumb.json` records: where they came from, the title, and for each variant the moment and face it shows. */
@@ -37,8 +39,8 @@ export interface ThumbFile {
 }
 
 const VARIANTS: readonly ThumbVariant[] = [1, 2, 3]
-/** YouTube refuses a thumbnail of 2 MB or more. */
-const MAX_BYTES = 2 * 1024 * 1024
+/** YouTube refuses a thumbnail of 2 MB or more, and means 2,000,000 bytes. */
+const MAX_BYTES = 2_000_000
 /** With no face found, the framed photo is taken at these shares of the video's length. */
 const NO_FACE_MOMENTS: readonly number[] = [0.25, 0.5, 0.75]
 const ARTIFACTS = ['1.png', '2.png', '3.png', 'check.png'] as const
@@ -51,6 +53,20 @@ async function listen(video: string, work: WorkFolder, { ffmpeg, transcriber, si
   const wav = work.path('audio.wav')
   await ffmpeg.extractAudio(video, wav, signal)
   return transcriber.transcribe(wav, signal)
+}
+
+/** The video's length in seconds, or a plain sentence when the probe could not tell it. */
+function lengthOf(video: string, { ffmpeg }: StepEnv): number {
+  const { seconds } = ffmpeg.probe(video)
+  if (!Number.isFinite(seconds) || seconds <= 0) throw new UserError(`Could not tell how long ${video} is, so no moment could be taken for the thumbnails. Check that the video plays, or re-save it and try again.`, 1)
+  return seconds
+}
+
+/** Resolves when the thumbnails could be made on this machine (the face finder and the cutout maker load); rejects with a SetupError saying what is missing. */
+export async function checkThumb({ faceFinder, cutoutMaker, signal }: StepEnv): Promise<void> {
+  if (faceFinder === undefined || cutoutMaker === undefined) throw new Error('The thumb step needs the face finder and the cutout maker in its StepEnv')
+  await faceFinder.check(signal)
+  await cutoutMaker.check(signal)
 }
 
 /** Finds the face moments, cuts the person out at each, lays out the three variants and writes them with the check picture as `<name>.thumb.*` in the output folder. */
@@ -67,7 +83,7 @@ export async function runThumb(video: string, { outDir, title: given }: ThumbOpt
     // a picked result holds at least one pick
     const moments: readonly CutoutFrame[] = picks.kind === 'picked'
       ? picks.picks.map((pick) => ({ video, seconds: pick.seconds, face: pick.face }))
-      : NO_FACE_MOMENTS.map((share) => ({ video, seconds: share * env.ffmpeg.probe(video).seconds, face: undefined }))
+      : NO_FACE_MOMENTS.map((share) => ({ video, seconds: share * lengthOf(video, env), face: undefined }))
     const made = await output.produce({ base: basename(video, extname(video)), step: 'thumb', artifacts: ARTIFACTS }, async (partials) => {
       const pngs: Buffer[] = []
       const shown: ThumbFile['thumbnails'][number][] = []
@@ -76,21 +92,35 @@ export async function runThumb(video: string, { outDir, title: given }: ThumbOpt
         const moment = moments[i % moments.length] as CutoutFrame
         const cutout = await cutoutMaker.cutOut(moment, work, signal)
         signal?.throwIfAborted()
-        const png = rasterise(layoutThumbnail(parts, cutout, variant).svg)
-        if (png.length >= MAX_BYTES) throw new UserError(`Thumbnail ${variant} came out at ${(png.length / 1024 / 1024).toFixed(1)} MB, over YouTube's 2 MB limit.`, 2)
+        // over the limit the thumbnail comes in 256 colours instead of failing the run
+        const png = rasteriseOpaque(layoutThumbnail(parts, cutout, variant).svg, MAX_BYTES)
         writeFileSync(partials.partialPath(ARTIFACTS[i] ?? '1.png'), png, { flag: 'wx' })
         pngs.push(png)
         shown.push({ variant, seconds: moment.seconds, face: moment.face ?? null })
       }
-      writeFileSync(partials.partialPath('check.png'), rasterise(thumbsCheck(pngs.map(asImage)).svg), { flag: 'wx' })
+      writeFileSync(partials.partialPath('check.png'), rasteriseOpaque(thumbsCheck(pngs.map(asImage)).svg), { flag: 'wx' })
       return { source: resolve(video), title, thumbnails: shown } satisfies ThumbFile
     })
-    return { videoPath: video, thumbnails: [made.files['1.png'], made.files['2.png'], made.files['3.png']], checkPath: made.files['check.png'], title }
+    return { videoPath: video, thumbnails: [made.files['1.png'], made.files['2.png'], made.files['3.png']], checkPath: made.files['check.png'], title, moments: made.data.thumbnails.map((shown) => shown.seconds) }
   })
 }
 
-/** The thumb's one line: the title and where the files are. */
-export const formatThumb = ({ thumbnails, checkPath, title }: ThumbResult): string => `Thumbnails for "${title}": ${thumbnails.join(', ')} (check picture: ${checkPath})`
+/** "1 and 3", "1, 2 and 3". */
+const listed = (numbers: readonly number[]): string => numbers.length < 2 ? numbers.join('') : `${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)}`
+
+/** The sentence (after a full stop) naming the variants that show the same moment (fewer than three clear-face moments), or '' when all differ. */
+function sharedFrames(moments: readonly number[]): string {
+  const variantsAt = new Map<number, number[]>()
+  for (const [i, seconds] of moments.entries()) variantsAt.set(seconds, [...(variantsAt.get(seconds) ?? []), i + 1])
+  const shared = [...variantsAt].filter(([, variants]) => variants.length > 1).map(([seconds, variants]) => `Variants ${listed(variants)} share a frame (${seconds} s)`)
+  if (shared.length === 0) return ''
+  const count = variantsAt.size
+  return `. ${shared.join('; ')}: the video has only ${count} ${count === 1 ? 'moment' : 'moments'} with a clear face at least 3 s apart.`
+}
+
+/** The thumb's one line: the title, where the files are, and which variants share a frame. */
+export const formatThumb = ({ thumbnails, checkPath, title, moments }: ThumbResult): string =>
+  `Thumbnails for "${title}": ${thumbnails.join(', ')} (check picture: ${checkPath})${sharedFrames(moments)}`
 
 /** The thumbnails as a stage of `edit`. */
 export const thumbStage: Stage<ThumbOptions, ThumbResult> = { name: 'thumbnails', run: runThumb, format: formatThumb, report: formatThumb }

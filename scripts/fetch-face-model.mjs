@@ -1,7 +1,8 @@
 // Downloads the MediaPipe models the thumbnails use into models/ once, and checks each is the right file (Apache-2.0, about 250 KB each):
 //   the face model (blaze_face_short_range.tflite, finds faces) and the cutout model (selfie_segmenter.tflite, cuts the person out).
 // Works the same on Windows, macOS and Linux:   node scripts/fetch-face-model.mjs
-// (--url, --sha256 and --to are for the tests: fetch only the model named by the URL's last part from there, with this sha256, into this folder.)
+// (--url, --sha256 and --to are for the tests: fetch only the model named by the URL's last part from there, with this sha256, into this folder;
+//  --timeout is the seconds a download may take, 60 unless told.)
 // Never overwrites: a model already there is checked and left alone. Exit 0 = the models are in place, 1 = one is not (the reason is printed).
 import { createHash, randomBytes } from 'node:crypto'
 import { constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -12,21 +13,25 @@ const MODELS = [
   {
     name: 'blaze_face_short_range.tflite',
     label: 'face model',
-    url: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/latest/blaze_face_short_range.tflite',
+    url: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',
     sha256: 'b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f',
   },
   {
     name: 'selfie_segmenter.tflite',
     label: 'cutout model',
-    url: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite',
+    url: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite',
     sha256: '191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b',
   },
 ]
+/** No model is near this size (each is about 250 KB): a bigger answer is the wrong file. */
+const MAX_MB = 10
+const MAX_BYTES = MAX_MB * 1024 * 1024
 const { values } = parseArgs({
   options: {
     url: { type: 'string' },
     sha256: { type: 'string' },
     to: { type: 'string', default: resolve(import.meta.dirname, '../models') },
+    timeout: { type: 'string', default: '60' },
   },
 })
 
@@ -62,10 +67,24 @@ async function fetchModel({ name, label, url, sha256: expected }) {
 
   let bytes
   try {
-    const response = await fetch(url)
+    const response = await fetch(url, { signal: AbortSignal.timeout(Number(values.timeout) * 1000) })
     if (!response.ok) return `The ${label} could not be downloaded from ${url} (the server said ${response.status}). Run this again later.`
-    bytes = Buffer.from(await response.arrayBuffer())
+    // read piece by piece, giving up past the cap, so a wrong or endless answer never fills the memory or the disk
+    const tooBig = `The file at ${url} is bigger than ${MAX_MB} MB, far bigger than the ${label}. Nothing was saved.`
+    if (Number(response.headers.get('content-length') ?? 0) > MAX_BYTES) {
+      await response.body?.cancel()
+      return tooBig
+    }
+    const pieces = []
+    let size = 0
+    for await (const piece of response.body ?? []) {
+      size += piece.length
+      if (size > MAX_BYTES) return tooBig
+      pieces.push(piece)
+    }
+    bytes = Buffer.concat(pieces)
   } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') return `The ${label} could not be downloaded from ${url}: it took longer than ${values.timeout} s. Check the internet connection and run this again.`
     return `The ${label} could not be downloaded from ${url} (${error instanceof Error ? error.message : String(error)}). Check the internet connection and run this again.`
   }
   const got = sha256(bytes)
