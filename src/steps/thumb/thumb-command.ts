@@ -27,6 +27,8 @@ export interface ThumbResult {
   readonly thumbnails: readonly string[]
   readonly checkPath: string
   readonly title: string
+  /** The moment (seconds) each variant shows, in variant order; with fewer than three picks some are the same. */
+  readonly moments: readonly number[]
 }
 
 /** What `<name>.thumb.json` records: where they came from, the title, and for each variant the moment and face it shows. */
@@ -92,12 +94,26 @@ export async function runThumb(video: string, { outDir, title: given }: ThumbOpt
       writeFileSync(partials.partialPath('check.png'), rasteriseOpaque(thumbsCheck(pngs.map(asImage)).svg), { flag: 'wx' })
       return { source: resolve(video), title, thumbnails: shown } satisfies ThumbFile
     })
-    return { videoPath: video, thumbnails: [made.files['1.png'], made.files['2.png'], made.files['3.png']], checkPath: made.files['check.png'], title }
+    return { videoPath: video, thumbnails: [made.files['1.png'], made.files['2.png'], made.files['3.png']], checkPath: made.files['check.png'], title, moments: made.data.thumbnails.map((shown) => shown.seconds) }
   })
 }
 
-/** The thumb's one line: the title and where the files are. */
-export const formatThumb = ({ thumbnails, checkPath, title }: ThumbResult): string => `Thumbnails for "${title}": ${thumbnails.join(', ')} (check picture: ${checkPath})`
+/** "1 and 3", "1, 2 and 3". */
+const listed = (numbers: readonly number[]): string => numbers.length < 2 ? numbers.join('') : `${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)}`
+
+/** The sentence (after a full stop) naming the variants that show the same moment (fewer than three clear-face moments), or '' when all differ. */
+function sharedFrames(moments: readonly number[]): string {
+  const variantsAt = new Map<number, number[]>()
+  for (const [i, seconds] of moments.entries()) variantsAt.set(seconds, [...(variantsAt.get(seconds) ?? []), i + 1])
+  const shared = [...variantsAt].filter(([, variants]) => variants.length > 1).map(([seconds, variants]) => `Variants ${listed(variants)} share a frame (${seconds} s)`)
+  if (shared.length === 0) return ''
+  const count = variantsAt.size
+  return `. ${shared.join('; ')}: the video has only ${count} ${count === 1 ? 'moment' : 'moments'} with a clear face at least 3 s apart.`
+}
+
+/** The thumb's one line: the title, where the files are, and which variants share a frame. */
+export const formatThumb = ({ thumbnails, checkPath, title, moments }: ThumbResult): string =>
+  `Thumbnails for "${title}": ${thumbnails.join(', ')} (check picture: ${checkPath})${sharedFrames(moments)}`
 
 /** The thumbnails as a stage of `edit`. */
 export const thumbStage: Stage<ThumbOptions, ThumbResult> = { name: 'thumbnails', run: runThumb, format: formatThumb, report: formatThumb }
