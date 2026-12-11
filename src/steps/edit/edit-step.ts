@@ -68,6 +68,9 @@ export const editStep: Step<EditArgs, EditResult> = {
   parse([clip], flags) {
     if (clip === undefined) throw new UserError(`Usage: node src/cli.ts ${this.usage()}`, 1)
     const style = styleFrom(flags)
+    if (style.noCaptions === true) for (const flag of ['--words', '--fix']) {
+      if (flags.has(flag)) throw new UserError(`${flag} does nothing with the style ${style.id}: it has no captions. Leave ${flag} out, or pick a style with captions.`, 1)
+    }
     return { clip, outDir: outDirFrom(flags), style, ...wordsAndFixesFrom(flags) }
   },
   async run(args, env) {
