@@ -60,8 +60,8 @@ const MAX_SIZE = 128
 const MIN_SIZE = 116
 /** YouTube's time stamp covers the bottom-right 140x60 (brand kit): nothing is drawn there but the wash. */
 const CLEAR_CORNER: Rect = { x: WIDTH - 140, y: HEIGHT - 60, width: 140, height: 60 }
-/** Everything but the clear corner: the cutout is clipped to it, so a shoulder never runs under the time stamp. */
-const CLEAR_CORNER_CLIP = `<clipPath id="clear-corner"><path clip-rule="evenodd" d="M0 0H${WIDTH}V${HEIGHT}H0Z M${CLEAR_CORNER.x} ${CLEAR_CORNER.y}H${WIDTH}V${HEIGHT}H${CLEAR_CORNER.x}Z"/></clipPath>`
+/** Everything but the clear corner with a 12 px rounded margin like YouTube's time stamp: the cutout is clipped to it, so a shoulder never runs under the stamp. */
+const CLEAR_CORNER_CLIP = `<clipPath id="clear-corner"><path clip-rule="evenodd" d="M0 0H${WIDTH}V${HEIGHT}H0Z M${CLEAR_CORNER.x - 12} ${HEIGHT}V${CLEAR_CORNER.y}Q${CLEAR_CORNER.x - 12} ${CLEAR_CORNER.y - 12} ${CLEAR_CORNER.x} ${CLEAR_CORNER.y - 12}H${WIDTH}V${HEIGHT}Z"/></clipPath>`
 /** The left part for the one-box variants: the template's box (x 50 to 700), allowed a little into the wash for 14-character lines. */
 const ONE_BOX_AREA: Rect = { x: 30, y: 40, width: 730, height: 640 }
 /** Room left and right of the text inside a box at its natural width (the template: 65 px). */
