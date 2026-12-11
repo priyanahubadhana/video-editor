@@ -154,6 +154,16 @@ describe('compare against a style with no captions', () => {
   })
 })
 
+describe('compare a video with captions not seen against a style with no captions', () => {
+  it('says "no captions" in the Style column of every caption row, not the built-in look it does not use', () => {
+    const { rows } = compare(video([0.4]), { ...CALM_STYLE, noCaptions: true })
+
+    const captionRows = rows.filter((row) => row.what.startsWith('caption') || row.what === 'words per line')
+    expect(captionRows).toHaveLength(4)
+    expect(captionRows.map((row) => [row.style, row.video])).toEqual(Array.from({ length: 4 }, () => ['no captions', 'not seen']))
+  })
+})
+
 describe('compare a video with no captions against the style learned from it', () => {
   it('scores at least 95: every row the video shows, captions none included, is close', () => {
     const plain: VideoMeasures = { name: 'plain.mp4', seconds: 60, cutPauses: [0.3, 0.3, 0.3], shotChanges: 20, punches: [1.1, 1.1], words: 150, lufs: -16, absent: ['captions'] }
