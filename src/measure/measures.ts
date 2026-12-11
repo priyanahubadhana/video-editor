@@ -171,7 +171,7 @@ function captionMeasures(layout: Layout): { readonly height: NumberMeasure; read
     wordsPerLine: {
       ...common, id: `${layout}.wordsPerLine`, name: `${prefix} words at a time`, what: 'words per line',
       read: (video) => shown(video)?.wordsPerLine,
-      show: (value) => String(Math.round(value)), unsure: false,
+      show: (value) => String(Math.round(value)), unsure: true,
       toPreset: (words) => ({ caption: { [layout]: { limits: { maxWords: clamp(Math.round(words), 1, 10) } } } }),
     },
   }
