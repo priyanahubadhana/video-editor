@@ -60,7 +60,13 @@ export function deltaE(a: HexColour, b: HexColour): number {
 
 /** The WCAG contrast ratio of two colours, 1 (same) to 21 (black on white); body text wants at least 4.5. */
 export function contrastRatio(a: HexColour, b: HexColour): number {
-  void a
-  void b
-  return 0
+  const luminance = (colour: HexColour): number => {
+    const [r = 0, g = 0, b = 0] = Object.values(rgb(colour)).map((channel: number) => {
+      const value = channel / 255
+      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05)
 }
