@@ -240,4 +240,17 @@ describe('edit', () => {
     expect(readFileSync(join(dir, 'out', 'talk.edited.mp4'), 'utf8')).toBe('zoomed video')
     expect(readdirSync(join(dir, 'out')).sort()).toEqual(['talk.cut.json', 'talk.cut.mp4', 'talk.cut.zoom.json', 'talk.cut.zoom.mp4', 'talk.edited.json', 'talk.edited.mp4'])
   })
+
+  it('refuses --words with a style that has no captions, in plain words, before anything is made (it would do nothing)', () => {
+    const dir = tempDir()
+    const preset = join(dir, 'plain.style.json')
+    writeFileSync(preset, JSON.stringify({ id: 'plain', version: 1, noCaptions: true }))
+    writeFileSync(join(dir, 'words.txt'), 'Warm Studio\n')
+
+    const error = (() => { try { command(editStep).prepare([join(dir, 'talk.mov'), '--style', preset, '--words', join(dir, 'words.txt')]) } catch (caught) { return caught } })()
+
+    expect(error).toBeInstanceOf(UserError)
+    expect((error as UserError).message).toBe('--words does nothing with the style plain: it has no captions. Leave --words out, or pick a style with captions.')
+    expect(readdirSync(dir).sort()).toEqual(['plain.style.json', 'words.txt'])
+  })
 })
