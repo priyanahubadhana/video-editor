@@ -20,7 +20,7 @@ function titleFromWords(words: readonly Word[]): string {
   const seen = new Map<string, { text: string; first: number; count: number }>()
   for (const [index, word] of markFillers(words).entries()) {
     const text = edges(word.text).core
-    if (word.filler === true || text === '' || STOP_WORDS.has(text.toLowerCase().replace(/’/g, "'"))) continue
+    if (word.filler === true || text === '' || text.length > MAX_LINE_CHARS || STOP_WORDS.has(text.toLowerCase().replace(/’/g, "'"))) continue
     const entry = seen.get(text.toLowerCase())
     if (entry === undefined) seen.set(text.toLowerCase(), { text, first: index, count: 1 })
     else entry.count++
