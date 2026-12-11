@@ -194,6 +194,12 @@ function captionMeasures(layout: Layout): { readonly height: NumberMeasure; read
       show: (value) => String(Math.round(value)), unsure: true,
       // the caption setting (whole words, inside the editor's limits) and the reference number as measured, for compare
       toPreset: (words) => ({ caption: { [layout]: { limits: { maxWords: clamp(Math.round(words), 1, 10) } } }, ...toReference(`${layout}WordsPerLine`)(words) }),
+      compare: {
+        fromStyle: (style) => style.reference?.[`${layout}WordsPerLine`],
+        // one word either way
+        tolerance: { scale: () => 1, within: 1 },
+        verdict: { more: ['captions a bit long', 'captions much longer'], less: ['captions a bit short', 'captions much shorter'] },
+      },
     },
   }
 }
