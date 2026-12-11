@@ -3,11 +3,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFil
 import { join } from 'node:path'
 import { Resvg } from '@resvg/resvg-js'
 import { describe, expect, it } from 'vitest'
-import { writeFakePython } from '../testing/fake-transcriber.ts'
+import { writeFakePython, writeHangingPython } from '../testing/fake-transcriber.ts'
+import { waitForFile } from '../testing/wait-for-file.ts'
 import { makeVideoOnlyClip } from '../testing/make-clip.ts'
 import { useTempDirs } from '../testing/run-cli.ts'
 import type { WorkFolder } from './output-folder.ts'
-import { SetupError } from '../domain/user-error.ts'
+import { SetupError, UserError } from '../domain/user-error.ts'
 import { createCutoutMaker } from './cutout.ts'
 
 /** A file standing in for the selfie segmenter model (the fake interpreter never reads it). */
@@ -93,5 +94,24 @@ describe('createCutoutMaker', () => {
     expect(failure).toBeInstanceOf(SetupError)
     expect((failure as SetupError).message).toBe('MediaPipe is not installed. Install it with: pip install mediapipe')
     expect(existsSync(join(dir, 'fake-python.args')) && JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8'))).toEqual([expect.stringMatching(/scripts[\\/]cut-out\.py$/), '--check', model])
+  })
+
+  it('stops the helper when the stop signal fires, and says it was stopped', async () => {
+    const dir = tempDir()
+    const video = makeVideoOnlyClip(dir, 'clip.mp4', 2)
+    const python = writeHangingPython(dir)
+    const stop = new AbortController()
+    const work = tempDir()
+
+    const cutting = createCutoutMaker({ VE_PYTHON: python, VE_CUTOUT_MODEL: fakeCutoutModel(dir) }).cutOut({ video, seconds: 1, face }, workFolderIn(work), stop.signal).catch((error: unknown) => error)
+    await waitForFile(join(dir, 'hanging.pid'))
+    stop.abort()
+    const failure = await cutting
+
+    expect(failure).toBeInstanceOf(UserError)
+    expect((failure as UserError).message).toBe('Cutting out the person was stopped before it finished.')
+    const pid = Number(readFileSync(join(dir, 'hanging.pid'), 'utf8'))
+    expect(() => process.kill(pid, 0)).toThrow()
+    expect(readdirSync(work)).toEqual([])
   })
 })
