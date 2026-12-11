@@ -171,7 +171,7 @@ function twoBoxAreas(boxes: readonly TitleBox[]): readonly [Rect, Rect] {
 /** The brush arrow from the first box's right end down to the top of the second (template 2). */
 function arrowBetween(first: TitleBox, second: TitleBox): string {
   const fromX = first.x + first.width + 20
-  const toX = Math.min(fromX + 100, second.x + second.width - 60)
+  const toX = Math.min(fromX + 100, second.x + second.width - 20)
   return arrow([fromX, first.y + first.height / 2], [toX, second.y - 8], 82)
 }
 
