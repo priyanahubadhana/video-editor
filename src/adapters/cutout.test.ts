@@ -6,7 +6,9 @@ import { describe, expect, it } from 'vitest'
 import { writeFakePython, writeHangingPython } from '../testing/fake-transcriber.ts'
 import { waitForFile } from '../testing/wait-for-file.ts'
 import { makeVideoOnlyClip } from '../testing/make-clip.ts'
+import { decodePngRgba } from '../testing/png-pixels.ts'
 import { useTempDirs } from '../testing/run-cli.ts'
+import { deltaE } from '../domain/colour.ts'
 import type { WorkFolder } from './output-folder.ts'
 import { SetupError, UserError } from '../domain/user-error.ts'
 import { createCutoutMaker } from './cutout.ts'
@@ -113,5 +115,26 @@ describe('createCutoutMaker', () => {
     const pid = Number(readFileSync(join(dir, 'hanging.pid'), 'utf8'))
     expect(() => process.kill(pid, 0)).toThrow()
     expect(readdirSync(work)).toEqual([])
+  })
+
+  it('with no face, puts the frame cropped around its centre in a painted cream frame on a see-through background, without the model or Python', async () => {
+    const dir = tempDir()
+    // blue, with red stripes 40 px wide at the left and right edges: a centre crop shows no red
+    const video = join(dir, 'room.mp4')
+    execFileSync('ffmpeg', ['-n', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x2050A0:s=320x180:r=25:d=2', '-vf', 'drawbox=x=0:y=0:w=40:h=180:c=0xFF0000:t=fill,drawbox=x=280:y=0:w=40:h=180:c=0xFF0000:t=fill', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', video])
+    const python = writeFakePython(dir, { output: '', outputBytes: smallPng(30, 40) })
+
+    const cutout = await createCutoutMaker({ VE_PYTHON: python, VE_CUTOUT_MODEL: join(dir, 'no-model.tflite') }).cutOut({ video, seconds: 1, face: undefined }, workFolderIn(tempDir()))
+
+    expect(existsSync(join(dir, 'fake-python.args'))).toBe(false)
+    expect(cutout.height).toBeGreaterThan(cutout.width)
+    const pixels = decodePngRgba(readFileSync(cutout.path))
+    expect([pixels.width, pixels.height]).toEqual([cutout.width, cutout.height])
+    expect(pixels.alpha(0, 0)).toBe(0)
+    const middle = Math.floor(cutout.height / 2)
+    expect(deltaE(pixels.at(Math.floor(cutout.width / 2), middle), '#2050A0')).toBeLessThan(6)
+    const row = Array.from({ length: cutout.width }, (_, x) => x).filter((x) => pixels.alpha(x, middle) === 255).map((x) => pixels.at(x, middle))
+    expect(row.some((colour) => deltaE(colour, '#F7F0E1') < 6)).toBe(true)
+    expect(row.filter((colour) => deltaE(colour, '#FF0000') < 30)).toEqual([])
   })
 })

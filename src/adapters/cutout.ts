@@ -37,7 +37,8 @@ export function createCutoutMaker(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
   }, env, platform)
   return {
     async cutOut({ video, seconds, face }, work, signal) {
-      const box = face ?? { x: 0, y: 0, width: 1, height: 1 }
+      if (face === undefined) return { path: '', href: '', width: 0, height: 0 }
+      const box = face
       const png = await helper.run({
         args: [box.x, box.y, box.width, box.height].map(String),
         ffmpegArgs: frameArgs(video, seconds),
