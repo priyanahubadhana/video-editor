@@ -8,7 +8,7 @@ import { decodePng } from '../../testing/png-pixels.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import type { StepEnv } from '../step.ts'
 import { UserError } from '../../domain/user-error.ts'
-import { runThumb } from './thumb-command.ts'
+import { formatThumb, runThumb } from './thumb-command.ts'
 
 describe('runThumb', () => {
   const tempDir = useTempDirs('thumb-')
@@ -128,5 +128,19 @@ describe('runThumb with a video of no known length', () => {
 
     expect((failure as UserError).message).toBe('Could not tell how long room.mp4 is, so no moment could be taken for the thumbnails. Check that the video plays, or re-save it and try again.')
     expect(existsSync(out) ? readdirSync(out) : []).toEqual([])
+  }, 60_000)
+})
+
+describe('runThumb with fewer than three moments', () => {
+  const tempDir = useTempDirs('thumb-few-')
+
+  it('says which variants share a frame when the video has only two clear-face moments 3 s apart', async () => {
+    const out = join(tempDir(), 'out')
+    // 4 s of one face: the picks are 3.5 s and 0.5 s, so variant 3 goes back to the first moment
+    const env: StepEnv = { ...fakeEnv({ output: realOutputFolder(out) }), faceFinder: fakeFaceFinder(oneFaceFrames(8)), cutoutMaker: fakeCutoutMaker() }
+
+    const result = await runThumb('talk.mp4', { outDir: out, title: 'Short one' }, env)
+
+    expect(formatThumb(result)).toBe(`Thumbnails for "Short one": ${result.thumbnails.join(', ')} (check picture: ${result.checkPath}). Variants 1 and 3 share a frame (3.5 s): the video has only 2 moments with a clear face at least 3 s apart.`)
   }, 60_000)
 })
