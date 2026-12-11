@@ -2,6 +2,8 @@ import type { Ffmpeg } from '../adapters/ffmpeg.ts'
 import type { Transcriber } from '../adapters/whisper.ts'
 import type { OutputFolder } from '../adapters/output-folder.ts'
 import type { MeasureCache } from '../adapters/measure-cache.ts'
+import type { FaceFinder } from '../adapters/face-finder.ts'
+import type { CutoutMaker } from '../adapters/cutout.ts'
 import { UserError } from '../domain/user-error.ts'
 
 /** Everything a step may touch, handed in by the CLI so tests hand in fakes. */
@@ -16,6 +18,10 @@ export interface StepEnv {
   readonly log?: (line: string) => void
   /** Keeps each video's measures between runs, so learn picks up where a stopped run was; absent: nothing is kept. */
   readonly measureCache?: MeasureCache
+  /** Finds faces in a video; only the thumbnail step uses it (absent: that step cannot run). */
+  readonly faceFinder?: FaceFinder
+  /** Cuts the person out of a frame; only the thumbnail step uses it (absent: that step cannot run). */
+  readonly cutoutMaker?: CutoutMaker
   /** Called with (done, total) as the step's long work goes on. */
   readonly onProgress?: (done: number, total: number) => void
 }

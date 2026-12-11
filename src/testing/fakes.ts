@@ -4,6 +4,10 @@ import type { MeasureCache } from '../adapters/measure-cache.ts'
 import type { VideoMeasures } from '../measure/video-measures.ts'
 import type { StepEnv } from '../steps/step.ts'
 import type { Word } from '../domain/words.ts'
+import type { FaceFinder } from '../adapters/face-finder.ts'
+import type { CutoutFrame, CutoutMaker } from '../adapters/cutout.ts'
+import type { SampledFrame } from '../domain/frame-picker.ts'
+import { placeholderCutout } from './placeholder-cutout.ts'
 import { inTempWorkFolder, produceFrom, type OutputFolder } from '../adapters/output-folder.ts'
 
 /** A fake Ffmpeg: a 4 s, 25 fps clip with a 2 s silence in the middle, unless overridden. */
@@ -85,4 +89,28 @@ export function subtitlesIn(filters: readonly string[]): { readonly ass: string;
 export function memoryMeasureCache(): MeasureCache {
   const kept = new Map<string, VideoMeasures>()
   return { read: (video) => kept.get(video), write: (video, measures) => { kept.set(video, measures) } }
+}
+
+/** A fake FaceFinder that sees these frames in every video, and records the videos it was asked about. */
+export function fakeFaceFinder(frames: readonly SampledFrame[]): FaceFinder & { readonly videos: string[] } {
+  const videos: string[] = []
+  return { videos, findFaces: async (video) => { videos.push(video); return [...frames] }, check: async () => {} }
+}
+
+/** A fake CutoutMaker that answers every frame with the grey placeholder person (900x1000) and records the frames it was asked for. */
+export function fakeCutoutMaker(): CutoutMaker & { readonly frames: CutoutFrame[] } {
+  const frames: CutoutFrame[] = []
+  return {
+    frames,
+    async cutOut(frame) { frames.push(frame); return { ...placeholderCutout(), path: `/fake/cutout-${frames.length}.png` } },
+    check: async () => {},
+  }
+}
+
+/** Sampled frames of a 1280x720 video with one face in each, `seconds` apart from 0, the face bigger in later frames (so they rank last first). */
+export function oneFaceFrames(count: number): SampledFrame[] {
+  return Array.from({ length: count }, (_, i) => {
+    const size = 100 + i * 10
+    return { seconds: i * 0.5, width: 1280, height: 720, faces: [{ box: { x: 640 - size / 2, y: 200, width: size, height: size }, leftEye: { x: 620, y: 240 }, rightEye: { x: 660, y: 240 }, sharpness: 10 }] }
+  })
 }
