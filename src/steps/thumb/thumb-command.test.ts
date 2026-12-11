@@ -86,3 +86,21 @@ describe('runThumb stopped', () => {
     expect(readdirSync(out)).toEqual([])
   }, 60_000)
 })
+
+describe('runThumb twice', () => {
+  const tempDir = useTempDirs('thumb-twice-')
+
+  it('never overwrites: a second run into the same folder gets the next free name and leaves the first files as they were', async () => {
+    const out = join(tempDir(), 'out')
+    const run = (title: string): Promise<unknown> => runThumb('talk.mp4', { outDir: out, title }, { ...fakeEnv({ output: realOutputFolder(out) }), faceFinder: fakeFaceFinder(oneFaceFrames(20)), cutoutMaker: fakeCutoutMaker() })
+    await run('First run')
+    const first = readFileSync(join(out, 'talk.thumb.1.png'))
+
+    await run('Second run')
+
+    expect(readFileSync(join(out, 'talk.thumb.1.png')).equals(first)).toBe(true)
+    expect(JSON.parse(readFileSync(join(out, 'talk.thumb.json'), 'utf8')).title).toBe('First run')
+    expect(JSON.parse(readFileSync(join(out, 'talk.thumb-2.json'), 'utf8')).title).toBe('Second run')
+    expect(readdirSync(out).filter((name) => name.startsWith('talk.thumb-2.')).sort()).toEqual(['talk.thumb-2.1.png', 'talk.thumb-2.2.png', 'talk.thumb-2.3.png', 'talk.thumb-2.check.png', 'talk.thumb-2.json'])
+  }, 60_000)
+})
