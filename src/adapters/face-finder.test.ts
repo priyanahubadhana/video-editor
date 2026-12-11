@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { writeFakePython } from '../testing/fake-transcriber.ts'
 import { makeVideoOnlyClip } from '../testing/make-clip.ts'
 import { useTempDirs } from '../testing/run-cli.ts'
-import { SetupError } from '../domain/user-error.ts'
+import { SetupError, UserError } from '../domain/user-error.ts'
 import { createFaceFinder } from './face-finder.ts'
 
 /** A file standing in for the face model (the fake interpreter never reads it). */
@@ -59,5 +59,17 @@ describe('createFaceFinder', () => {
 
     expect(failure).toBeInstanceOf(SetupError)
     expect((failure as SetupError).message).toBe(`Python was not found (${python}). Install Python 3 and then run: pip install mediapipe. Or set VE_PYTHON to the Python that has it.`)
+  })
+
+  it('says in one plain sentence (exit 2) that MediaPipe is not installed, with the pip command', async () => {
+    const dir = tempDir()
+    const video = makeVideoOnlyClip(dir, 'clip.mp4', 1)
+    const python = writeFakePython(dir, { output: '', exitCode: 1, stderr: "Traceback (most recent call last):\nModuleNotFoundError: No module named 'mediapipe'\n" })
+
+    const failure = await createFaceFinder({ VE_PYTHON: python, VE_FACE_MODEL: fakeFaceModel(dir) }).findFaces(video).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(UserError)
+    expect((failure as UserError).exitCode).toBe(2)
+    expect((failure as UserError).message).toBe('MediaPipe is not installed. Install it with: pip install mediapipe')
   })
 })
