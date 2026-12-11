@@ -1,4 +1,5 @@
-import { DEFAULT_CAPTION_LOOK, type CaptionLayout, type CaptionLook } from './caption-style.ts'
+import { DEFAULT_CAPTION_LOOK, type CaptionColours, type CaptionLayout, type CaptionLook } from './caption-style.ts'
+import type { LineLimits } from './caption-lines.ts'
 import { isRecord } from './is-record.ts'
 import { unfit } from './user-lines.ts'
 import { UserError } from './user-error.ts'
@@ -27,7 +28,23 @@ export interface Style {
   readonly caption: CaptionLook
   /** The channel's own words: told to Whisper and kept on one caption line when they fit. */
   readonly terms: readonly string[]
+  /** What learn measured in the reference videos that the editor has no setting for (yet), so compare can tell an edit how far it is; built-ins have none. */
+  readonly reference?: ReferenceNumbers
 }
+
+/** The reference numbers a learned style may carry, and the values a preset may give each: words a minute, seconds between cuts, LUFS, words at a time. */
+export const REFERENCE_LIMITS = {
+  pace: { min: 0, max: 1000 },
+  cutEvery: { min: 0, max: 3600 },
+  loudness: { min: -99, max: 0 },
+  landscapeWordsPerLine: { min: 0, max: 50 },
+  shortsWordsPerLine: { min: 0, max: 50 },
+} as const
+
+export type ReferenceId = keyof typeof REFERENCE_LIMITS
+
+/** Some of the reference numbers, by id. */
+export type ReferenceNumbers = { readonly [id in ReferenceId]?: number }
 
 /** The three built-in styles. Cut numbers are first guesses, to be tuned on real footage; they share one caption look and the channel's words. */
 export const CALM_STYLE: Style = { id: 'calm', cut: { noiseDb: -35, minSilence: 0.75, padding: 0.2 }, zoom: { strength: 1.06 }, caption: DEFAULT_CAPTION_LOOK, terms: CHANNEL_TERMS }
@@ -45,6 +62,41 @@ export const STYLES: ReadonlyMap<string, Style> = new Map([CALM_STYLE, NORMAL_ST
 
 /** The preset format this editor reads; a preset says which it was written for, so a later format is refused instead of misread. */
 export const STYLE_PRESET_VERSION = 1
+
+/** A caption layout as a preset gives it: only the fields it changes. */
+export interface PresetLayout {
+  readonly sizePx?: number
+  readonly centerY?: number
+  readonly limits?: Partial<LineLimits>
+  readonly wraps?: boolean
+}
+
+/**
+ * A style preset as its file holds it, the one format parseStyle reads: an id and version, the built-in it extends, and only the fields it changes.
+ * (The fields mirror Style's, each one optional; parseStyle checks every value.)
+ */
+export interface StylePreset {
+  readonly id: string
+  readonly version: number
+  readonly extends?: string
+  readonly cut?: Partial<CutNumbers>
+  readonly zoom?: { readonly strength?: number }
+  readonly caption?: { readonly colours?: Partial<CaptionColours>; readonly landscape?: PresetLayout; readonly shorts?: PresetLayout }
+  readonly terms?: readonly string[]
+  readonly reference?: ReferenceNumbers
+}
+
+/**
+ * The preset as it would be saved, checked by parseStyle first: throws a plain Error (a fault in the program that made it, not in the owner's input)
+ * when `edit --style` would refuse it, so a broken preset is never written.
+ */
+export function checkedPreset<P extends StylePreset>(preset: P): P {
+  try { parseStyle(JSON.stringify(preset), `${preset.id}.style.json`) } catch (error) {
+    if (!(error instanceof UserError)) throw error
+    throw new Error(`learn made a preset the editor would refuse, so nothing was written: ${error.message}`)
+  }
+  return preset
+}
 
 /** A style id: what the cut list saves as its style, so short and plain. */
 const STYLE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
@@ -103,7 +155,13 @@ export function parseStyle(text: string, fileName: string): Style {
     return list
   }
 
-  const root = object(data, 'the preset', ['id', 'version', 'extends', 'cut', 'zoom', 'caption', 'terms'])
+  const reference = (value: unknown): ReferenceNumbers => {
+    const ids = Object.keys(REFERENCE_LIMITS) as ReferenceId[]
+    const raw = object(value, 'reference', ids)
+    return Object.fromEntries(ids.flatMap((id) => (Object.hasOwn(raw, id) ? [[id, number(`reference.${id}`, REFERENCE_LIMITS[id].min, REFERENCE_LIMITS[id].max)(raw[id])]] : [])))
+  }
+
+  const root = object(data, 'the preset', ['id', 'version', 'extends', 'cut', 'zoom', 'caption', 'terms', 'reference'])
   if (!Object.hasOwn(root, 'version')) return fail('version', `is missing; add "version": ${STYLE_PRESET_VERSION}`)
   if (root.version !== STYLE_PRESET_VERSION) return fail('version', `${JSON.stringify(root.version)} is not one this editor reads (it reads version ${STYLE_PRESET_VERSION}); a newer editor may have written this preset`)
   const builtIns = [...STYLES.keys()].join(', ').replace(/, ([^,]*)$/, ' or $1')
@@ -142,5 +200,7 @@ export function parseStyle(text: string, fileName: string): Style {
       }
     }),
     terms: given(root, 'terms', base.terms, terms),
+    // a learned style's own measures: never taken from the built-in it extends
+    ...(Object.hasOwn(root, 'reference') ? { reference: reference(root.reference) } : {}),
   }
 }

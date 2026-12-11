@@ -212,3 +212,58 @@ describe('learnStyle past the editor\'s limits', () => {
     expect(() => learnStyle('mine', [video({ cutPauses: [Number.NaN] })])).toThrow(/would refuse/)
   })
 })
+
+describe('learnStyle with no zoom seen', () => {
+  it('says "Punch-in zoom at cuts: none" when the videos cut without ever punching in', () => {
+    const { report } = learnStyle('mine', [video({ cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] })])
+
+    expect(report).toContain('- Punch-in zoom at cuts: none (the videos cut without zooming in).')
+  })
+})
+
+describe('learnStyle preset with no zoom seen', () => {
+  it('writes a preset with no punch-in (strength 1), not the built-in\'s zoom', () => {
+    const { preset } = learnStyle('mine', [video({ cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] })])
+
+    expect(parseStyle(JSON.stringify(preset), 'style.json').zoom.strength).toBe(1)
+  })
+})
+
+describe('learnStyle spread', () => {
+  it('shows the lowest and highest value across the videos for every number, not only the unsure ones', () => {
+    const { report } = learnStyle('mine', [
+      video({ name: 'a.mp4', cutPauses: [0.38], shotChanges: 30, punches: [1.12], words: 150, lufs: -14 }),
+      video({ name: 'b.mp4', cutPauses: [0.4], shotChanges: 29, punches: [1.12], words: 160, lufs: -15 }),
+    ])
+
+    expect(report).toContain('Across the videos (lowest to highest): pauses kept at cuts 0.38 s to 0.4 s, punch-in zoom 1.12 to 1.12, time between cuts 2 s to 2.07 s, words a minute 150 to 160, loudness -15 LUFS to -14 LUFS.')
+  })
+})
+
+describe('learnStyle words at a time', () => {
+  it('marks the words at a time unsure when the videos disagree', () => {
+    const { report } = learnStyle('mine', [video({ captions: captions({ wordsPerLine: 2 }) }), video({ captions: captions({ wordsPerLine: 5 }) })])
+
+    expect(report).toContain('Unsure (the videos disagree by more than 25%): caption words at a time (2 to 5).')
+  })
+})
+
+describe('learnStyle reference numbers', () => {
+  it('keeps the pace, time between cuts, loudness and words at a time it measured in the preset, for compare', () => {
+    const { preset } = learnStyle('mine', [video({ seconds: 60, shotChanges: 30, words: 150, lufs: -14.2, captions: captions({ wordsPerLine: 3 }) })])
+
+    expect(parseStyle(JSON.stringify(preset), 'style.json').reference).toEqual({ cutEvery: 2, pace: 150, loudness: -14.2, landscapeWordsPerLine: 3 })
+  })
+})
+
+describe('learnStyle picture look', () => {
+  it('records the picture look (brightness, contrast, saturation, warmth) in the report, the median across the videos', () => {
+    const { report } = learnStyle('mine', [
+      video({ name: 'a.mp4', look: { brightness: 0.5, contrast: 0.7, saturation: 0.3, warmth: 10 } }),
+      video({ name: 'b.mp4', look: { brightness: 0.6, contrast: 0.8, saturation: 0.2, warmth: 6 } }),
+      video({ name: 'c.mp4', look: { brightness: 0.4, contrast: 0.6, saturation: 0.25, warmth: 8 } }),
+    ])
+
+    expect(report).toContain('- Picture look: brightness 50%, contrast 70%, saturation 25%, warmth +8 (warm). In this report only: the editor has no colour grade step yet.')
+  })
+})

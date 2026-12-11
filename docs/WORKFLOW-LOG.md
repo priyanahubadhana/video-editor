@@ -126,3 +126,10 @@ Format: step · what happened · problem → fix → did it work · severity (hi
 - The auto-mode safety check refused a combined "break, test, git checkout" command (checkout would discard work); breaking code on purpose has to be done with an explicit edit and an explicit restore.
 - Several new tests passed on first run (the cache's key and safety checks came with its first green); each was proven by breaking the code by hand, which the workflow has no tool for.
 
+### Learn 06 (one measuring model)
+- The ticket's "remove dead code (listVideos, captionsSeen, delta-e re-export)" collides with "never edit a test": each is imported by a test. Left in place and logged. Suggest: tickets that delete code name the tests that pin it and say whether those tests may move.
+- "Add compare rows" collided with existing tests that pin the exact six rows for built-in styles. Solved without touching them (new rows only against a learned style's reference numbers), but the ticket did not say which way; a one-line "built-ins keep their six rows" would have saved the reasoning.
+- One new test (preset strength 1 with no zoom) passed on first run because its sibling test's fix covered it; proven by breaking the reading by hand (1.06 instead of 1). The workflow still has no tool for "break, see red, restore".
+- A real-ffmpeg adapter test (pictureLook) was first written sync; the real reader is async (Awaitable). Fixed in the same red/green step.
+- Full suite at the end: 4 step tests timed out at 5 s (compare: "never overwrites", "two compares at once"; learn: "two runs at once", "checks the transcriber once"). Each measures the fake calm reference twice, and the punch-in search (readJoin) takes about 0.8 s a join on this machine after its restart mid-session, so two measurements take 5.1-5.6 s. The same 4 fail on the base a8a65bd in a throwaway worktree, so not this ticket; they passed earlier in the same session. Suggest: a ticket to make the punch-in search cheaper (or the fake reference smaller), not a longer timeout.
+

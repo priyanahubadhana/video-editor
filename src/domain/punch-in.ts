@@ -11,30 +11,44 @@ const EXPLAINED = 0.7
 /** One guess: the zoom, and where it centres (shares of the picture). */
 interface Guess { readonly strength: number; readonly x: number; readonly y: number }
 
-/** Brightness of `frame` at pixel position (x, y), blended between the four pixels around it; positions past the edge take the edge. */
-function sample({ width, height, pixels }: GreyFrame, x: number, y: number): number {
-  const cx = Math.min(width - 1, Math.max(0, x))
-  const cy = Math.min(height - 1, Math.max(0, y))
-  const x0 = Math.floor(cx)
-  const y0 = Math.floor(cy)
-  const x1 = Math.min(width - 1, x0 + 1)
-  const y1 = Math.min(height - 1, y0 + 1)
-  const fx = cx - x0
-  const fy = cy - y0
-  const at = (px: number, py: number): number => pixels[py * width + px] ?? 0
-  return (at(x0, y0) * (1 - fx) + at(x1, y0) * fx) * (1 - fy) + (at(x0, y1) * (1 - fx) + at(x1, y1) * fx) * fy
+/** Where each output pixel along one side reads from: the lower source pixel, the one after it, and the blend between them; positions past the edge take the edge. */
+interface Taps { readonly low: Int32Array; readonly high: Int32Array; readonly blend: Float64Array }
+
+/** The taps for `count` output pixels along a side `size` source pixels long, seen `strength` times closer around `focus` (a share of the side). */
+function taps(count: number, size: number, focus: number, strength: number): Taps {
+  const low = new Int32Array(count)
+  const high = new Int32Array(count)
+  const blend = new Float64Array(count)
+  for (let p = 0; p < count; p++) {
+    const share = focus + ((p + 0.5) / count - focus) / strength
+    const at = Math.min(size - 1, Math.max(0, share * size - 0.5))
+    const lowAt = Math.floor(at)
+    low[p] = lowAt
+    high[p] = Math.min(size - 1, lowAt + 1)
+    blend[p] = at - lowAt
+  }
+  return { low, high, blend }
 }
 
-/** How far `close` is from `wide` seen through the guess: the mean brightness difference over every `step`-th pixel. */
+/** How far `close` is from `wide` seen through the guess: the mean brightness difference over every `step`-th pixel, `wide` blended between the four pixels around each point. */
 function mismatch(wide: GreyFrame, close: GreyFrame, { strength, x, y }: Guess, step: number): number {
   const { width, height } = close
+  const across = taps(width, wide.width, x, strength)
+  const down = taps(height, wide.height, y, strength)
+  const source = wide.pixels
   let sum = 0
   let count = 0
   for (let py = 0; py < height; py += step) {
+    const top = (down.low[py] ?? 0) * wide.width
+    const bottom = (down.high[py] ?? 0) * wide.width
+    const fy = down.blend[py] ?? 0
     for (let px = 0; px < width; px += step) {
-      const u = x + ((px + 0.5) / width - x) / strength
-      const v = y + ((py + 0.5) / height - y) / strength
-      sum += Math.abs(sample(wide, u * wide.width - 0.5, v * wide.height - 0.5) - (close.pixels[py * width + px] ?? 0))
+      const x0 = across.low[px] ?? 0
+      const x1 = across.high[px] ?? 0
+      const fx = across.blend[px] ?? 0
+      const upper = (source[top + x0] ?? 0) * (1 - fx) + (source[top + x1] ?? 0) * fx
+      const lower = (source[bottom + x0] ?? 0) * (1 - fx) + (source[bottom + x1] ?? 0) * fx
+      sum += Math.abs(upper * (1 - fy) + lower * fy - (close.pixels[py * width + px] ?? 0))
       count++
     }
   }
@@ -76,16 +90,32 @@ function search(wide: GreyFrame, close: GreyFrame, centre: Guess, span: number, 
   return best
 }
 
+/** At most this many looks in one walk (each look already lowers the mismatch, so a walk ends long before). */
+const MOST_LOOKS = 20
+
+/** `search` around `start`, then again around each better guess it finds, until a look finds nothing better: a wrong first guess walks back. */
+function walk(wide: GreyFrame, close: GreyFrame, start: Guess, span: number, sStep: number, fSpan: number, fStep: number): { readonly guess: Guess; readonly error: number } {
+  let best = search(wide, close, start, span, sStep, fSpan, fStep, 1)
+  for (let look = 1; look < MOST_LOOKS; look++) {
+    const next = search(wide, close, best.guess, span, sStep, fSpan, fStep, 1)
+    if (next.error >= best.error) break
+    best = next
+  }
+  return best
+}
+
 /** How much closer the picture after a cut is than the one before (1.12 = 12% closer, either way round); undefined when the cut is not a punch-in. Pure. */
 export function punchIn(before: GreyFrame, after: GreyFrame): number | undefined {
   const still = mismatch(before, after, { strength: 1, x: 0.5, y: 0.5 }, 1)
   // a punch-in (after is closer) or a punch-out (before was closer): the same zoom, seen from the other side
   const ways: readonly (readonly [GreyFrame, GreyFrame])[] = [[before, after], [after, before]]
   const fits = ways.map(([wide, close]) => {
-    // a coarse look over every strength and focus on frames half the size, then a fine one around the best on every pixel
-    // (skipping pixels instead aliases with sharp edges: it read a 6% zoom as 6.8%)
-    const coarse = search(shrink(wide, 2), shrink(close, 2), { strength: 1, x: 0.5, y: 0.5 }, MAX_STRENGTH, 0.01, 0.4, 0.1, 1)
-    return search(wide, close, coarse.guess, 0.01, 0.001, 0.05, 0.025, 1)
+    // coarse to fine: every strength and focus on frames a quarter the size, then closer around the best at half size, then on every pixel,
+    // each closer look walking on while it finds better (a quarter-size look can trade a wrong focus for a wrong zoom)
+    // (each look shrinks the frames by averaging, not by skipping pixels: skipping aliases with sharp edges and read a 6% zoom as 6.8%)
+    const quarter = search(shrink(wide, 4), shrink(close, 4), { strength: 1, x: 0.5, y: 0.5 }, MAX_STRENGTH, 0.02, 0.4, 0.1, 1)
+    const half = walk(shrink(wide, 2), shrink(close, 2), quarter.guess, 0.01, 0.005, 0.025, 0.0125)
+    return walk(wide, close, half.guess, 0.002, 0.001, 0.00625, 0.00625)
   })
   const best = fits.reduce((a, b) => (b.error < a.error ? b : a))
   return best.guess.strength >= MIN_STRENGTH && best.error <= still * EXPLAINED ? best.guess.strength : undefined

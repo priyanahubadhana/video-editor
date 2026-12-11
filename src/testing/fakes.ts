@@ -1,7 +1,7 @@
 import type { Ffmpeg } from '../adapters/ffmpeg.ts'
 import type { Transcriber } from '../adapters/whisper.ts'
 import type { MeasureCache } from '../adapters/measure-cache.ts'
-import type { VideoMeasures } from '../domain/learn-style.ts'
+import type { VideoMeasures } from '../measure/video-measures.ts'
 import type { StepEnv } from '../steps/step.ts'
 import type { Word } from '../domain/words.ts'
 import { inTempWorkFolder, produceFrom, type OutputFolder } from '../adapters/output-folder.ts'
@@ -17,6 +17,7 @@ export function fakeFfmpeg(overrides: Partial<Ffmpeg> = {}): Ffmpeg {
     loudness: () => -16,
     greyFrame: (_clip, _seconds, size) => ({ ...size, pixels: new Uint8Array(size.width * size.height) }),
     colourFrames: () => [],
+    pictureLook: () => ({ brightness: 0.5, contrast: 0.6, saturation: 0.2, warmth: 0 }),
     extractAudio: async () => {},
     reencode: async () => {},
     render: async () => {},

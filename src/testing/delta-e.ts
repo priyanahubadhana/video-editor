@@ -1,1 +1,1 @@
-export { deltaE } from '../domain/delta-e.ts'
+export { deltaE } from '../domain/colour.ts'

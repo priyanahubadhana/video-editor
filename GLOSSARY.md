@@ -19,4 +19,16 @@
 - **Push**: the slow, eased 3% zoom-in across one speech part longer than 6 s. Decided per speech part; never across a join.
 - **Measure cache**: what learn measured in each reference video, kept between runs (keyed by the video's path, size and time and the ffmpeg version), so a stopped learn picks up where it was.
 - **Absent**: something a video was looked at for and seen not to have (no captions, no zoom); unlike "not seen", compare scores it.
-_Avoid_: "segment" (use speech part, or zoom stretch for the zoom plan), "EDL" in code (use cut list).
+- **Reference video**: a finished video (a channel's, or the owner's own) that learn measures to learn a style from. Only read, never changed.
+- **Shot change**: a frame where the picture changes a lot from the one before (ffmpeg scdet). In a reference video each one that is a new shot, or a punch-in in a pause, is a join.
+- **Punch-in**: a sudden zoom in at a join (the zoom step's strength); "no zoom" when a video's joins are all hard cuts.
+- **Caption look**: the caption colours (box, text) and, per layout (landscape, Shorts), its height, text size and words at a time.
+- **Titles**: boxed text that stays on screen more than 3 s (a chapter title); not read as captions.
+- **Picture look**: a video's brightness, contrast, saturation and warmth (signalstats), in the learn report only.
+- **Measure**: one entry of the measuring table (src/measure/measures.ts): how to read it from a video, where it goes in a preset, the style's own value, how to show it, how far off is close and what to say when it is not. learn and compare share it.
+- **Video reading**: one video's value for each measure (left out when the video did not show it).
+- **Learned style**: what learn writes: a preset (`<name>.style.json`, read by `edit --style`) that extends the built-in closest in pace, and a report (`<name>.style.md`).
+- **Reference numbers**: what learn measured that the editor has no setting for (pace, time between cuts, loudness, words at a time), kept in the learned preset so compare can score an edit on them.
+- **Spread**: the lowest and highest value of a number across the reference videos; **unsure** when they differ by more than 25% of the median.
+- **Compare score**: 0 to 100, the mean closeness of the rows compare could score (close = 1, falling to 0 at four tolerances off; "not seen" rows are left out, "absent" rows count).
+_Avoid_: "segment" (use speech part, or zoom stretch for the zoom plan), "EDL" in code (use cut list), "cut" for the place two shots meet in code (use join; "cut" is the step, and the report's plain words).

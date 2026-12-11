@@ -1,4 +1,5 @@
-import type { Rgb, RgbFrame } from '../domain/caption-frames.ts'
+import type { Rgb } from '../domain/colour.ts'
+import type { RgbFrame } from '../domain/caption-frames.ts'
 
 export const CREAM: Rgb = { r: 247, g: 240, b: 225 }
 export const INK: Rgb = { r: 27, g: 31, b: 46 }

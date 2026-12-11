@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CaptionsSeen } from './caption-frames.ts'
 import type { VideoMeasures } from './learn-style.ts'
-import { CALM_STYLE } from './style.ts'
+import { CALM_STYLE, type Style } from './style.ts'
 import { compare, compareText } from './compare-style.ts'
 
 /** A 30 s video with three cuts and nothing else seen, with the given pauses kept at its cuts. */
@@ -112,5 +112,34 @@ describe('compareText', () => {
       'caption box colour   #F7F0E1    not seen    not seen',
       'caption text colour  #1B1F2E    not seen    not seen',
     ])
+  })
+})
+
+/** A learned style: calm with the reference videos' own numbers (150 words a minute, a cut every 2 s, -14 LUFS, 3 words at a time). */
+const LEARNED: Style = { ...CALM_STYLE, id: 'learned', reference: { pace: 150, cutEvery: 2, loudness: -14, landscapeWordsPerLine: 3 } }
+
+describe('compare against a learned style', () => {
+  it('says "speech a bit fast" for a video that speaks faster than the reference videos', () => {
+    const { rows } = compare({ ...video([0.4]), words: 90 }, LEARNED)
+
+    expect(rows.find((row) => row.what === 'pace')).toMatchObject({ style: '150 words a minute', video: '180 words a minute', verdict: 'speech a bit fast' })
+  })
+
+  it('says "cuts much slower" for a video that cuts far less often than the reference videos', () => {
+    const { rows } = compare({ ...video([0.4]), shotChanges: 3 }, LEARNED)
+
+    expect(rows.find((row) => row.what === 'cut rate')).toMatchObject({ style: 'a cut every 2 s', video: 'a cut every 10 s', verdict: 'cuts much slower' })
+  })
+
+  it('says "much quieter" for a video far quieter than the reference videos', () => {
+    const { rows } = compare({ ...video([0.4]), lufs: -23 }, LEARNED)
+
+    expect(rows.find((row) => row.what === 'loudness')).toMatchObject({ style: '-14 LUFS', video: '-23 LUFS', verdict: 'much quieter' })
+  })
+
+  it('says "captions much longer" for captions showing far more words at a time than the reference videos', () => {
+    const { rows } = compare({ ...video([0.4]), captions: seenCaptions({ wordsPerLine: 7 }) }, LEARNED)
+
+    expect(rows.find((row) => row.what === 'words per line')).toMatchObject({ style: '3', video: '7', verdict: 'captions much longer' })
   })
 })

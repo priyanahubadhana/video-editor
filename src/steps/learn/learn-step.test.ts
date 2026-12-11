@@ -385,3 +385,18 @@ describe('learnStep.run says how long it will take', () => {
     expect(lines[0]).toBe('1 video, 24 s of video to measure: this takes under a minute.')
   })
 })
+
+describe('learnStep picture look', () => {
+  const tempDir = useTempDirs('learn-look-')
+
+  it('measures each video\'s picture look and records it in the report', async () => {
+    const folder = tempDir()
+    writeFileSync(join(folder, 'ref.mp4'), 'x')
+    const ffmpeg = calmReference({ pictureLook: () => ({ brightness: 0.42, contrast: 0.66, saturation: 0.31, warmth: -9 }) })
+    const env: StepEnv = { ffmpeg, outputFolder: (dir) => realOutputFolder(dir), transcriber: fakeTranscriber([]) }
+
+    const result = await learnStep.run(parseStepArgs(learnStep, [folder, '--name', 'mine']), env)
+
+    expect(readFileSync(result.reportPath, 'utf8')).toContain('- Picture look: brightness 42%, contrast 66%, saturation 31%, warmth -9 (cool).')
+  })
+})

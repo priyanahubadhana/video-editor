@@ -1,8 +1,8 @@
+import { brightness, medianColour, type Rgb } from './colour.ts'
+import { median } from './stats.ts'
+
 /** A video frame as red, green, blue bytes, row by row (3 bytes a pixel). */
 export interface RgbFrame { readonly width: number; readonly height: number; readonly pixels: Uint8Array }
-
-/** A colour, 0 to 255 a channel. */
-export interface Rgb { readonly r: number; readonly g: number; readonly b: number }
 
 /** A caption seen in one frame: its box (one pill, or two stacked) and what is written in it. Pixels of that frame. */
 export interface FrameCaption {
@@ -35,9 +35,6 @@ export const CAP_EM = 0.7
 
 /** A gap between letters this wide, in em, is a space between words. */
 const WORD_GAP_EM = 0.22
-
-/** Brightness, 0 to 255 (BT.601 weights). */
-export const brightness = ({ r, g, b }: Rgb): number => 0.299 * r + 0.587 * g + 0.114 * b
 
 interface Region { readonly pixels: readonly number[]; readonly left: number; readonly right: number; readonly top: number; readonly bottom: number }
 
@@ -249,7 +246,7 @@ export function readCaptions(frames: readonly (FrameCaption | undefined)[], size
   const middle = (caption: FrameCaption): number => (caption.top + caption.bottom) / 2 / size.height
   const any = frames.filter((frame): frame is FrameCaption => frame !== undefined)
   // a steady band: the boxes near the middle height of all of them
-  const band = median(any.map(middle))
+  const band = medianOrZero(any.map(middle))
   const inBand = (frame: FrameCaption | undefined): frame is FrameCaption => frame !== undefined && Math.abs(middle(frame) - band) <= STEADY
   const found = any.filter(inBand)
   if (found.length < Math.max(2, SHOWING * frames.length)) return { kind: 'none' }
@@ -265,14 +262,13 @@ export function readCaptions(frames: readonly (FrameCaption | undefined)[], size
     if (inBand(before) && same(before, frame)) stays[stays.length - 1] = (stays[stays.length - 1] ?? 0) + secondsApart
     else stays.push(secondsApart)
   })
-  if (median(stays) > LONGEST_CAPTION) return { kind: 'titles' }
-  const channel = (colours: readonly Rgb[]): Rgb => ({ r: median(colours.map((c) => c.r)), g: median(colours.map((c) => c.g)), b: median(colours.map((c) => c.b)) })
+  if (medianOrZero(stays) > LONGEST_CAPTION) return { kind: 'titles' }
   // the text colour most frames agree on: a frame showing mostly the spoken word's colour is outvoted
   const agreeing = (colour: Rgb): Rgb[] => found.map((caption) => caption.text).filter((text) => near(text, colour, FLAT))
   const text = found.map((caption) => agreeing(caption.text)).reduce((best, group) => (group.length > best.length ? group : best), [])
   const counts = found.map((caption) => caption.words)
-  const centerY = median(found.map(middle))
-  const capPx = median(found.map((caption) => caption.capPx))
+  const centerY = medianOrZero(found.map(middle))
+  const capPx = medianOrZero(found.map((caption) => caption.capPx))
   const doubts: CaptionDoubt[] = [
     ...(found.filter((caption) => caption.lines >= 2).length > found.length / 2 ? ['two lines' as const] : []),
     // the whole frame is searched, but captions belong in the lower half: one higher up may be something else
@@ -284,8 +280,8 @@ export function readCaptions(frames: readonly (FrameCaption | undefined)[], size
     layout: size.height > size.width ? 'shorts' : 'landscape',
     centerY,
     size: capPx / CAP_EM / size.height,
-    box: channel(found.map((caption) => caption.box)),
-    text: channel(text),
+    box: medianColour(found.map((caption) => caption.box)),
+    text: medianColour(text),
     // the most words seen in at least one frame in ten
     wordsPerLine: Math.max(...counts.filter((count) => counts.filter((other) => other >= count).length >= 0.1 * counts.length)),
     ...(doubts.length === 0 ? {} : { doubts }),
@@ -300,9 +296,5 @@ function sizeSpread(values: readonly number[]): number {
   return big / Math.max(1, small)
 }
 
-/** The middle value (the mean of the two middle ones for an even count); 0 for none. */
-function median(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? (sorted[mid] ?? 0) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
-}
+/** The median, 0 for none (an empty list only ever meets a check that then finds nothing). */
+const medianOrZero = (values: readonly number[]): number => median(values) ?? 0
