@@ -45,4 +45,19 @@ describe('thumb command end to end', () => {
     expect(readdirSync(join(dir, 'inbox'))).toEqual(['talk.mp4'])
     expect(sha(video)).toBe(before)
   }, 120_000)
+
+  it('a grainy clip still gives thumbnails under 2,000,000 bytes (YouTube\'s limit), saved with no alpha channel', () => {
+    const dir = tempDir()
+    const video = makeFaceClip(dir, 'grainy.mp4', ['grainy'], 3)
+
+    const result = runCli(['thumb', video, '--title', 'Debug like Hopper'], { cwd: dir, env: { ...process.env, ...realFaceEnv() } })
+
+    expect(result.status, result.stderr).toBe(0)
+    for (const name of ['grainy.thumb.1.png', 'grainy.thumb.2.png', 'grainy.thumb.3.png', 'grainy.thumb.check.png']) {
+      const png = readFileSync(join(dir, 'out', name))
+      expect(png.length, name).toBeLessThan(2_000_000)
+      // the PNG colour type: 2 full colour or 3 a palette, never 6 (with an alpha channel YouTube does not use)
+      expect([2, 3], name).toContain(png.readUInt8(25))
+    }
+  }, 120_000)
 })
