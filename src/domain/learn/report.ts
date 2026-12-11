@@ -129,7 +129,8 @@ function doubtLine({ name, captions }: VideoMeasures): string[] {
 }
 
 /** The report's caption lines: what each layout looks like in plain words (read from the preset, rounded as the editor will use it), and what was not learned. */
-function captionLines({ caption }: LearnedPreset, videos: readonly VideoMeasures[], base: string): string[] {
+function captionLines({ caption, noCaptions }: LearnedPreset, videos: readonly VideoMeasures[], base: string): string[] {
+  if (noCaptions === true) return ['- Captions: none (the videos show no captions, so your edits get none).']
   if (caption === undefined) return [`- Captions: none seen, so the caption look comes from ${base} (unsure, not learned). Captions without a box around the words are not read yet.`]
   const { pill, ink } = caption.colours
   const look = (layout: Layout): string[] => {
