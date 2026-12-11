@@ -44,13 +44,21 @@ export function pickFrames(frames: readonly SampledFrame[]): FramePicks {
     const sharpness = sharpest > 0 ? face.sharpness / sharpest : 1
     // 1 with the face's middle in the middle of the picture, 0.5 with it on the left or right edge
     const centred = 1 - Math.abs(box.x + box.width / 2 - 0.5)
-    return { seconds: frame.seconds, score: box.width * box.height * sharpness * centred, face: box }
+    return { seconds: frame.seconds, score: box.width * box.height * sharpness * centred * eyesLevel(face), face: box }
   })
   return { kind: 'picked', picks: picks.sort((a, b) => b.score - a.score || a.seconds - b.seconds) }
 }
 
 const CROWDED = 'Every frame with a face showed more than one face, so no frame could be picked for the thumbnail.'
 const NO_FACE = 'No face was found in the video, so no frame could be picked for the thumbnail.'
+
+/** 1 for eyes on one level, falling as the head tilts (the cosine of the eye line's angle, so 0.5 at 60 degrees). */
+function eyesLevel({ leftEye, rightEye }: Face): number {
+  const across = Math.abs(rightEye.x - leftEye.x)
+  const down = Math.abs(rightEye.y - leftEye.y)
+  const length = Math.hypot(across, down)
+  return length === 0 ? 1 : across / length
+}
 
 /** A box in pixels of the frame as shares of its width and height. */
 function inShares(box: Box, frame: SampledFrame): Box {
