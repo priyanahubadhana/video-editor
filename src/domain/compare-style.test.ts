@@ -143,3 +143,12 @@ describe('compare against a learned style', () => {
     expect(rows.find((row) => row.what === 'words per line')).toMatchObject({ style: '3', video: '7', verdict: 'captions much longer' })
   })
 })
+
+describe('compare against a style with no captions', () => {
+  it('scores a video seen with no captions as a match on every caption row', () => {
+    const { rows, score } = compare({ ...video([0.4, 0.4]), punches: [1.06], absent: ['captions'] }, { ...CALM_STYLE, noCaptions: true })
+
+    expect(rows.filter((row) => row.what.startsWith('caption')).map((row) => [row.style, row.video, row.verdict])).toEqual(Array.from({ length: 4 }, () => ['no captions', 'no captions', 'close']))
+    expect(score).toBe(100)
+  })
+})
