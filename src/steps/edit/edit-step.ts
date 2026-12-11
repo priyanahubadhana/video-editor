@@ -100,7 +100,13 @@ export const editStep: Step<EditArgs, EditResult> = {
     if (args.thumbnails) {
       // after the finished file is made, so a thumbnail problem never costs the edit
       say('Thumbnails')
-      say(thumbStage.report(await thumbStage.run(edited.files.mp4, { outDir: args.outDir }, env)))
+      try {
+        say(thumbStage.report(await thumbStage.run(edited.files.mp4, { outDir: args.outDir }, env)))
+      } catch (error) {
+        // the failure is printed after this, so the owner still learns where the finished video is
+        say(`Finished: ${edited.files.mp4} (the thumbnails were not made)`)
+        throw error
+      }
     }
     return { editedPath: edited.files.mp4, stageVideos }
   },
