@@ -57,3 +57,10 @@ export function deltaE(a: HexColour, b: HexColour): number {
   const [l2, a2, b2] = lab(b)
   return Math.hypot(l1 - l2, a1 - a2, b1 - b2)
 }
+
+/** The WCAG contrast ratio of two colours, 1 (same) to 21 (black on white); body text wants at least 4.5. */
+export function contrastRatio(a: HexColour, b: HexColour): number {
+  void a
+  void b
+  return 0
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BRAND } from './brand-art.ts'
+import { contrastRatio } from './colour.ts'
 import { UserError } from './user-error.ts'
 import { layoutThumbnail, type Cutout, type Rect } from './thumb-layout.ts'
 
@@ -62,6 +63,14 @@ describe('layoutThumbnail', () => {
         const { geometry } = layoutThumbnail(parts, CUTOUT, variant)
         expect(geometry.clearCorner).toEqual({ x: 1140, y: 660, width: 140, height: 60 })
         for (const box of geometry.boxes) expect(overlaps(box, geometry.clearCorner)).toBe(false)
+      }
+    }
+  })
+  it('writes every title in a colour that reads on its box (contrast at least 4.5:1)', () => {
+    // The box's fill is its pastel at full strength; on the lighter cream paper it shows lighter still, so this is the worst case.
+    for (const variant of [1, 2, 3] as const) {
+      for (const box of layoutThumbnail(['Claude edits', 'my videos'], CUTOUT, variant).geometry.boxes) {
+        expect(contrastRatio(box.text, box.fill)).toBeGreaterThanOrEqual(4.5)
       }
     }
   })
