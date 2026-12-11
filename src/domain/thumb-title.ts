@@ -50,6 +50,7 @@ export function splitTitle(title: string): string[] {
 /** The words for a thumbnail: the owner's `--title` as given, or else the transcript's main words. */
 export function chooseTitle(given: string | undefined, words: readonly Word[]): string {
   const title = given === undefined ? titleFromWords(words) : given.trim().replace(/\s+/g, ' ')
+  if (title === '') throw new UserError('I found no words in the video to make a title from. Give one with --title "..." (up to 4 words) and run it again.', 1)
   const count = title.split(' ').length
   if (count > MAX_TITLE_WORDS) throw new UserError(`The title has ${count} words; a thumbnail reads best with at most ${MAX_TITLE_WORDS} words. Shorten it and run it again.`, 1)
   if (splitTitle(title).some((line) => line.length > MAX_LINE_CHARS)) {
