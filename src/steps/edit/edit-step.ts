@@ -79,6 +79,7 @@ export const editStep: Step<EditArgs, EditResult> = {
     if (style.noCaptions === true) for (const flag of ['--words', '--fix']) {
       if (flags.has(flag)) throw new UserError(`${flag} does nothing with the style ${style.id}: it has no captions. Leave ${flag} out, or pick a style with captions.`, 1)
     }
+    if (flags.has('--title') && !flags.has('--thumbnails')) throw new UserError('--title is the thumbnails\' title, so it does nothing without --thumbnails. Add --thumbnails, or leave --title out.', 1)
     return { clip, outDir: outDirFrom(flags), style, thumbnails: flags.has('--thumbnails'), ...titleFrom(flags), ...wordsAndFixesFrom(flags) }
   },
   async run(args, env) {
