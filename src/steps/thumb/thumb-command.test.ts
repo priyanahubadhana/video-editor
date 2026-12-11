@@ -67,3 +67,22 @@ describe('runThumb title', () => {
     expect(JSON.parse(readFileSync(join(out, 'talk.thumb.json'), 'utf8')).title).toBe('Prompt app ship')
   }, 60_000)
 })
+
+describe('runThumb stopped', () => {
+  const tempDir = useTempDirs('thumb-stop-')
+
+  it('stops when the stop signal fires mid-way and leaves nothing half-made in the output folder', async () => {
+    const out = join(tempDir(), 'out')
+    const stop = new AbortController()
+    const cutouts = fakeCutoutMaker()
+    // the owner presses Ctrl+C while the second person is being cut out
+    const cutoutMaker = { ...cutouts, cutOut: async (...args: Parameters<typeof cutouts.cutOut>) => { if (cutouts.frames.length === 1) stop.abort(); return cutouts.cutOut(...args) } }
+    const env: StepEnv = { ...fakeEnv({ output: realOutputFolder(out), signal: stop.signal }), faceFinder: fakeFaceFinder(oneFaceFrames(20)), cutoutMaker }
+
+    const failure = await runThumb('talk.mp4', { outDir: out, title: 'Stop me' }, env).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(Error)
+    expect(cutouts.frames).toHaveLength(2)
+    expect(readdirSync(out)).toEqual([])
+  }, 60_000)
+})
