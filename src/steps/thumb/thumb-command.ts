@@ -37,6 +37,8 @@ export interface ThumbFile {
 const VARIANTS: readonly ThumbVariant[] = [1, 2, 3]
 /** YouTube refuses a thumbnail of 2 MB or more. */
 const MAX_BYTES = 2 * 1024 * 1024
+/** With no face found, the framed photo is taken at these shares of the video's length. */
+const NO_FACE_MOMENTS: readonly number[] = [0.25, 0.5, 0.75]
 const ARTIFACTS = ['1.png', '2.png', '3.png', 'check.png'] as const
 
 const asImage = (png: Buffer): { href: string; width: number; height: number } => ({ href: `data:image/png;base64,${png.toString('base64')}`, width: 1280, height: 720 })
@@ -50,15 +52,18 @@ export async function runThumb(video: string, { outDir, title: given }: ThumbOpt
   const title = chooseTitle(given, [])
   const parts = splitTitle(title)
   const picks = pickFrames(await faceFinder.findFaces(video, signal))
-  const moments: readonly CutoutFrame[] = picks.kind === 'picked' ? picks.picks.map((pick) => ({ video, seconds: pick.seconds, face: pick.face })) : []
+  if (picks.kind === 'none') env.log?.(`${picks.reason} The thumbnails show the picture in a painted frame instead.`)
+  const moments: readonly CutoutFrame[] = picks.kind === 'picked'
+    ? picks.picks.map((pick) => ({ video, seconds: pick.seconds, face: pick.face }))
+    : NO_FACE_MOMENTS.map((share) => ({ video, seconds: share * env.ffmpeg.probe(video).seconds, face: undefined }))
 
   return output.withWorkFolder(async (work) => {
     const made = await output.produce({ base: basename(video, extname(video)), step: 'thumb', artifacts: ARTIFACTS }, async (partials) => {
       const pngs: Buffer[] = []
       const shown: ThumbFile['thumbnails'][number][] = []
       for (const [i, variant] of VARIANTS.entries()) {
-        const moment = moments[i % moments.length]
-        if (moment === undefined) throw new UserError('no moment', 2)
+        // fewer than three picks: the variants share the best moments (their washes and layouts still differ)
+        const moment = moments[i % moments.length] as CutoutFrame
         const cutout = await cutoutMaker.cutOut(moment, work, signal)
         signal?.throwIfAborted()
         const png = rasterise(layoutThumbnail(parts, cutout, variant).svg)
