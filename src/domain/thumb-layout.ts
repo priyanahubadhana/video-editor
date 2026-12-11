@@ -55,10 +55,14 @@ const WIDTH = 1280
 const HEIGHT = 720
 /** The largest title size (brand kit: Caveat Bold 116 to 128 px). */
 const MAX_SIZE = 128
-/** The left part for the one-box variants: the template's box sits at x 50, up to where the wash starts. */
-const ONE_BOX_AREA: Rect = { x: 40, y: 40, width: 720, height: 640 }
+/** The smallest title size; a title that does not fit at it is refused. */
+const MIN_SIZE = 116
+/** The left part for the one-box variants: the template's box (x 50 to 700), allowed a little into the wash for 14-character lines. */
+const ONE_BOX_AREA: Rect = { x: 30, y: 40, width: 730, height: 640 }
 /** Room left and right of the text inside a box at its natural width (the template: 65 px). */
 const SIDE_ROOM = 65
+/** The least room left and right of the text when a line is as wide as the box allows. */
+const MIN_SIDE_ROOM = 30
 const MIN_BOX_WIDTH = 460
 
 /** How wide `text` is in Caveat Bold at `size` px (characters the table lacks count as half an em). */
@@ -66,6 +70,13 @@ function textWidth(text: string, size: number): number {
   let em = 0
   for (const ch of text) em += CAVEAT_BOLD[ch] ?? 0.5
   return em * size
+}
+
+/** The largest size from 128 down to 116 px at which every line fits `maxBoxWidth`, or undefined. */
+function fitSize(lines: readonly string[], maxBoxWidth: number): number | undefined {
+  const widestEm = Math.max(...lines.map((line) => textWidth(line, 1)))
+  const size = Math.min(MAX_SIZE, Math.floor((maxBoxWidth - 2 * MIN_SIDE_ROOM) / widestEm))
+  return size >= MIN_SIZE ? size : undefined
 }
 
 /** A box holding `lines` at `size`, `x` its left edge, its middle at `middleY`. */
@@ -82,7 +93,10 @@ export function layoutThumbnail(parts: readonly string[], cutout: Cutout, varian
   void cutout
   void variant
   const area = ONE_BOX_AREA
-  const box = boxFor(parts, MAX_SIZE, 50, 315, area.x + area.width - 50, BRAND.yellow, BRAND.ink)
+  const left = 40
+  const maxWidth = area.x + area.width - left
+  const size = fitSize(parts, maxWidth) ?? MIN_SIZE
+  const box = boxFor(parts, size, left, 315, maxWidth, BRAND.yellow, BRAND.ink)
   const none: Rect = { x: 0, y: 0, width: 0, height: 0 }
   return { svg: '', geometry: { width: WIDTH, height: HEIGHT, titleArea: area, boxes: [box], wash: BRAND.lavender, cutout: none, clearCorner: none } }
 }
