@@ -51,3 +51,11 @@ describe('chooseTitle without --title, with filler talk', () => {
     expect(chooseTitle(undefined, words)).toBe('prompt matters product')
   })
 })
+
+describe('chooseTitle without --title and nothing to take', () => {
+  it('asks for --title in a plain sentence when the transcript has no content words', () => {
+    expect(() => chooseTitle(undefined, spoken(['um', 'the', 'and']))).toThrowError(
+      expect.objectContaining({ exitCode: 1, message: expect.stringContaining('--title') }),
+    )
+  })
+})
