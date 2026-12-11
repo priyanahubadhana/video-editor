@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
@@ -78,5 +78,23 @@ describe('scripts/fetch-face-model.mjs', () => {
     expect(kept.code).toBe(0)
     expect(kept.stdout).toBe(`The face model is already there: ${model}\n`)
     expect(readdirSync(dir)).toEqual(['blaze_face_short_range.tflite'])
+  })
+
+  it('never writes through a link planted under the model name, even one pointing at a file that does not exist yet', async () => {
+    const dir = tempDir()
+    const url = await serve(MODEL_BYTES)
+    const models = join(dir, 'models')
+    const protectedFile = join(dir, 'protected', 'owner.tflite')
+    mkdirSync(models)
+    mkdirSync(join(dir, 'protected'))
+    const model = join(models, 'blaze_face_short_range.tflite')
+    symlinkSync(protectedFile, model)
+
+    const run = await fetchModel('--url', url, '--sha256', sha256(MODEL_BYTES), '--to', models)
+
+    expect(run.code).toBe(1)
+    expect(run.stderr).toBe(`Something is already at ${model} (a link to a file that is not there). Move it somewhere else and run this again.\n`)
+    expect(existsSync(protectedFile)).toBe(false)
+    expect(readdirSync(models)).toEqual(['blaze_face_short_range.tflite'])
   })
 })
