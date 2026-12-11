@@ -40,7 +40,7 @@ export function pickFrames(frames: readonly SampledFrame[]): FramePicks {
     return [{ seconds: frame.seconds, score: face.width * face.height, face }]
   })
   if (picks.length === 0) return { kind: 'none', reason: frames.some((frame) => frame.faces.length > 1) ? CROWDED : NO_FACE }
-  return { kind: 'picked', picks }
+  return { kind: 'picked', picks: [...picks].sort((a, b) => b.score - a.score || a.seconds - b.seconds) }
 }
 
 const CROWDED = 'Every frame with a face showed more than one face, so no frame could be picked for the thumbnail.'
