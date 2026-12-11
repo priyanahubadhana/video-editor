@@ -43,3 +43,11 @@ describe('chooseTitle without --title', () => {
     expect(chooseTitle(undefined, words)).toBe('video editing tools')
   })
 })
+
+describe('chooseTitle without --title, with filler talk', () => {
+  it('leaves out fillers and stop words, whatever the case or punctuation', () => {
+    const words = spoken(['Um,', 'the', 'The', 'and', 'um', 'umm', 'to', 'is', 'you', 'prompt.', 'Prompt', 'matters,', 'matters', 'product!'])
+
+    expect(chooseTitle(undefined, words)).toBe('prompt matters product')
+  })
+})
