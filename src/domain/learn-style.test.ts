@@ -304,6 +304,17 @@ describe('learnStyle from mixed references', () => {
 
     expect(report).toContain('- Punch-in zoom at cuts: 1.25 (25% closer; seen in 2 of 3 videos).')
   })
+
+  it('learns no punch-in when most videos cut without one, and says how many', () => {
+    const { preset, report } = learnStyle('mine', [
+      video({ name: 'a.mp4', cutPauses: [0.4], shotChanges: 10, punches: [1.2] }),
+      video({ name: 'b.mp4', cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] }),
+      video({ name: 'c.mp4', cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] }),
+    ])
+
+    expect(preset.zoom?.strength).toBe(1)
+    expect(report).toContain('- Punch-in zoom at cuts: none (2 of 3 videos cut without zooming in).')
+  })
 })
 
 describe('learnStyle report when the videos cut without zooming in', () => {
