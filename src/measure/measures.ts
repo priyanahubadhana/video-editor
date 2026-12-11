@@ -32,6 +32,8 @@ export interface WhenAbsent {
   readonly add: string
   /** Whether the style has the thing (a style with no zoom, or no captions, is close to a video with none). */
   readonly styleHasIt: (style: Style) => boolean
+  /** The verdict when the video has the thing and the style has not (scored 0); absent when the style's own value already says it (no zoom is a strength of 1). */
+  readonly unwanted?: string
   /** What a learned preset holds when most of the videos were seen without it. */
   readonly lacking: PresetPart
 }
@@ -158,7 +160,7 @@ export const LOUDNESS: NumberMeasure = {
 }
 
 /** A style captions (its caption look) unless it says it has none. */
-const NO_CAPTIONS: WhenAbsent = { absence: 'captions', video: 'no captions', add: 'add captions', styleHasIt: (style) => style.noCaptions !== true, lacking: { noCaptions: true } }
+const NO_CAPTIONS: WhenAbsent = { absence: 'captions', video: 'no captions', add: 'add captions', unwanted: 'the style has no captions; this video has them', styleHasIt: (style) => style.noCaptions !== true, lacking: { noCaptions: true } }
 
 /** The caption measures of one layout: its height, text size and words at a time. */
 function captionMeasures(layout: Layout): { readonly height: NumberMeasure; readonly size: NumberMeasure; readonly wordsPerLine: NumberMeasure } {

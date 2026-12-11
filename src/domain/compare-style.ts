@@ -30,14 +30,24 @@ function absentRow(what: string, wanted: string, { video, add, styleHasIt }: Whe
   return styleHasIt(style) ? { what, style: wanted, video, verdict: add, closeness: 0 } : { what, style: video, video, verdict: 'close', closeness: 1 }
 }
 
+/** The row for a video that has what the style says it has not (scored 0); undefined when the style has it, or its own value already tells the difference. */
+function unwantedRow(what: string, video: string | undefined, gone: WhenAbsent | undefined, style: Style): CompareRow | undefined {
+  if (gone?.unwanted === undefined || video === undefined || gone.styleHasIt(style)) return undefined
+  return { what, style: gone.video, video, verdict: gone.unwanted, closeness: 0 }
+}
+
 /** A number against the style's: close inside the tolerance, then "a bit" or "much" more or less. Undefined when the style gives nothing to compare with. */
 function numberRow(measure: NumberMeasure, reading: VideoReading, absent: readonly Absence[], style: Style): CompareRow | undefined {
   const compare = measure.compare
-  const wanted = compare?.fromStyle(style)
-  if (compare === undefined || wanted === undefined) return undefined
+  if (compare === undefined) return undefined
   const what = measure.what ?? measure.name
   const video = numberIn(reading, measure)
   const gone = measure.whenAbsent
+  // a style with none of it has no number to compare with, so this comes before asking it for one
+  const unwanted = unwantedRow(what, video === undefined ? undefined : measure.show(video), gone, style)
+  if (unwanted !== undefined) return unwanted
+  const wanted = compare.fromStyle(style)
+  if (wanted === undefined) return undefined
   // seen not to have it comes first: a video with no zoom reads as no punch-in, which learn keeps but compare tells as missing
   if (gone !== undefined && absent.includes(gone.absence)) return absentRow(what, measure.show(wanted), gone, style)
   if (video === undefined) return { what, style: measure.show(wanted), video: 'not seen', verdict: 'not seen' }
@@ -52,6 +62,8 @@ function colourRow(measure: ColourMeasure, reading: VideoReading, absent: readon
   const wanted = measure.compare.fromStyle(style)
   const video = colourIn(reading, measure)
   const gone = measure.whenAbsent
+  const unwanted = unwantedRow(what, video, gone, style)
+  if (unwanted !== undefined) return unwanted
   if (video === undefined && gone !== undefined && absent.includes(gone.absence)) return absentRow(what, wanted, gone, style)
   if (video === undefined) return { what, style: wanted, video: 'not seen', verdict: 'not seen' }
   const off = deltaE(wanted, video) / SAME_COLOUR
