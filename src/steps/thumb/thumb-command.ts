@@ -62,6 +62,13 @@ function lengthOf(video: string, { ffmpeg }: StepEnv): number {
   return seconds
 }
 
+/** Resolves when the thumbnails could be made on this machine (the face finder and the cutout maker load); rejects with a SetupError saying what is missing. */
+export async function checkThumb({ faceFinder, cutoutMaker, signal }: StepEnv): Promise<void> {
+  if (faceFinder === undefined || cutoutMaker === undefined) throw new Error('The thumb step needs the face finder and the cutout maker in its StepEnv')
+  await faceFinder.check(signal)
+  await cutoutMaker.check(signal)
+}
+
 /** Finds the face moments, cuts the person out at each, lays out the three variants and writes them with the check picture as `<name>.thumb.*` in the output folder. */
 export async function runThumb(video: string, { outDir, title: given }: ThumbOptions, env: StepEnv): Promise<ThumbResult> {
   const { faceFinder, cutoutMaker, signal } = env

@@ -8,7 +8,7 @@ import { FLAG_HELP, outDirFrom, styleFrom, styleHelp, styleUsage, wordsAndFixesF
 import { captionStage } from '../caption/caption-command.ts'
 import { cutStage } from '../cut/cut-command.ts'
 import { cutSettingsOf } from '../cut/settings.ts'
-import { thumbStage } from '../thumb/thumb-command.ts'
+import { checkThumb, thumbStage } from '../thumb/thumb-command.ts'
 import { zoomStage } from '../zoom/zoom-command.ts'
 
 /** What the owner asked for, already checked. */
@@ -80,6 +80,8 @@ export const editStep: Step<EditArgs, EditResult> = {
   async run(args, env) {
     const say = env.log ?? (() => {})
     const stages = stagesFor(args)
+    // a machine that cannot make thumbnails is told now, not after the whole edit
+    if (args.thumbnails) await checkThumb(env)
     const stageVideos: string[] = []
     let video = args.clip
     for (const [i, stage] of stages.entries()) {
