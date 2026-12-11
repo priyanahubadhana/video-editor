@@ -55,4 +55,14 @@ describe('layoutThumbnail', () => {
     expect(geometry.cutout.x).toBeGreaterThanOrEqual(geometry.titleArea.x + geometry.titleArea.width)
     expect(geometry.wash).toBe(BRAND.pink)
   })
+  it('keeps the bottom-right 140x60 corner clear of every title box, in every variant', () => {
+    const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+    for (const variant of [1, 2, 3] as const) {
+      for (const parts of [['Claude edits', 'my videos'], ['Wonderful Maps', 'Wonderful Maps'], ['Hi']]) {
+        const { geometry } = layoutThumbnail(parts, CUTOUT, variant)
+        expect(geometry.clearCorner).toEqual({ x: 1140, y: 660, width: 140, height: 60 })
+        for (const box of geometry.boxes) expect(overlaps(box, geometry.clearCorner)).toBe(false)
+      }
+    }
+  })
 })
