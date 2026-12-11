@@ -212,3 +212,11 @@ describe('learnStyle past the editor\'s limits', () => {
     expect(() => learnStyle('mine', [video({ cutPauses: [Number.NaN] })])).toThrow(/would refuse/)
   })
 })
+
+describe('learnStyle with no zoom seen', () => {
+  it('says "Punch-in zoom at cuts: none" when the videos cut without ever punching in', () => {
+    const { report } = learnStyle('mine', [video({ cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] })])
+
+    expect(report).toContain('- Punch-in zoom at cuts: none (the videos cut without zooming in).')
+  })
+})
