@@ -7,6 +7,7 @@ import { writeFakePython } from '../testing/fake-transcriber.ts'
 import { makeVideoOnlyClip } from '../testing/make-clip.ts'
 import { useTempDirs } from '../testing/run-cli.ts'
 import type { WorkFolder } from './output-folder.ts'
+import { SetupError } from '../domain/user-error.ts'
 import { createCutoutMaker } from './cutout.ts'
 
 /** A file standing in for the selfie segmenter model (the fake interpreter never reads it). */
@@ -66,5 +67,19 @@ describe('createCutoutMaker', () => {
     expect(existsSync(protectedFile)).toBe(false)
     expect(cutouts.map((cutout) => cutout.path).sort()).toEqual([join(work, 'cutout-2.png'), join(work, 'cutout-3.png')])
     expect(readdirSync(work).sort()).toEqual(['cutout-2.png', 'cutout-3.png', 'cutout.png'])
+  })
+
+  it('says in one plain sentence (exit 2) that the cutout model is missing and how to get it, before running anything', async () => {
+    const dir = tempDir()
+    const video = makeVideoOnlyClip(dir, 'clip.mp4', 1)
+    const python = writeFakePython(dir, { output: '', outputBytes: smallPng(30, 40) })
+    const model = join(dir, 'selfie_segmenter.tflite')
+
+    const failure = await createCutoutMaker({ VE_PYTHON: python, VE_CUTOUT_MODEL: model }).cutOut({ video, seconds: 0, face }, workFolderIn(tempDir())).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SetupError)
+    expect((failure as SetupError).exitCode).toBe(2)
+    expect((failure as SetupError).message).toBe(`The cutout model file is missing (${model}). Get it with: node scripts/fetch-face-model.mjs (it downloads selfie_segmenter.tflite into the models folder), or set VE_CUTOUT_MODEL to where it is.`)
+    expect(existsSync(join(dir, 'fake-python.args'))).toBe(false)
   })
 })
