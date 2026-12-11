@@ -1,5 +1,5 @@
 import { UserError } from './user-error.ts'
-import { edges, type Word } from './words.ts'
+import { edges, markFillers, type Word } from './words.ts'
 
 /** The most words a thumbnail title may have (the brand kit: 3 to 4). */
 export const MAX_TITLE_WORDS = 4
@@ -10,11 +10,17 @@ export const MAX_LINE_CHARS = 14
 /** How many words the fallback title takes from the transcript. */
 const FALLBACK_WORDS = 3
 
+/** Small everyday words that never make a title. */
+const STOP_WORDS: ReadonlySet<string> = new Set((
+  'a about above after again all also am an and any are as at be because been before being but by can could did do does doing don\'t down for from had has have he her here him his how i i\'m i\'ll i\'ve if in into is it it\'s its just like me more most my no not now of on one only or other our out over really she so some than that that\'s the their them then there these they this those to too up us very was we we\'re were what when where which who why will with would yeah you your you\'re'
+).split(' '))
+
 /** The title made from what was said: the most-said words (ties go to the one said first), in the order first spoken. */
 function titleFromWords(words: readonly Word[]): string {
   const seen = new Map<string, { text: string; first: number; count: number }>()
-  for (const [index, word] of words.entries()) {
+  for (const [index, word] of markFillers(words).entries()) {
     const text = edges(word.text).core
+    if (word.filler === true || text === '' || STOP_WORDS.has(text.toLowerCase().replace(/’/g, "'"))) continue
     const entry = seen.get(text.toLowerCase())
     if (entry === undefined) seen.set(text.toLowerCase(), { text, first: index, count: 1 })
     else entry.count++
