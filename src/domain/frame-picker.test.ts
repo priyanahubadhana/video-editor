@@ -67,4 +67,12 @@ describe('pickFrames', () => {
 
     expect(result.kind === 'picked' && result.picks.map((pick) => pick.seconds)).toEqual([1, 4.5, 9])
   })
+
+  it('picks fewer than 3 from a video too short to hold 3 moments 3 s apart', () => {
+    const frames = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4].map((seconds) => frame(seconds, face(400, 100, 200)))
+
+    const result = pickFrames(frames)
+
+    expect(result.kind === 'picked' && result.picks.map((pick) => pick.seconds)).toEqual([0, 3])
+  })
 })
