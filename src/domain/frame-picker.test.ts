@@ -37,4 +37,10 @@ describe('pickFrames', () => {
 
     expect(result.kind === 'picked' && result.picks.map((pick) => pick.seconds)).toEqual([5, 0.5])
   })
+
+  it('ranks a sharper face first, against the sharpest face of the same video', () => {
+    const result = pickFrames([frame(0.5, face(400, 100, 200, 20)), frame(5, face(400, 100, 200, 80))])
+
+    expect(result.kind === 'picked' && result.picks.map((pick) => [pick.seconds, pick.score])).toEqual([[5, expect.closeTo(0.08, 9)], [0.5, expect.closeTo(0.02, 9)]])
+  })
 })
