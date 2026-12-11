@@ -50,7 +50,7 @@ function foundLines({ videos, learned, preset, base }: ReportInput): string[] {
       : `- Pauses kept at cuts: about ${seconds(pause.value)}, so padding ${seconds(cut.padding)}; pauses from ${seconds(cut.minSilence)} are cut${cut.clamped ? ' (clamped to the editor\'s limit)' : ''}. That one is estimated from the kept pause, not measured: a finished video no longer has the pauses that were cut.`,
     cutEvery === undefined ? '- Cuts: none seen.' : `- A cut every ${cutEvery.value.toFixed(1)} s (${Math.round(60 / cutEvery.value)} a minute).`,
     strength === undefined ? `- Punch-in zoom at cuts: not seen, so the zoom comes from ${base.id}.`
-      : strength === 1 ? '- Punch-in zoom at cuts: none (the videos cut without zooming in).'
+      : strength === 1 ? `- Punch-in zoom at cuts: none (${noneIn(learned.presence('zoom').without, videos.length, 'cut without zooming in')}).`
         : `- Punch-in zoom at cuts: ${strength} (${Math.round((strength - 1) * 100)}% closer${someOf(learned.presence('zoom').has, videos.length, '; ')}).`,
     pace === undefined ? '- Speech: not heard.' : `- Speech: about ${Math.round(pace.value)} words a minute.`,
     lufs === undefined ? '- Loudness: not measured (no sound).' : `- Loudness: about ${Math.round(lufs.value)} LUFS (in this report only: the editor has no voice setting yet).`,
@@ -62,6 +62,9 @@ function foundLines({ videos, learned, preset, base }: ReportInput): string[] {
 
 /** "seen in 2 of 3 videos" after `before`, when only some of the videos showed it; nothing when all did. */
 const someOf = (count: number, of: number, before: string): string => (count === of ? '' : `${before}seen in ${count} of ${of} videos`)
+
+/** "the videos <did>", or "2 of 3 videos <did>" when only some did. */
+const noneIn = (count: number, of: number, did: string): string => (count === of ? `the videos ${did}` : `${count} of ${of} videos ${did}`)
 
 /** A warmth this far from 0 (colour steps, red against blue) reads as warm or cool. */
 const TINTED = 5
