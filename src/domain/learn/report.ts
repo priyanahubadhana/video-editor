@@ -104,7 +104,9 @@ function unsureLines({ videos, learned, base }: ReportInput): string[] {
       ? [`${measure.name} (${showInReport(measure, Math.min(...found.perVideo))} to ${showInReport(measure, Math.max(...found.perVideo))})`]
       : []
   })
-  const unseen = numbers.flatMap((measure) => (measure.builtInWhenUnseen === true && learned.number(measure) === undefined ? [measure.name] : []))
+  // a number most videos were seen without (no punch-in) is not unseen: the preset says none
+  const lacking = (measure: NumberMeasure): boolean => measure.whenAbsent !== undefined && learned.lacks(measure.whenAbsent.absence)
+  const unseen = numbers.flatMap((measure) => (measure.builtInWhenUnseen === true && learned.number(measure) === undefined && !lacking(measure) ? [measure.name] : []))
   const oddVideos = videos.flatMap(doubtLine)
   return [
     ...(unsure.length === 0 ? [] : [`Unsure (the videos disagree by more than ${UNSURE_SPREAD * 100}%): ${unsure.join(', ')}.`]),
