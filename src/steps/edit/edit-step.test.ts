@@ -327,4 +327,11 @@ describe('edit', () => {
 
     expect(lines.at(-1)).toMatch(/^Thumbnails for "Ship it today": /)
   }, 60_000)
+
+  it('refuses --title without --thumbnails, in plain words (it would do nothing)', () => {
+    const error = (() => { try { command(editStep).prepare(['talk.mov', '--title', 'Ship it today']) } catch (caught) { return caught } })()
+
+    expect(error).toBeInstanceOf(UserError)
+    expect((error as UserError).message).toBe('--title is the thumbnails\' title, so it does nothing without --thumbnails. Add --thumbnails, or leave --title out.')
+  })
 })
