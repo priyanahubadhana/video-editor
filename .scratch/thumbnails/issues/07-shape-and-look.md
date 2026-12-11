@@ -12,3 +12,4 @@ Source: review-feature.md
 - [ ] png-pixels: one decoder; placeholder-cutout uses rasterise; switches kept apart from valued flags; ThumbResult names its input `source`
 - [ ] Look: title box stops at the wash edge (≈ x 700 as template 1); variant 3 arrow always curves right and down from box 1 to box 2
 - [ ] Look (after owner's answer): person as big as template 1
+- [ ] verify journey thumb checks 2,000,000 bytes (not 2 MiB)
