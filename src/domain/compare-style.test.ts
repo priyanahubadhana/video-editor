@@ -164,3 +164,14 @@ describe('compare a video with no captions against the style learned from it', (
     expect(score).toBeGreaterThanOrEqual(95)
   })
 })
+
+describe('compare a video with captions against a style with no captions', () => {
+  it('scores every caption row as a difference: the style has no captions, this video has them', () => {
+    const { rows } = compare({ ...video([0.4]), captions: seenCaptions() }, { ...CALM_STYLE, noCaptions: true })
+
+    const captionRows = rows.filter((row) => row.what.startsWith('caption') || row.what === 'words per line')
+    expect(captionRows.map((row) => row.what)).toEqual(['caption height', 'caption size', 'words per line', 'caption box colour', 'caption text colour'])
+    expect(captionRows.map((row) => [row.style, row.verdict, row.closeness])).toEqual(Array.from({ length: 5 }, () => ['no captions', 'the style has no captions; this video has them', 0]))
+    expect(captionRows.find((row) => row.what === 'caption height')?.video).toBe('83% down')
+  })
+})
