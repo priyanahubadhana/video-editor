@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
@@ -49,5 +49,16 @@ describe('scripts/fetch-face-model.mjs', () => {
     expect(run.code).toBe(0)
     expect(existsSync(model) && readFileSync(model)).toEqual(MODEL_BYTES)
     expect(run.stdout).toBe(`Saved the face model to ${model}\n`)
+  })
+
+  it('saves nothing and says so when the download is not the expected file', async () => {
+    const dir = tempDir()
+    const url = await serve(Buffer.from('something else'))
+
+    const run = await fetchModel('--url', url, '--sha256', sha256(MODEL_BYTES), '--to', dir)
+
+    expect(run.code).toBe(1)
+    expect(run.stderr).toBe(`The downloaded file is not the expected face model (sha256 ${sha256(Buffer.from('something else'))}, expected ${sha256(MODEL_BYTES)}). Nothing was saved.\n`)
+    expect(readdirSync(dir)).toEqual([])
   })
 })
