@@ -31,4 +31,10 @@ describe('pickFrames', () => {
       kind: 'none', reason: 'Every frame with a face showed more than one face, so no frame could be picked for the thumbnail.',
     })
   })
+
+  it('ranks a bigger face first', () => {
+    const result = pickFrames([frame(0.5, face(450, 200, 100)), frame(5, face(400, 100, 200))])
+
+    expect(result.kind === 'picked' && result.picks.map((pick) => pick.seconds)).toEqual([5, 0.5])
+  })
 })
