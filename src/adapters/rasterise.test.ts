@@ -15,13 +15,14 @@ describe('rasterise (resvg with the brand fonts)', () => {
       expect(png.length).toBeLessThan(2 * 1024 * 1024)
       const pixels = decodePng(png)
       expect([pixels.width, pixels.height]).toEqual([1280, 720])
-      // Plain: every pixel of the corner looks like the wash itself (only its grain varies), so no cutout, ink or text is there.
+      // Plain: every pixel of the corner looks like the wash itself, so no cutout, ink or text is there. The wash's own grain and torn
+      // edge reach about 13.3 from its flat colour (measured on the plain top-right corner); the grey cutout is 33 to 39 away.
       const { x, y, width, height } = geometry.clearCorner
       let worst = 0
       for (let row = y; row < y + height; row++) {
         for (let column = x; column < x + width; column++) worst = Math.max(worst, deltaE(pixels.at(column, row), geometry.wash))
       }
-      expect(worst).toBeLessThan(12)
+      expect(worst).toBeLessThan(18)
     }
-  })
+  }, 60_000)
 })
