@@ -27,6 +27,7 @@ const { values } = parseArgs({
     url: { type: 'string' },
     sha256: { type: 'string' },
     to: { type: 'string', default: resolve(import.meta.dirname, '../models') },
+    timeout: { type: 'string', default: '60' },
   },
 })
 
@@ -62,7 +63,7 @@ async function fetchModel({ name, label, url, sha256: expected }) {
 
   let bytes
   try {
-    const response = await fetch(url)
+    const response = await fetch(url, { signal: AbortSignal.timeout(Number(values.timeout) * 1000) })
     if (!response.ok) return `The ${label} could not be downloaded from ${url} (the server said ${response.status}). Run this again later.`
     bytes = Buffer.from(await response.arrayBuffer())
   } catch (error) {
