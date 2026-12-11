@@ -1,7 +1,8 @@
 // Downloads the MediaPipe models the thumbnails use into models/ once, and checks each is the right file (Apache-2.0, about 250 KB each):
 //   the face model (blaze_face_short_range.tflite, finds faces) and the cutout model (selfie_segmenter.tflite, cuts the person out).
 // Works the same on Windows, macOS and Linux:   node scripts/fetch-face-model.mjs
-// (--url, --sha256 and --to are for the tests: fetch only the model named by the URL's last part from there, with this sha256, into this folder.)
+// (--url, --sha256 and --to are for the tests: fetch only the model named by the URL's last part from there, with this sha256, into this folder;
+//  --timeout is the seconds a download may take, 60 unless told.)
 // Never overwrites: a model already there is checked and left alone. Exit 0 = the models are in place, 1 = one is not (the reason is printed).
 import { createHash, randomBytes } from 'node:crypto'
 import { constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -67,6 +68,7 @@ async function fetchModel({ name, label, url, sha256: expected }) {
     if (!response.ok) return `The ${label} could not be downloaded from ${url} (the server said ${response.status}). Run this again later.`
     bytes = Buffer.from(await response.arrayBuffer())
   } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') return `The ${label} could not be downloaded from ${url}: it took longer than ${values.timeout} s. Check the internet connection and run this again.`
     return `The ${label} could not be downloaded from ${url} (${error instanceof Error ? error.message : String(error)}). Check the internet connection and run this again.`
   }
   const got = sha256(bytes)
