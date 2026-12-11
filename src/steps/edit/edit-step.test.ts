@@ -264,4 +264,17 @@ describe('edit', () => {
 
     expect((error as UserError).message).toBe('--fix does nothing with the style plain: it has no captions. Leave --fix out, or pick a style with captions.')
   })
+
+  it('does not label the video "captioned" in edited.json when the style has no captions', async () => {
+    const dir = tempDir()
+    const preset = join(dir, 'plain.style.json')
+    writeFileSync(preset, JSON.stringify({ id: 'plain', version: 1, noCaptions: true }))
+
+    await command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out'), '--style', preset])
+      .run({ ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello', 'there'])) })
+
+    const edited = JSON.parse(readFileSync(join(dir, 'out', 'talk.edited.json'), 'utf8')) as Record<string, unknown>
+    expect(edited).not.toHaveProperty('captioned')
+    expect(edited).toEqual({ source: join(dir, 'talk.mov'), zoomed: join(dir, 'out', 'talk.cut.zoom.mp4') })
+  })
 })
