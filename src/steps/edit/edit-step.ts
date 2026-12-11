@@ -88,7 +88,8 @@ export const editStep: Step<EditArgs, EditResult> = {
     }
     const edited = await env.outputFolder(args.outDir).produce({ base: basename(args.clip, extname(args.clip)), step: 'edited', artifacts: ['mp4'] }, async (partials) => {
       partials.linkOrCopy('mp4', video)
-      return { source: args.clip, captioned: video }
+      // the label says what the finished video is: only a style with captions makes a captioned one
+      return args.style.noCaptions === true ? { source: args.clip, zoomed: video } : { source: args.clip, captioned: video }
     })
     return { editedPath: edited.files.mp4, stageVideos }
   },
