@@ -315,6 +315,17 @@ describe('learnStyle from mixed references', () => {
     expect(preset.zoom?.strength).toBe(1)
     expect(report).toContain('- Punch-in zoom at cuts: none (2 of 3 videos cut without zooming in).')
   })
+
+  it('learns no captions when most videos show none, and says how many', () => {
+    const { preset, report } = learnStyle('mine', [
+      video({ name: 'a.mp4', captions: captions() }),
+      video({ name: 'b.mp4', absent: ['captions'] }),
+      video({ name: 'c.mp4', absent: ['captions'] }),
+    ])
+
+    expect(parseStyle(JSON.stringify(preset), 'style.json').noCaptions).toBe(true)
+    expect(report).toContain('- Captions: none (2 of 3 videos show no captions, so your edits get none).')
+  })
 })
 
 describe('learnStyle report when the videos cut without zooming in', () => {
