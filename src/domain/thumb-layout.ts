@@ -58,6 +58,8 @@ const HEIGHT = 720
 const MAX_SIZE = 128
 /** The smallest title size; a title that does not fit at it is refused. */
 const MIN_SIZE = 116
+/** YouTube's time stamp covers the bottom-right 140x60 (brand kit): nothing is drawn there but the wash. */
+const CLEAR_CORNER: Rect = { x: WIDTH - 140, y: HEIGHT - 60, width: 140, height: 60 }
 /** The left part for the one-box variants: the template's box (x 50 to 700), allowed a little into the wash for 14-character lines. */
 const ONE_BOX_AREA: Rect = { x: 30, y: 40, width: 730, height: 640 }
 /** Room left and right of the text inside a box at its natural width (the template: 65 px). */
@@ -168,10 +170,9 @@ export function layoutThumbnail(parts: readonly string[], cutout: Cutout, varian
   const placed = placeCutout(cutout, cutoutArea)
   const boxes = painted.map(({ box }) => box)
   const [first, second] = boxes
-  const none: Rect = { x: 0, y: 0, width: 0, height: 0 }
   const body = washShape(WASH_SHAPE, wash, washEdge, 0, 0, 0.95) +
     `<image x="${placed.x.toFixed(1)}" y="${placed.y.toFixed(1)}" width="${placed.width.toFixed(1)}" height="${placed.height.toFixed(1)}" preserveAspectRatio="none" href="${attribute(cutout.href)}"/>` +
     painted.map(drawBox).join('') +
     (first !== undefined && second !== undefined ? arrowBetween(first, second) : '')
-  return { svg: picture(WIDTH, HEIGHT, body), geometry: { width: WIDTH, height: HEIGHT, titleArea, boxes, wash, cutout: placed, clearCorner: none } }
+  return { svg: picture(WIDTH, HEIGHT, body), geometry: { width: WIDTH, height: HEIGHT, titleArea, boxes, wash, cutout: placed, clearCorner: CLEAR_CORNER } }
 }
