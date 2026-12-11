@@ -3,7 +3,7 @@
 // (--url, --sha256 and --to are for the tests: where to download from, the file's expected sha256, and the folder to save into.)
 // Never overwrites: a model already there is checked and left alone. Exit 0 = the model is in place, 1 = it is not (the reason is printed).
 import { createHash, randomBytes } from 'node:crypto'
-import { constants, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
@@ -25,6 +25,11 @@ if (existsSync(target)) {
     process.exit(0)
   }
   stop(`A file is already at ${target} but it is not the expected face model. Move it somewhere else and run this again.`)
+}
+
+// a link to nowhere: never download "through" it (a later step could follow it)
+if (lstatSync(target, { throwIfNoEntry: false }) !== undefined) {
+  stop(`Something is already at ${target} (a link to a file that is not there). Move it somewhere else and run this again.`)
 }
 
 let bytes
