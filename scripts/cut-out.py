@@ -3,7 +3,7 @@ Usage: python cut-out.py <model.tflite> <face x> <face y> <face width> <face hei
        python cut-out.py --check <model.tflite>   (only loads MediaPipe and the model and exits: 0 when both work)
 Prints the cutout as an RGBA PNG on stdout: the person whose body holds the face, edges feathered about 2 px, inside a thin cream
 sticker outline, cropped tight. Where the person runs off the frame's edge (shoulders at the bottom) no outline is drawn.
-Exits 1 with a sentence on stderr when the segmenter sees no person. Everything else goes to stderr."""
+Prints nothing (exit 0, a sentence on stderr) when the segmenter sees no person: the program then uses the framed photo. Everything else goes to stderr."""
 import sys
 
 import cv2
@@ -101,8 +101,9 @@ def main() -> None:
         confidence = confidence_around_face(segmenter, bgr, face)
     mask = person_mask(confidence, face)
     if mask is None:
+        # an empty answer (exit 0) tells the program to use the framed photo instead
         sys.stderr.write("The segmenter saw no person in the frame.\n")
-        sys.exit(1)
+        return
     ok, png = cv2.imencode(".png", cut_out(bgr, mask))
     if not ok:
         raise ValueError("the cutout could not be written as a PNG")
