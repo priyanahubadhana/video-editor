@@ -32,4 +32,7 @@
 - **Reference numbers**: what learn measured that the editor has no setting for (pace, time between cuts, loudness, words at a time), kept in the learned preset so compare can score an edit on them.
 - **Spread**: the lowest and highest value of a number across the reference videos; **unsure** when they differ by more than 25% of the median.
 - **Compare score**: 0 to 100, the mean closeness of the rows compare could score (close = 1, falling to 0 at four tolerances off; "not seen" rows are left out, "absent" rows count).
+- **Thumbnail**: a 1280x720 picture for the video's page (a frame with the face cut out, the title in a painted box, on a coloured wash). `thumb` makes three variants, `out/<name>.thumb-1..3.png`.
+- **Title words**: the 3 to 4 big words on a thumbnail: the owner's `--title` as given (at most 4 words, lines of at most 14 characters), or else the 3 most-said content words of the transcript in spoken order (fillers and stop words out). The two-box variant splits them into two parts.
+
 _Avoid_: "segment" (use speech part, or zoom stretch for the zoom plan), "EDL" in code (use cut list), "cut" for the place two shots meet in code (use join; "cut" is the step, and the report's plain words).
