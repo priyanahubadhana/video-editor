@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
@@ -60,5 +60,23 @@ describe('scripts/fetch-face-model.mjs', () => {
     expect(run.code).toBe(1)
     expect(run.stderr).toBe(`The downloaded file is not the expected face model (sha256 ${sha256(Buffer.from('something else'))}, expected ${sha256(MODEL_BYTES)}). Nothing was saved.\n`)
     expect(readdirSync(dir)).toEqual([])
+  })
+
+  it('never overwrites a file already under the model name: the right model is kept as it is, anything else is refused', async () => {
+    const dir = tempDir()
+    const url = await serve(MODEL_BYTES)
+    const model = join(dir, 'blaze_face_short_range.tflite')
+    writeFileSync(model, 'my own file')
+
+    const refused = await fetchModel('--url', url, '--sha256', sha256(MODEL_BYTES), '--to', dir)
+    expect(refused.code).toBe(1)
+    expect(refused.stderr).toBe(`A file is already at ${model} but it is not the expected face model. Move it somewhere else and run this again.\n`)
+    expect(readFileSync(model, 'utf8')).toBe('my own file')
+
+    writeFileSync(model, MODEL_BYTES)
+    const kept = await fetchModel('--url', url, '--sha256', sha256(MODEL_BYTES), '--to', dir)
+    expect(kept.code).toBe(0)
+    expect(kept.stdout).toBe(`The face model is already there: ${model}\n`)
+    expect(readdirSync(dir)).toEqual(['blaze_face_short_range.tflite'])
   })
 })
