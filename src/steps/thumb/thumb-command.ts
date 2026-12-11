@@ -56,7 +56,7 @@ async function listen(video: string, work: WorkFolder, { ffmpeg, transcriber, si
 /** The video's length in seconds, or a plain sentence when the probe could not tell it. */
 function lengthOf(video: string, { ffmpeg }: StepEnv): number {
   const { seconds } = ffmpeg.probe(video)
-  if (!Number.isFinite(seconds)) throw new UserError(`Could not tell how long ${video} is, so no moment could be taken for the thumbnails. Check that the video plays, or re-save it and try again.`, 1)
+  if (!Number.isFinite(seconds) || seconds <= 0) throw new UserError(`Could not tell how long ${video} is, so no moment could be taken for the thumbnails. Check that the video plays, or re-save it and try again.`, 1)
   return seconds
 }
 
