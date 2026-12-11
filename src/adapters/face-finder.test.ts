@@ -137,4 +137,14 @@ describe('createFaceFinder', () => {
     const pid = Number(readFileSync(join(dir, 'hanging.pid'), 'utf8'))
     expect(() => process.kill(pid, 0)).toThrow()
   })
+
+  it('reports a helper that fails before reading its frames instead of waiting for ffmpeg forever', async () => {
+    const dir = tempDir()
+    const video = makeVideoOnlyClip(dir, 'clip.mp4', 2)
+    const python = writeFakePython(dir, { output: '', exitCode: 1, stderr: "ModuleNotFoundError: No module named 'mediapipe'\n", readsStdin: false })
+
+    const failure = await createFaceFinder({ VE_PYTHON: python, VE_FACE_MODEL: fakeFaceModel(dir) }).findFaces(video).catch((error: unknown) => error)
+
+    expect((failure as UserError).message).toBe('MediaPipe is not installed. Install it with: pip install mediapipe')
+  }, 20_000)
 })
