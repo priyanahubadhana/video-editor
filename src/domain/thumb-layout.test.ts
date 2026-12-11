@@ -82,6 +82,13 @@ describe('layoutThumbnail', () => {
     expect(geometry.cutout.height).toBeGreaterThanOrEqual(420)
     expect(geometry.cutout.x).toBeGreaterThanOrEqual(geometry.titleArea.x + geometry.titleArea.width)
   })
+  it('variants 1 and 2 keep the person big beside a wide title box (at least 480 px tall); the box is drawn over the cutout, never under it', () => {
+    for (const variant of [1, 2] as const) {
+      const { geometry, svg } = layoutThumbnail(['Something Huge', 'is here'], CUTOUT, variant)
+      expect(geometry.cutout.height).toBeGreaterThanOrEqual(480)
+      expect(svg.indexOf(CUTOUT.href)).toBeLessThan(svg.indexOf('>S</tspan>'))
+    }
+  })
   it('writes every title in a colour that reads on its box (contrast at least 4.5:1)', () => {
     // The box's fill is its pastel at full strength; on the lighter cream paper it shows lighter still, so this is the worst case.
     for (const variant of [1, 2, 3] as const) {
