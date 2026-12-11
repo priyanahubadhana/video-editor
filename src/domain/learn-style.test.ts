@@ -275,3 +275,11 @@ describe('learnStyle from videos seen with no captions', () => {
     expect(parseStyle(JSON.stringify(preset), 'style.json').noCaptions).toBe(true)
   })
 })
+
+describe('learnStyle report from videos seen with no captions', () => {
+  it('says "Captions: none", not that the caption look comes from the built-in', () => {
+    const { report } = learnStyle('mine', [video({ cutPauses: [0.4], shotChanges: 10, absent: ['captions'] })])
+
+    expect(report).toContain('- Captions: none (the videos show no captions, so your edits get none).')
+  })
+})
