@@ -32,13 +32,16 @@
 - **Reference numbers**: what learn measured that the editor has no setting for (pace, time between cuts, loudness, words at a time), kept in the learned preset so compare can score an edit on them.
 - **Spread**: the lowest and highest value of a number across the reference videos; **unsure** when they differ by more than 25% of the median.
 - **Compare score**: 0 to 100, the mean closeness of the rows compare could score (close = 1, falling to 0 at four tolerances off; "not seen" rows are left out, "absent" rows count).
-- **Thumbnail**: a 1280x720 picture for the video's page (a frame with the face cut out, the title in a painted box, on a coloured wash). `thumb` makes three variants, `out/<name>.thumb-1..3.png`.
+- **Thumbnail**: a 1280x720 picture for the video's page (a frame with the face cut out, the title in a painted box, on a coloured wash). `thumb` makes three variants, `out/<name>.thumb.1.png` to `.3.png` (a second run: `<name>.thumb-2.1.png` ...), under 2 MB each; `edit --thumbnails` makes them from the finished video.
+- **Check picture**: `<name>.thumb.check.png`: the three thumbnails on a white page, once at YouTube's home-page size (400 px wide) and once at phone size (168 px), to see if they read.
+- **Clear corner**: the bottom-right 140x60 of a thumbnail, where YouTube puts the time stamp; only the wash shows there. The cutout stands on the bottom edge and ends 12 px left of it.
+- **Switch**: a command flag with no value after it (`--thumbnails`); there or not.
 - **Title words**: the 3 to 4 big words on a thumbnail: the owner's `--title` as given (at most 4 words, lines of at most 14 characters), or else the 3 most-said content words of the transcript in spoken order (fillers and stop words out). The two-box variant splits them into two parts.
 - **Sampled frame**: a frame looked at for faces, 2 a second (every 0.5 s), at most 640 px wide; its time is its place × 0.5 s.
 - **Clear face**: the only face the detector sees in a sampled frame; frames with no face or two or more are dropped from picking.
 - **Sharpness**: how crisp a face is: the variance of the Laplacian of its grey pixels; only compared within one video (against its sharpest clear face).
 - **Frame pick**: a moment chosen for a thumbnail: its seconds, its score (face size × sharpness × centred × eyes level) and the face box in shares of the picture. At most 3, at least 3 s apart, best first.
-- **Cutout**: the person in a frame pick cut out for the thumbnail: a tight RGBA PNG with feathered edges and a thin cream sticker outline (MediaPipe selfie segmenter). With no face picked, the **framed photo** stands in: the frame's 4:5 centre in a painted cream frame.
+- **Cutout**: the person in a frame pick cut out for the thumbnail: a tight RGBA PNG with feathered edges and a thin cream sticker outline (MediaPipe selfie segmenter). With no face picked, or no person seen by the segmenter, the **framed photo** stands in: the frame's 4:5 centre in a painted cream frame.
 - **Cutout model**: MediaPipe's selfie_segmenter.tflite (Apache-2.0) in `models/`, fetched with the face model by `node scripts/fetch-face-model.mjs`.
 - **Face model**: MediaPipe's blaze_face_short_range.tflite (Apache-2.0) in `models/`, fetched with `node scripts/fetch-face-model.mjs`.
 
