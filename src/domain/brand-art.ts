@@ -133,5 +133,11 @@ export function picture(width: number, height: number, body: string, extraDefs =
     `${body}</g></svg>`
 }
 
+/** A drawing on a see-through background (no paper): `body` with the brand filters, for a sticker another picture places. */
+export function sticker(width: number, height: number, body: string, extraDefs = ''): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${DEFS}` +
+    `<defs>${extraDefs}</defs>${body}</svg>`
+}
+
 /** The text escaped for an XML attribute. */
 export const attribute = escapeXml

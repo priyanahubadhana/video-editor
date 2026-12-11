@@ -38,6 +38,8 @@
 - **Clear face**: the only face the detector sees in a sampled frame; frames with no face or two or more are dropped from picking.
 - **Sharpness**: how crisp a face is: the variance of the Laplacian of its grey pixels; only compared within one video (against its sharpest clear face).
 - **Frame pick**: a moment chosen for a thumbnail: its seconds, its score (face size × sharpness × centred × eyes level) and the face box in shares of the picture. At most 3, at least 3 s apart, best first.
+- **Cutout**: the person in a frame pick cut out for the thumbnail: a tight RGBA PNG with feathered edges and a thin cream sticker outline (MediaPipe selfie segmenter). With no face picked, the **framed photo** stands in: the frame's 4:5 centre in a painted cream frame.
+- **Cutout model**: MediaPipe's selfie_segmenter.tflite (Apache-2.0) in `models/`, fetched with the face model by `node scripts/fetch-face-model.mjs`.
 - **Face model**: MediaPipe's blaze_face_short_range.tflite (Apache-2.0) in `models/`, fetched with `node scripts/fetch-face-model.mjs`.
 
 _Avoid_: "segment" (use speech part, or zoom stretch for the zoom plan), "EDL" in code (use cut list), "cut" for the place two shots meet in code (use join; "cut" is the step, and the report's plain words).

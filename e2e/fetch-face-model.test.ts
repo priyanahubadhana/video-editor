@@ -109,4 +109,17 @@ describe('scripts/fetch-face-model.mjs', () => {
     expect(readdirSync(dir)).toEqual(['blaze_face_short_range.tflite'])
     expect(readFileSync(join(dir, 'blaze_face_short_range.tflite'))).toEqual(MODEL_BYTES)
   })
+
+  it('fetches the cutout model (selfie_segmenter.tflite) the same way, named by the file in the URL', async () => {
+    const dir = tempDir()
+    const url = (await serve(MODEL_BYTES)).replace('blaze_face_short_range.tflite', 'selfie_segmenter.tflite')
+
+    const run = await fetchModel('--url', url, '--sha256', sha256(MODEL_BYTES), '--to', dir)
+
+    const model = join(dir, 'selfie_segmenter.tflite')
+    expect(run.stdout).toBe(`Saved the cutout model to ${model}\n`)
+    expect(run.code).toBe(0)
+    expect(readdirSync(dir)).toEqual(['selfie_segmenter.tflite'])
+    expect(readFileSync(model)).toEqual(MODEL_BYTES)
+  })
 })

@@ -22,3 +22,22 @@ export function decodePng(png: Buffer): Pixels {
   }
   return { width, height, at }
 }
+
+/** A decoded picture with its see-through: each pixel's colour (#RRGGBB) and alpha (0 see-through to 255 solid). */
+export interface RgbaPixels extends Pixels {
+  readonly alpha: (x: number, y: number) => number
+}
+
+/** The PNG decoded with its alpha channel by ffmpeg; size from its IHDR. */
+export function decodePngRgba(png: Buffer): RgbaPixels {
+  const width = png.readUInt32BE(16)
+  const height = png.readUInt32BE(20)
+  const raw = execFileSync('ffmpeg', ['-v', 'error', '-f', 'png_pipe', '-i', 'pipe:0', '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'], { input: png, maxBuffer: 1 << 28 })
+  const i = (x: number, y: number): number => (y * width + x) * 4
+  return {
+    width,
+    height,
+    at: (x, y) => hex({ r: raw[i(x, y)] ?? 0, g: raw[i(x, y) + 1] ?? 0, b: raw[i(x, y) + 2] ?? 0 }),
+    alpha: (x, y) => raw[i(x, y) + 3] ?? 0,
+  }
+}
