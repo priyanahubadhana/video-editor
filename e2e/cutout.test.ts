@@ -42,4 +42,8 @@ describe('cutting the person out with real MediaPipe', () => {
       expect(deltaE(pixels.at(Math.round(cutout.width / 2), eyes), CREAM)).toBeGreaterThan(20)
     })
   }, 60_000)
+
+  it('check passes on this machine: Python, MediaPipe and the selfie segmenter in models/ all load', async () => {
+    await expect(createCutoutMaker(realFaceEnv()).check()).resolves.toBeUndefined()
+  }, 60_000)
 })
