@@ -102,6 +102,7 @@ function runHelper({ python, args, video, signal, pythonCouldNotStart, helperFai
 /** The owner-facing sentence for a helper run that failed; the raw stderr goes to the error's details only. */
 function explainFailure(stderr: string, pipInstall: string): string {
   if (/ModuleNotFoundError.*mediapipe/.test(stderr)) return `MediaPipe is not installed. Install it with: ${pipInstall}`
+  if (/lib(EGL|GLESv2)\.so/.test(stderr)) return 'MediaPipe needs the OpenGL ES libraries (libEGL, libGLESv2), which this computer is missing. On Ubuntu or Debian: sudo apt install libegl1 libgles2'
   return 'The face finder could not look at the video.'
 }
 
