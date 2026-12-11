@@ -1,0 +1,217 @@
+import { hex, type HexColour, type Rgb } from '../domain/colour.ts'
+import { learnedCut } from '../domain/learn/learned-cut.ts'
+import { clamp, median, round } from '../domain/stats.ts'
+import type { StylePreset, Style } from '../domain/style.ts'
+import { MAX_ZOOM_STRENGTH } from '../domain/zoom-plan.ts'
+import type { Absence, VideoMeasures } from './video-measures.ts'
+
+/**
+ * The measuring model shared by learn and compare: one entry per thing measured in a video. Each says how to read it from one video's measures,
+ * where a learned value goes in a preset, the style's own value, how to show it, how far off is still close and what to say when it is not.
+ * learn takes each entry's median over the videos (and its spread); compare reads the same entries from one video against a style.
+ */
+
+/** A caption layout: landscape frames, or portrait Shorts. */
+export type Layout = 'landscape' | 'shorts'
+
+/** The frame height each caption layout's sizes are given on. */
+export const LAYOUT_HEIGHT: Readonly<Record<Layout, number>> = { landscape: 1080, shorts: 1920 }
+
+/** What to say when a video's number is over (`more`) or under (`less`) the style's: a bit, or much. */
+export interface VerdictWords { readonly more: readonly [bit: string, much: string]; readonly less: readonly [bit: string, much: string] }
+
+/** How far a video's number may be from the style's and still be close: `within` units of `scale(style's value)` (never near zero: a style with no zoom must not divide by zero). */
+export interface Tolerance { readonly scale: (styleValue: number) => number; readonly within: number }
+
+/** What a compare row says when the video was seen not to have the thing (no captions, no zoom); unlike "not seen", it is scored. */
+export interface WhenAbsent {
+  readonly absence: Absence
+  /** The video's cell. */
+  readonly video: string
+  /** The verdict when the style has the thing. */
+  readonly add: string
+  /** Whether the style has the thing, from its value (a style with no zoom is close to a video with none). */
+  readonly styleHasIt: (styleValue: number) => boolean
+}
+
+/** A piece of a preset: the sections a learned value fills (merged section by section). */
+export type PresetPart = Omit<StylePreset, 'id' | 'version' | 'extends'>
+
+interface MeasureBase {
+  readonly id: string
+  /** The name in the report's lists (unsure, spread) and, when there is one, the compare row's. */
+  readonly name: string
+  /** The compare row's name, when not `name`. */
+  readonly what?: string
+  /** The caption layout this belongs to; absent: every video. */
+  readonly layout?: Layout
+  readonly whenAbsent?: WhenAbsent
+}
+
+/** A number measured in each video. */
+export interface NumberMeasure extends MeasureBase {
+  readonly kind: 'number'
+  /** This video's value (its median when it gives many); undefined when it did not show it. */
+  readonly read: (video: VideoMeasures) => number | undefined
+  /** The value as compare shows it. */
+  readonly show: (value: number) => string
+  /** The value as the report's lists show it, when not `show`. */
+  readonly showInReport?: (value: number) => string
+  /** Videos that disagree by more than UNSURE_SPREAD make this number unsure. */
+  readonly unsure: boolean
+  /** When no video showed it, the preset takes it from the built-in it extends, and the report says so. */
+  readonly builtInWhenUnseen?: boolean
+  /** Where the learned value goes in a preset; absent: the report only. */
+  readonly toPreset?: (value: number) => PresetPart
+  /** compare: the style's value, how close is close and the words for a difference; absent: no compare row. */
+  readonly compare?: { readonly fromStyle: (style: Style) => number | undefined; readonly tolerance: Tolerance; readonly verdict: VerdictWords }
+}
+
+/** A colour measured in each video: learned channel by channel, compared by how different the two look (ΔE). */
+export interface ColourMeasure extends MeasureBase {
+  readonly kind: 'colour'
+  readonly read: (video: VideoMeasures) => Rgb | undefined
+  readonly toPreset: (value: HexColour) => PresetPart
+  readonly compare: { readonly fromStyle: (style: Style) => HexColour }
+}
+
+export type Measure = NumberMeasure | ColourMeasure
+
+/** Videos that disagree by more than this share of the median (highest minus lowest) make a number unsure. */
+export const UNSURE_SPREAD = 0.25
+
+/** Seconds as a person reads them: 0.12 s, 0.4 s. */
+export const seconds = (value: number): string => `${round(value)} s`
+
+const percent = (value: number): string => `${Math.round(value * 100)}%`
+
+/** The pause kept at a join (each video's median). */
+export const PAUSE: NumberMeasure = {
+  kind: 'number', id: 'pause', name: 'pauses kept at cuts', what: 'pause kept at a cut',
+  read: (video) => median(video.cutPauses),
+  show: seconds, unsure: true, builtInWhenUnseen: true,
+  toPreset: (pause) => { const { minSilence, padding } = learnedCut(pause); return { cut: { minSilence, padding } } },
+  compare: {
+    fromStyle: (style) => style.cut.padding * 2,
+    tolerance: { scale: (pause) => Math.max(pause, 0.05), within: 0.15 },
+    verdict: { more: ['pauses a bit long', 'pauses much longer'], less: ['pauses a bit short', 'pauses much shorter'] },
+  },
+}
+
+/** How much closer a punch-in at a join goes (0.12 for 1.12), so videos are compared on the zoom itself, not on the strength number around 1. */
+export const PUNCH: NumberMeasure = {
+  kind: 'number', id: 'punch', name: 'punch-in zoom',
+  read: (video) => { const strength = median(video.punches); return strength === undefined ? undefined : strength - 1 },
+  show: (value) => `${Math.round(value * 100)}% closer`, showInReport: (value) => String(round(1 + value)),
+  unsure: true, builtInWhenUnseen: true,
+  toPreset: (closer) => ({ zoom: { strength: round(clamp(1 + closer, 1, MAX_ZOOM_STRENGTH)) } }),
+  whenAbsent: { absence: 'zoom', video: 'no zoom', add: 'add punch-in zooms', styleHasIt: (closer) => closer > 0 },
+  compare: {
+    fromStyle: (style) => style.zoom.strength - 1,
+    tolerance: { scale: (closer) => Math.max(closer, 0.02), within: 0.2 },
+    verdict: { more: ['zoom a bit big', 'zoom much bigger'], less: ['zoom a bit small', 'zoom much smaller'] },
+  },
+}
+
+/** The time between joins. */
+export const CUT_EVERY: NumberMeasure = {
+  kind: 'number', id: 'cutEvery', name: 'time between cuts',
+  read: (video) => (video.shotChanges > 0 ? video.seconds / video.shotChanges : undefined),
+  show: seconds, unsure: true,
+}
+
+/** Words spoken a minute (fillers left out). */
+export const PACE: NumberMeasure = {
+  kind: 'number', id: 'pace', name: 'words a minute',
+  read: (video) => (video.words === undefined ? undefined : video.words / (video.seconds / 60)),
+  show: (value) => String(Math.round(value)), unsure: true,
+}
+
+/** Integrated loudness. */
+export const LOUDNESS: NumberMeasure = {
+  kind: 'number', id: 'loudness', name: 'loudness',
+  read: (video) => video.lufs,
+  show: (value) => `${Math.round(value)} LUFS`, unsure: true,
+}
+
+/** Every style captions (its caption look), so captions seen absent are always a difference. */
+const NO_CAPTIONS: WhenAbsent = { absence: 'captions', video: 'no captions', add: 'add captions', styleHasIt: () => true }
+
+/** The caption measures of one layout: its height, text size and words at a time. */
+function captionMeasures(layout: Layout): { readonly height: NumberMeasure; readonly size: NumberMeasure; readonly wordsPerLine: NumberMeasure } {
+  const prefix = layout === 'shorts' ? 'Shorts caption' : 'caption'
+  const shown = (video: VideoMeasures) => (video.captions?.layout === layout ? video.captions : undefined)
+  const common = { kind: 'number', layout, whenAbsent: NO_CAPTIONS } as const
+  return {
+    height: {
+      ...common, id: `${layout}.captionHeight`, name: `${prefix} height`, what: 'caption height',
+      read: (video) => shown(video)?.centerY,
+      show: (value) => `${percent(value)} down`, showInReport: percent, unsure: true,
+      toPreset: (centerY) => ({ caption: { [layout]: { centerY: clamp(round(centerY), 0.01, 1) } } }),
+      compare: {
+        fromStyle: (style) => style.caption[layout].centerY,
+        // 3% of the frame, whatever its size
+        tolerance: { scale: () => 1, within: 0.03 },
+        verdict: { more: ['captions lower', 'captions much lower'], less: ['captions higher', 'captions much higher'] },
+      },
+    },
+    size: {
+      ...common, id: `${layout}.captionSize`, name: `${prefix} size`, what: 'caption size',
+      // in pixels on the layout's own frame (1080 high landscape, 1920 high Shorts), as a preset gives it
+      read: (video) => { const captions = shown(video); return captions === undefined ? undefined : captions.size * LAYOUT_HEIGHT[layout] },
+      show: (value) => `${Math.round(value)} px`, unsure: true,
+      toPreset: (sizePx) => ({ caption: { [layout]: { sizePx: clamp(Math.round(sizePx), 8, 400) } } }),
+      compare: {
+        fromStyle: (style) => style.caption[layout].sizePx,
+        tolerance: { scale: (sizePx) => sizePx, within: 0.2 },
+        verdict: { more: ['captions a bit big', 'captions much bigger'], less: ['captions a bit small', 'captions much smaller'] },
+      },
+    },
+    wordsPerLine: {
+      ...common, id: `${layout}.wordsPerLine`, name: `${prefix} words at a time`, what: 'words per line',
+      read: (video) => shown(video)?.wordsPerLine,
+      show: (value) => String(Math.round(value)), unsure: false,
+      toPreset: (words) => ({ caption: { [layout]: { limits: { maxWords: clamp(Math.round(words), 1, 10) } } } }),
+    },
+  }
+}
+
+export const LANDSCAPE_CAPTIONS = captionMeasures('landscape')
+export const SHORTS_CAPTIONS = captionMeasures('shorts')
+
+/** The caption box's colour, over every video with captions. */
+export const CAPTION_BOX: ColourMeasure = {
+  kind: 'colour', id: 'captionBox', name: 'caption box colour', whenAbsent: NO_CAPTIONS,
+  read: (video) => video.captions?.box,
+  toPreset: (pill) => ({ caption: { colours: { pill } } }),
+  compare: { fromStyle: (style) => style.caption.colours.pill },
+}
+
+/** The caption text's colour; the spoken word takes it too, so it stays readable (its own colour is not learned). */
+export const CAPTION_TEXT: ColourMeasure = {
+  kind: 'colour', id: 'captionText', name: 'caption text colour', whenAbsent: NO_CAPTIONS,
+  read: (video) => video.captions?.text,
+  toPreset: (ink) => ({ caption: { colours: { ink, active: ink } } }),
+  compare: { fromStyle: (style) => style.caption.colours.ink },
+}
+
+/** Every measure, in the order the report lists them and compare shows its rows. */
+export const MEASURES: readonly Measure[] = [
+  PAUSE, PUNCH, CUT_EVERY, PACE, LOUDNESS,
+  ...Object.values(LANDSCAPE_CAPTIONS), ...Object.values(SHORTS_CAPTIONS),
+  CAPTION_BOX, CAPTION_TEXT,
+]
+
+/** One video read through the table: each measure's value for it, by id (left out when the video did not show it). */
+export type VideoReading = ReadonlyMap<string, number | Rgb>
+
+/** Reads one video's measures through the table. Pure. */
+export function readVideo(video: VideoMeasures): VideoReading {
+  return new Map(MEASURES.flatMap((measure) => { const value = measure.read(video); return value === undefined ? [] : [[measure.id, value] as const] }))
+}
+
+/** A number measure's value in a reading. */
+export const numberIn = (reading: VideoReading, measure: NumberMeasure): number | undefined => { const value = reading.get(measure.id); return typeof value === 'number' ? value : undefined }
+
+/** A colour measure's value in a reading, as #RRGGBB. */
+export const colourIn = (reading: VideoReading, measure: ColourMeasure): HexColour | undefined => { const value = reading.get(measure.id); return typeof value === 'object' ? hex(value) : undefined }

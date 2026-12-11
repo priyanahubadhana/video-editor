@@ -1,4 +1,5 @@
-import { DEFAULT_CAPTION_LOOK, type CaptionLayout, type CaptionLook } from './caption-style.ts'
+import { DEFAULT_CAPTION_LOOK, type CaptionColours, type CaptionLayout, type CaptionLook } from './caption-style.ts'
+import type { LineLimits } from './caption-lines.ts'
 import { isRecord } from './is-record.ts'
 import { unfit } from './user-lines.ts'
 import { UserError } from './user-error.ts'
@@ -45,6 +46,40 @@ export const STYLES: ReadonlyMap<string, Style> = new Map([CALM_STYLE, NORMAL_ST
 
 /** The preset format this editor reads; a preset says which it was written for, so a later format is refused instead of misread. */
 export const STYLE_PRESET_VERSION = 1
+
+/** A caption layout as a preset gives it: only the fields it changes. */
+export interface PresetLayout {
+  readonly sizePx?: number
+  readonly centerY?: number
+  readonly limits?: Partial<LineLimits>
+  readonly wraps?: boolean
+}
+
+/**
+ * A style preset as its file holds it, the one format parseStyle reads: an id and version, the built-in it extends, and only the fields it changes.
+ * (The fields mirror Style's, each one optional; parseStyle checks every value.)
+ */
+export interface StylePreset {
+  readonly id: string
+  readonly version: number
+  readonly extends?: string
+  readonly cut?: Partial<CutNumbers>
+  readonly zoom?: { readonly strength?: number }
+  readonly caption?: { readonly colours?: Partial<CaptionColours>; readonly landscape?: PresetLayout; readonly shorts?: PresetLayout }
+  readonly terms?: readonly string[]
+}
+
+/**
+ * The preset as it would be saved, checked by parseStyle first: throws a plain Error (a fault in the program that made it, not in the owner's input)
+ * when `edit --style` would refuse it, so a broken preset is never written.
+ */
+export function checkedPreset<P extends StylePreset>(preset: P): P {
+  try { parseStyle(JSON.stringify(preset), `${preset.id}.style.json`) } catch (error) {
+    if (!(error instanceof UserError)) throw error
+    throw new Error(`learn made a preset the editor would refuse, so nothing was written: ${error.message}`)
+  }
+  return preset
+}
 
 /** A style id: what the cut list saves as its style, so short and plain. */
 const STYLE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
