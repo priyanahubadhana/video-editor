@@ -201,6 +201,20 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync, read: RunTool
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart',
     output,
   ], signal)
+  /**
+   * The raw frames one ffmpeg read gives (`args` name the input and the filters), `frameBytes` each. Raw bytes cannot come back through the tool's text
+   * output, so they go through a private work file, removed after; its size is checked on disk first (`refuse` names a wrong size), so a picture far
+   * bigger than asked for is never read into memory.
+   */
+  const rawFrames = (args: readonly string[], frameBytes: number, refuse: (bytes: number) => string | undefined, signal: AbortSignal | undefined): Awaitable<Uint8Array[]> => inWorkFolder((work) => {
+    const raw = join(work, 'frames.raw')
+    return andThen(read('ffmpeg', ['-n', '-loglevel', 'error', ...args, '-f', 'rawvideo', raw], signal), () => {
+      const wrong = refuse(statSync(raw).size)
+      if (wrong !== undefined) throw new Error(wrong)
+      const bytes = readFileSync(raw)
+      return Array.from({ length: Math.floor(bytes.length / frameBytes) }, (_, i) => new Uint8Array(bytes.subarray(i * frameBytes, (i + 1) * frameBytes)))
+    })
+  })
   return {
     probe,
     videoSize,
@@ -242,30 +256,15 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync, read: RunTool
       })
     },
     greyFrame(clip, seconds, { width, height }, signal) {
-      // raw bytes cannot come back through the tool's text output, so they go through a private work file
-      return inWorkFolder((work) => {
-        const raw = join(work, 'frame.gray')
-        return andThen(read('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(seconds), '-i', input(clip), '-map', '0:v:0', '-frames:v', '1', '-vf', `scale=${width}:${height}:flags=area,format=gray`, '-f', 'rawvideo', raw], signal), () => {
-          // checked on disk first, like colourFrames
-          const bytes = statSync(raw).size
-          if (bytes !== width * height) throw new Error(`Cannot read the frame at ${seconds} s of ${clip}: got ${bytes} bytes, not ${width * height}`)
-          return { width, height, pixels: new Uint8Array(readFileSync(raw)) }
-        })
-      })
+      const args = ['-ss', String(seconds), '-i', input(clip), '-map', '0:v:0', '-frames:v', '1', '-vf', `scale=${width}:${height}:flags=area,format=gray`]
+      return andThen(rawFrames(args, width * height, (bytes) => (bytes === width * height ? undefined : `Cannot read the frame at ${seconds} s of ${clip}: got ${bytes} bytes, not ${width * height}`), signal),
+        ([pixels = new Uint8Array()]) => ({ width, height, pixels }))
     },
     colourFrames(clip, { from, seconds, fps }, { width, height }, signal) {
-      // like greyFrame: raw bytes go through a private work file
-      return inWorkFolder((work) => {
-        const raw = join(work, 'frames.rgb')
-        return andThen(read('ffmpeg', ['-n', '-loglevel', 'error', '-ss', String(from), '-t', String(seconds), '-i', input(clip), '-map', '0:v:0', '-vf', `fps=${fps},scale=${width}:${height}:flags=area,format=rgb24`, '-f', 'rawvideo', raw], signal), () => {
-          const size = width * height * 3
-          // checked on disk first, so a picture far bigger than asked for is never read into memory
-          const most = Math.ceil(seconds * fps) + 1
-          if (statSync(raw).size > most * size) throw new Error(`Cannot read the frames from ${from} s of ${clip}: ffmpeg gave more than the ${most} frames asked for`)
-          const bytes = readFileSync(raw)
-          return Array.from({ length: Math.floor(bytes.length / size) }, (_, i) => ({ width, height, pixels: new Uint8Array(bytes.subarray(i * size, (i + 1) * size)) }))
-        })
-      })
+      const args = ['-ss', String(from), '-t', String(seconds), '-i', input(clip), '-map', '0:v:0', '-vf', `fps=${fps},scale=${width}:${height}:flags=area,format=rgb24`]
+      const most = Math.ceil(seconds * fps) + 1
+      return andThen(rawFrames(args, width * height * 3, (bytes) => (bytes <= most * width * height * 3 ? undefined : `Cannot read the frames from ${from} s of ${clip}: ffmpeg gave more than the ${most} frames asked for`), signal),
+        (frames) => frames.map((pixels) => ({ width, height, pixels })))
     },
     async extractAudio(clip, wav, signal) {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', input(clip), '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
