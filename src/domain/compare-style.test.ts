@@ -124,4 +124,10 @@ describe('compare against a learned style', () => {
 
     expect(rows.find((row) => row.what === 'pace')).toMatchObject({ style: '150 words a minute', video: '180 words a minute', verdict: 'speech a bit fast' })
   })
+
+  it('says "cuts much slower" for a video that cuts far less often than the reference videos', () => {
+    const { rows } = compare({ ...video([0.4]), shotChanges: 3 }, LEARNED)
+
+    expect(rows.find((row) => row.what === 'cut rate')).toMatchObject({ style: 'a cut every 2 s', video: 'a cut every 10 s', verdict: 'cuts much slower' })
+  })
 })
