@@ -32,7 +32,7 @@ export function createFaceFinder(env: NodeJS.ProcessEnv, platform: NodeJS.Platfo
     }
   }
   const pythonCouldNotStart = (error: Error): SetupError => new SetupError('code' in error && error.code === 'ENOENT'
-    ? 'PLACEHOLDER'
+    ? `Python was not found (${python}). Install Python 3 and then run: ${pipInstall}. Or set VE_PYTHON to the Python that has it.`
     : `Python could not be started from ${python}; set VE_PYTHON to your Python program.`, error.message)
   return {
     async findFaces(video, signal) {
