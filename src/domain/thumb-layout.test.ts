@@ -74,4 +74,9 @@ describe('layoutThumbnail', () => {
       }
     }
   })
+  it('draws the same picture every time for the same input (the brush wobble is seeded)', () => {
+    const draw = (): string => layoutThumbnail(['Claude edits', 'my videos'], CUTOUT, 1).svg
+    expect(draw()).toBe(draw())
+    expect(draw()).toContain(CUTOUT.href)
+  })
 })
