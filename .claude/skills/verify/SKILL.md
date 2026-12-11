@@ -11,7 +11,7 @@ Surface: a short-lived Node 22 CLI. It reads a raw clip, runs ffmpeg, writes `<o
 V=.claude/skills/verify/scripts/verify.mjs
 node $V doctor                  # read-only; run first, and whenever anything looks odd
 node $V make-talk [--from <clip>]   # builds the work folder + clip (a --from clip is copied, never used in place)
-node $V journey cut-styles      # scripted journeys (see features/): cut-styles, captions, zooms, edit
+node $V journey cut-styles      # scripted journeys (see features/): cut-styles, captions, zooms, edit, learn, compare
 VE_PYTHON=<python with pywhispercpp> node $V journey captions|edit   # real Whisper, model at models/ggml-base.en.bin
 node $V journey zooms           # cut then zoom on a two-square marker clip
 # add --sabotage <name> to feed one check wrong data on purpose (proves the check can fail; see features/)
@@ -20,7 +20,7 @@ node $V cleanup                 # removes temp work folder + pids we started; ke
 ```
 
 ## Journeys beyond cut
-`journey captions` (caption on the talk clip: word match vs the known script >= 90%, each speech onset has a caption on screen within 0.15 s, every cream pill inside the 5% side margins, A/V equal), `journey zooms` (marker clip: zoom switch frames = cut join frames, push step <= 0.1% and no repeated frame, stills either side of each join) and `journey edit` (finished file, A/V equal, pill on screen). Evidence per journey in `<run>/<journey>/` plus `raw-checksum-<journey>.txt`. Doctor reports (without failing) whether Whisper's python module and the model file are there, and how to install them. Details: features/captions.md, zooms.md, edit.md.
+`journey captions` (caption on the talk clip: word match vs the known script >= 90%, each speech onset has a caption on screen within 0.15 s, every cream pill inside the 5% side margins, A/V equal), `journey zooms` (marker clip: zoom switch frames = cut join frames, push step <= 0.1% and no repeated frame, stills either side of each join) `journey edit` (finished file, A/V equal, pill on screen), `journey learn` (edit in a made-up preset, learn it back: padding and punch-in within 10%, caption look, reference numbers, picture look in the report) and `journey compare` (that edit scores >= 90 against its own style, 15 lower against punchy, report with --out). Evidence per journey in `<run>/<journey>/` plus `raw-checksum-<journey>.txt`. Doctor reports (without failing) whether Whisper's python module and the model file are there, and how to install them. Details: features/captions.md, zooms.md, edit.md, learn.md, compare.md.
 
 ## Launch
 No server. Launch = nothing to build (the CLI runs TypeScript directly on Node >= 22.18; no `npm install` is needed for the CLI itself). Each drive is one process: `node <repo>/src/cli.ts cut <clip> --style <s> --out <folder>` with the temp work folder as cwd. Ready = the process exits 0 and prints one summary line. Progress lines (`rendering part N of M`) go to stderr. `make-talk` makes `$TMP/verify-cut-XXXX/inbox/talk.mp4` (read-only file and folder, like the owner's inbox) and records its sha256 in `.scratch-out/verify/current.json`. Several runs side by side are safe for the CLI (output names are claimed atomically), but this helper keeps one live run at a time: cleanup the old one first.

@@ -135,8 +135,8 @@ function measure(input, output, dir) {
 
 // ---------- journey ----------
 async function journey(feature) {
-  const scripted = { captions: journeyCaptions, zooms: journeyZooms, edit: journeyEdit }
-  if (feature !== 'cut-styles' && scripted[feature] === undefined) { say(`journey "${feature}" is not scripted; follow .claude/skills/verify/features/ (scripted: cut-styles, captions, zooms, edit)`); process.exit(2) }
+  const scripted = { captions: journeyCaptions, zooms: journeyZooms, edit: journeyEdit, learn: journeyLearn, compare: journeyCompare }
+  if (feature !== 'cut-styles' && scripted[feature] === undefined) { say(`journey "${feature}" is not scripted; follow .claude/skills/verify/features/ (scripted: cut-styles, captions, zooms, edit, learn, compare)`); process.exit(2) }
   const run = readPointer()
   if (run?.clip === undefined && feature !== 'zooms') { say('no talk clip: run make-talk first'); process.exit(1) }
   if (feature === 'zooms' && run === undefined) { say('no work folder: run make-talk first'); process.exit(1) }
@@ -453,6 +453,99 @@ function journeyEdit(run) {
   finish('edit', run, failures, { feature: 'edit', numbers })
 }
 
+// ---------- journeys learn and compare (closed loop on our own edit, real Whisper) ----------
+/** The made-up style the reference edit is made in: numbers no built-in has, so learning them back proves measuring, not snapping to a built-in. */
+const CUSTOM_STYLE = { id: 'verify-custom', version: 1, extends: 'normal', cut: { padding: 0.16, minSilence: 0.4 }, zoom: { strength: 1.09 } }
+
+/** Edits the talk clip in CUSTOM_STYLE (`edit --style <preset file>`) and copies the finished file into a fresh reference folder; returns its path, or undefined (and a failure) when the edit failed. */
+function editReference(run, dir, expect, name) {
+  const presetFile = join(run.workDir, 'verify-custom.style.json')
+  if (!existsSync(presetFile)) writeFileSync(presetFile, JSON.stringify(CUSTOM_STYLE, null, 2))
+  const outFolder = freshOut(run, `${name}-edit`)
+  const edited = driveCli(run, join(dir, 'edit'), ['edit', run.clip, '--style', presetFile, '--out', outFolder])
+  expect(`edit in a custom style (padding ${CUSTOM_STYLE.cut.padding} s, zoom ${CUSTOM_STYLE.zoom.strength}): exit 0`, edited.status === 0, edited.status === 0 ? '' : edited.stderr.trim())
+  const finished = join(outFolder, EDIT_FILES.finished)
+  if (edited.status !== 0 || !existsSync(finished)) return undefined
+  const references = freshOut(run, `${name}-references`)
+  mkdirSync(references, { recursive: true })
+  copyFileSync(finished, join(references, 'talk.mp4'))
+  return { presetFile, references, video: join(references, 'talk.mp4') }
+}
+
+async function journeyLearn(run) {
+  const { failures, expect } = newChecker()
+  const sabotage = sabotageName()
+  const dir = join(run.runDir, 'learn'); mkdirSync(dir, { recursive: true })
+  const before = sha(run.clip)
+  const reference = editReference(run, dir, expect, 'learn')
+  if (reference === undefined) return finish('learn', run, failures, { feature: 'learn' })
+  const referenceSha = sha(reference.video)
+  const outFolder = freshOut(run, 'learned')
+  const learned = driveCli(run, join(dir, 'learn'), ['learn', reference.references, '--name', 'learned', '--out', outFolder])
+  expect('learn: exit 0', learned.status === 0, learned.status === 0 ? '' : learned.stderr.trim())
+  const presetPath = join(outFolder, 'learned.style.json'); const reportPath = join(outFolder, 'learned.style.md')
+  expect('learn: learned.style.json and learned.style.md exist', existsSync(presetPath) && existsSync(reportPath))
+  if (learned.status !== 0 || !existsSync(presetPath) || !existsSync(reportPath)) return finish('learn', run, failures, { feature: 'learn' })
+  copyFileSync(presetPath, join(dir, 'learned.style.json')); copyFileSync(reportPath, join(dir, 'learned.style.md'))
+  const { parseStyle } = await import(pathToFileURL(join(repo, 'src', 'domain', 'style.ts')).href)
+  const { deltaE } = await import(pathToFileURL(join(repo, 'src', 'domain', 'colour.ts')).href)
+  let style
+  try { style = parseStyle(readFileSync(presetPath, 'utf8'), presetPath) } catch (error) { expect('the learned preset is one edit --style reads', false, String(error.message)) }
+  if (style === undefined) return finish('learn', run, failures, { feature: 'learn' })
+  const truth = sabotage === 'truth' ? { padding: CUSTOM_STYLE.cut.padding * 1.5, closer: (CUSTOM_STYLE.zoom.strength - 1) * 1.5 } : { padding: CUSTOM_STYLE.cut.padding, closer: CUSTOM_STYLE.zoom.strength - 1 }
+  const numbers = {
+    padding: style.cut.padding, truthPadding: truth.padding, closer: Number((style.zoom.strength - 1).toFixed(4)), truthCloser: truth.closer,
+    captionCenterY: style.caption.landscape.centerY, captionSizePx: style.caption.landscape.sizePx, pill: style.caption.colours.pill, ink: style.caption.colours.ink, reference: style.reference,
+  }
+  const within = (value, wanted) => Math.abs(value / wanted - 1) <= 0.1
+  expect('padding learned back within 10%', within(style.cut.padding, truth.padding), `${style.cut.padding} s vs ${truth.padding} s`)
+  expect('punch-in learned back within 10% (how much closer)', within(style.zoom.strength - 1, truth.closer), `${numbers.closer} vs ${truth.closer}`)
+  expect('caption height within 3% of the frame', Math.abs(style.caption.landscape.centerY - 0.83) <= 0.03, `${style.caption.landscape.centerY} vs 0.83`)
+  expect('caption size within 10%', within(style.caption.landscape.sizePx, 72), `${style.caption.landscape.sizePx} px vs 72 px`)
+  expect('caption colours within ΔE 10 of cream and ink', deltaE(style.caption.colours.pill, '#F7F0E1') < 10 && deltaE(style.caption.colours.ink, '#1B1F2E') < 10, `${style.caption.colours.pill} / ${style.caption.colours.ink}`)
+  expect('reference numbers kept for compare (pace, cut rate, loudness, words per line)', ['pace', 'cutEvery', 'loudness', 'landscapeWordsPerLine'].every((id) => typeof style.reference?.[id] === 'number'), JSON.stringify(style.reference))
+  const report = readFileSync(reportPath, 'utf8')
+  expect('report records the picture look', /- Picture look: brightness \d+%, contrast \d+%, saturation \d+%, warmth [+-]\d+/.test(report))
+  expect('report says what it learned in plain words', report.includes('Punch-in zoom at cuts: 1.09 (9% closer)') && report.includes('Pauses kept at cuts: about'))
+  writeFileSync(join(dir, 'numbers.json'), JSON.stringify(numbers, null, 2))
+  expect('reference video unchanged (checksum)', sha(reference.video) === referenceSha)
+  expect('learn wrote nothing into the reference folder', readdirSync(reference.references).join(',') === 'talk.mp4', readdirSync(reference.references).join(', '))
+  const after = sha(run.clip); writeChecksum(run, 'learn', before, after)
+  expect('raw clip checksum unchanged', before === after)
+  finish('learn', run, failures, { feature: 'learn', numbers })
+}
+
+function journeyCompare(run) {
+  const { failures, expect } = newChecker()
+  const sabotage = sabotageName()
+  const dir = join(run.runDir, 'compare'); mkdirSync(dir, { recursive: true })
+  const before = sha(run.clip)
+  const reference = editReference(run, dir, expect, 'compare')
+  if (reference === undefined) return finish('compare', run, failures, { feature: 'compare' })
+  const videoSha = sha(reference.video)
+  const scoreOf = (stdout) => Number(/: (\d+) out of 100/.exec(stdout)?.[1] ?? NaN)
+  // the style the edit was made in; the sabotage compares against punchy where the edit's own style is expected
+  const own = sabotage === 'style' ? 'punchy' : reference.presetFile
+  const reports = freshOut(run, 'compare-reports')
+  const same = driveCli(run, join(dir, 'against-own-style'), ['compare', reference.video, '--style', own, '--out', reports])
+  const other = driveCli(run, join(dir, 'against-punchy'), ['compare', reference.video, '--style', 'punchy'])
+  expect('compare: exit 0 (both)', same.status === 0 && other.status === 0, `${same.status} / ${other.status} ${same.stderr.trim()} ${other.stderr.trim()}`)
+  const numbers = { ownScore: scoreOf(same.stdout), punchyScore: scoreOf(other.stdout) }
+  say(same.stdout.trim()); say(other.stdout.trim())
+  expect('an edit scores at least 90 against the style it was made in', numbers.ownScore >= 90, `${numbers.ownScore}`)
+  expect('and at least 15 lower against punchy', numbers.ownScore - numbers.punchyScore >= 15, `${numbers.ownScore} vs ${numbers.punchyScore}`)
+  expect('against punchy it says what to change (pauses much longer, zoom a bit small)', /pauses much longer/.test(other.stdout) && /zoom a bit small/.test(other.stdout))
+  const reportFile = join(reports, 'talk.compare.md')
+  expect('--out wrote talk.compare.md', existsSync(reportFile), existsSync(reports) ? readdirSync(reports).join(', ') : 'no folder')
+  if (existsSync(reportFile)) copyFileSync(reportFile, join(dir, 'talk.compare.md'))
+  writeFileSync(join(dir, 'numbers.json'), JSON.stringify(numbers, null, 2))
+  expect('compared video unchanged (checksum)', sha(reference.video) === videoSha)
+  expect('compare without --out wrote nothing next to the video', readdirSync(reference.references).join(',') === 'talk.mp4', readdirSync(reference.references).join(', '))
+  const after = sha(run.clip); writeChecksum(run, 'compare', before, after)
+  expect('raw clip checksum unchanged', before === after)
+  finish('compare', run, failures, { feature: 'compare', numbers })
+}
+
 // ---------- cleanup: removes the temp work folder and processes we started, never the evidence ----------
 function cleanup() {
   const state = readPointer()
@@ -474,5 +567,5 @@ switch (command) {
   case 'measure': say(JSON.stringify(measure(args[0], args[1], resolve(args[2] ?? join(ensureRun().runDir, 'measure'))), null, 2)); break
   case 'journey': await journey(args[0]); break
   case 'cleanup': cleanup(); break
-  default: say('usage: verify.mjs doctor | make-talk [--from <clip>] | measure <input> <output> [evidenceDir] | journey cut-styles|captions|zooms|edit [--sabotage <name>] | cleanup'); process.exit(2)
+  default: say('usage: verify.mjs doctor | make-talk [--from <clip>] | measure <input> <output> [evidenceDir] | journey cut-styles|captions|zooms|edit|learn|compare [--sabotage <name>] | cleanup'); process.exit(2)
 }
