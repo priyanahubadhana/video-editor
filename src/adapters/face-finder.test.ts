@@ -1,0 +1,37 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { writeFakePython } from '../testing/fake-transcriber.ts'
+import { makeVideoOnlyClip } from '../testing/make-clip.ts'
+import { useTempDirs } from '../testing/run-cli.ts'
+import { createFaceFinder } from './face-finder.ts'
+
+/** A file standing in for the face model (the fake interpreter never reads it). */
+const fakeFaceModel = (dir: string): string => {
+  const model = join(dir, 'face.tflite')
+  writeFileSync(model, 'not a model')
+  return model
+}
+
+const oneFace = { box: { x: 10, y: 20, width: 30, height: 30 }, leftEye: { x: 30, y: 30 }, rightEye: { x: 20, y: 30 }, sharpness: 5 }
+
+describe('createFaceFinder', () => {
+  const tempDir = useTempDirs('face-finder-')
+
+  it('pipes frames sampled every 0.5 s into scripts/find-faces.py (run with VE_PYTHON and the model in VE_FACE_MODEL) and times the frames it reads back', async () => {
+    const dir = tempDir()
+    const video = makeVideoOnlyClip(dir, 'clip.mp4', 2)
+    const seen = [{ width: 320, height: 180, faces: [] }, { width: 320, height: 180, faces: [oneFace] }, { width: 320, height: 180, faces: [] }, { width: 320, height: 180, faces: [] }]
+    const python = writeFakePython(dir, { output: JSON.stringify(seen) })
+    const model = fakeFaceModel(dir)
+
+    const frames = await createFaceFinder({ VE_PYTHON: python, VE_FACE_MODEL: model }).findFaces(video)
+
+    expect(frames).toEqual(seen.map((frame, i) => ({ seconds: i * 0.5, ...frame })))
+    const args = JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8')) as string[]
+    expect(args[0]).toMatch(/scripts[\\/]find-faces\.py$/)
+    expect(args.slice(1)).toEqual([model])
+    const stdin = readFileSync(join(dir, 'fake-python.stdin')).toString('latin1')
+    expect(stdin.match(/P6\s+320\s+180\s+255\s/g)).toHaveLength(4)
+  })
+})
