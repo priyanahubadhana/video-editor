@@ -32,4 +32,8 @@ describe('picking thumbnail frames with real MediaPipe', () => {
 
     expect(result).toEqual({ kind: 'none', reason: 'No face was found in the video, so no frame could be picked for the thumbnail.' })
   }, 60_000)
+
+  it('check passes on this machine: Python, MediaPipe and the model in models/ all load', async () => {
+    await expect(createFaceFinder(realFaceEnv()).check()).resolves.toBeUndefined()
+  }, 60_000)
 })
