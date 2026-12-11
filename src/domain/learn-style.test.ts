@@ -220,3 +220,11 @@ describe('learnStyle with no zoom seen', () => {
     expect(report).toContain('- Punch-in zoom at cuts: none (the videos cut without zooming in).')
   })
 })
+
+describe('learnStyle preset with no zoom seen', () => {
+  it('writes a preset with no punch-in (strength 1), not the built-in\'s zoom', () => {
+    const { preset } = learnStyle('mine', [video({ cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] })])
+
+    expect(parseStyle(JSON.stringify(preset), 'style.json').zoom.strength).toBe(1)
+  })
+})
