@@ -38,7 +38,8 @@ function numberRow(measure: NumberMeasure, reading: VideoReading, absent: readon
   const what = measure.what ?? measure.name
   const video = numberIn(reading, measure)
   const gone = measure.whenAbsent
-  if (video === undefined && gone !== undefined && absent.includes(gone.absence)) return absentRow(what, measure.show(wanted), gone, gone.styleHasIt(wanted))
+  // seen not to have it comes first: a video with no zoom reads as no punch-in, which learn keeps but compare tells as missing
+  if (gone !== undefined && absent.includes(gone.absence)) return absentRow(what, measure.show(wanted), gone, gone.styleHasIt(wanted))
   if (video === undefined) return { what, style: measure.show(wanted), video: 'not seen', verdict: 'not seen' }
   const off = (video - wanted) / compare.tolerance.scale(wanted) / compare.tolerance.within
   const verdict = Math.abs(off) <= 1 ? 'close' : (off > 0 ? compare.verdict.more : compare.verdict.less)[Math.abs(off) > MANY_TOLERANCES ? 1 : 0]

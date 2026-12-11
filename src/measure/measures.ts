@@ -101,7 +101,8 @@ export const PAUSE: NumberMeasure = {
 /** How much closer a punch-in at a join goes (0.12 for 1.12), so videos are compared on the zoom itself, not on the strength number around 1. */
 export const PUNCH: NumberMeasure = {
   kind: 'number', id: 'punch', name: 'punch-in zoom',
-  read: (video) => { const strength = median(video.punches); return strength === undefined ? undefined : strength - 1 },
+  // a video seen to cut without punching in reads 0: no punch-in, which is not the same as not seen
+  read: (video) => { const strength = median(video.punches); return strength !== undefined ? strength - 1 : video.absent?.includes('zoom') === true ? 0 : undefined },
   show: (value) => `${Math.round(value * 100)}% closer`, showInReport: (value) => String(round(1 + value)),
   unsure: true, builtInWhenUnseen: true,
   toPreset: (closer) => ({ zoom: { strength: round(clamp(1 + closer, 1, MAX_ZOOM_STRENGTH)) } }),

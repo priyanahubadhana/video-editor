@@ -48,9 +48,9 @@ function foundLines({ videos, learned, preset, base }: ReportInput): string[] {
       ? `- Pauses kept at cuts: not seen (no pause at a cut), so the cut comes from ${base.id}.`
       : `- Pauses kept at cuts: about ${seconds(pause.value)}, so padding ${seconds(cut.padding)}; pauses from ${seconds(cut.minSilence)} are cut${cut.clamped ? ' (clamped to the editor\'s limit)' : ''}. That one is estimated from the kept pause, not measured: a finished video no longer has the pauses that were cut.`,
     cutEvery === undefined ? '- Cuts: none seen.' : `- A cut every ${cutEvery.value.toFixed(1)} s (${Math.round(60 / cutEvery.value)} a minute).`,
-    strength === undefined
-      ? `- Punch-in zoom at cuts: not seen, so the zoom comes from ${base.id}.`
-      : `- Punch-in zoom at cuts: ${strength} (${Math.round((strength - 1) * 100)}% closer).`,
+    strength === undefined ? `- Punch-in zoom at cuts: not seen, so the zoom comes from ${base.id}.`
+      : strength === 1 ? '- Punch-in zoom at cuts: none (the videos cut without zooming in).'
+        : `- Punch-in zoom at cuts: ${strength} (${Math.round((strength - 1) * 100)}% closer).`,
     pace === undefined ? '- Speech: not heard.' : `- Speech: about ${Math.round(pace.value)} words a minute.`,
     lufs === undefined ? '- Loudness: not measured (no sound).' : `- Loudness: about ${Math.round(lufs.value)} LUFS (in this report only: the editor has no voice setting yet).`,
     ...captionLines(preset, videos, base.id),
