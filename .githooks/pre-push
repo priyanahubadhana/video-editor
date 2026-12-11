@@ -26,6 +26,8 @@ for sha in $SHAS; do
   TMP=$(mktemp -d) || exit 1
   git worktree add -q --detach "$TMP" "$sha" >/dev/null 2>&1 || { echo "PUSH BLOCKED by the push guard: cannot check out $sha" >&2; exit 1; }
   [ -d "$ROOT/node_modules" ] && ln -s "$ROOT/node_modules" "$TMP/node_modules"
+  # the git-ignored models (Whisper, face finder) live only in the clone, like node_modules: the test copy borrows them
+  [ -d "$ROOT/models" ] && ln -s "$ROOT/models" "$TMP/models"
   OUT="$TMP/.push-guard.log"
   for step in "typecheck:npm run -s typecheck" "tests:npm test --silent"; do
     name=${step%%:*}; cmd=${step#*:}
