@@ -106,4 +106,17 @@ describe('createFaceFinder', () => {
     expect(failure).toBeInstanceOf(SetupError)
     expect((failure as SetupError).message).toBe('MediaPipe is not installed. Install it with: pip install mediapipe')
   })
+
+  it('says plainly (exit 2) that ffmpeg could not read a video that is not one', async () => {
+    const dir = tempDir()
+    const video = join(dir, 'notes.mp4')
+    writeFileSync(video, 'not a video')
+    const python = writeFakePython(dir, { output: '[]' })
+
+    const failure = await createFaceFinder({ VE_PYTHON: python, VE_FACE_MODEL: fakeFaceModel(dir) }).findFaces(video).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(UserError)
+    expect((failure as UserError).exitCode).toBe(2)
+    expect((failure as UserError).message).toBe(`ffmpeg could not read the video ${video}.`)
+  })
 })
