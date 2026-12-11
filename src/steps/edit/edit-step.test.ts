@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, symlinkSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { UserError } from '../../domain/user-error.ts'
+import { SetupError, UserError } from '../../domain/user-error.ts'
 import type { Transcriber } from '../../adapters/whisper.ts'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
 import { fakeCutoutMaker, fakeFaceFinder, fakeFfmpeg, fakeTranscriber, isZoomPass, oneFaceFrames, subtitlesIn } from '../../testing/fakes.ts'
@@ -289,5 +289,19 @@ describe('edit', () => {
     expect(lines.at(-1)).toMatch(/^Thumbnails for "hello": /)
     expect(final).toBe(`Finished: ${join(out, 'talk.edited.mp4')}`)
   }, 60_000)
-})
 
+  it('with --thumbnails, checks the face finder and the cutout maker before editing: a missing one stops it before any file is made', async () => {
+    const dir = tempDir()
+    const missing = new SetupError('MediaPipe is not installed. Install it with: pip install mediapipe')
+    const cutoutMaker = { ...fakeCutoutMaker(), check: async () => { throw missing } }
+    const prepared = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out'), '--thumbnails'])
+
+    const failure = await prepared.run({
+      ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello', 'there'])),
+      faceFinder: fakeFaceFinder(oneFaceFrames(20)), cutoutMaker,
+    }).catch((error: unknown) => error)
+
+    expect(failure).toBe(missing)
+    expect(readdirSync(dir)).toEqual([])
+  })
+})
