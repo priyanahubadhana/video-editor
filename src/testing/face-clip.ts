@@ -43,10 +43,12 @@ const VENVS: readonly string[] = [join(homedir(), 'whisper-venv'), '/home/user/w
 
 /**
  * The environment for a real MediaPipe run: VE_PYTHON when it is set, else the first of the build machines' venvs that is there,
- * else nothing (the platform's default Python). The model is the repo's models/ one.
+ * else nothing (the platform's default Python). The models are VE_FACE_MODEL / VE_CUTOUT_MODEL when set, else the repo's models/ ones.
  */
 export function realFaceEnv(): NodeJS.ProcessEnv {
-  if (process.env.VE_PYTHON !== undefined) return { VE_PYTHON: process.env.VE_PYTHON }
+  // the model paths pass through when set (the push guard's fresh copy has no models/ folder and points at the clone's)
+  const models = Object.fromEntries(['VE_FACE_MODEL', 'VE_CUTOUT_MODEL'].flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])))
+  if (process.env.VE_PYTHON !== undefined) return { ...models, VE_PYTHON: process.env.VE_PYTHON }
   const python = VENVS.map((venv) => join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')).find((path) => existsSync(path))
-  return python === undefined ? {} : { VE_PYTHON: python }
+  return python === undefined ? models : { ...models, VE_PYTHON: python }
 }
