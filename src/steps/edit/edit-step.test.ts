@@ -304,4 +304,21 @@ describe('edit', () => {
     expect(failure).toBe(missing)
     expect(readdirSync(dir)).toEqual([])
   })
+
+  it('with --thumbnails, a thumbnail failure after the edit still says where the finished video is, then gives the failure', async () => {
+    const broken = new UserError('The cutout could not cut the person out of the frame.', 2)
+    const cutoutMaker = { ...fakeCutoutMaker(), cutOut: async () => { throw broken } }
+    const dir = tempDir()
+    const lines: string[] = []
+    const prepared = command(editStep).prepare([join(dir, 'talk.mov'), '--out', join(dir, 'out'), '--thumbnails'])
+
+    const failure = await prepared.run({
+      ffmpeg: writingFfmpeg(), outputFolder: realOutputFolder, transcriber: fakeTranscriber(spoken(['hello', 'there'])),
+      faceFinder: fakeFaceFinder(oneFaceFrames(20)), cutoutMaker, log: (line) => lines.push(line),
+    }).catch((error: unknown) => error)
+
+    expect(failure).toBe(broken)
+    expect(lines.at(-1)).toBe(`Finished: ${join(dir, 'out', 'talk.edited.mp4')} (the thumbnails were not made)`)
+    expect(readFileSync(join(dir, 'out', 'talk.edited.mp4'), 'utf8')).toBe('captioned video')
+  })
 })
