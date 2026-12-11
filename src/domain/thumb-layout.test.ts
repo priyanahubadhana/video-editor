@@ -18,4 +18,12 @@ describe('layoutThumbnail', () => {
     expect(box !== undefined && inside(box, geometry.titleArea)).toBe(true)
     expect(geometry.titleArea.x + geometry.titleArea.width).toBeLessThanOrEqual(geometry.width / 2 + 120)
   })
+  it('shrinks a wide title below 128 px, not under 116, so each line fits its box', () => {
+    const { geometry } = layoutThumbnail(['Something Huge', 'is here'], CUTOUT, 1)
+    const [box] = geometry.boxes
+    expect(box?.fontSize).toBeLessThan(128)
+    expect(box?.fontSize).toBeGreaterThanOrEqual(116)
+    for (const line of box?.lines ?? []) expect(line.width).toBeLessThanOrEqual((box?.width ?? 0) - 2 * 30)
+    expect(box !== undefined && inside(box, geometry.titleArea)).toBe(true)
+  })
 })
