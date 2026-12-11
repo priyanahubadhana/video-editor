@@ -42,7 +42,14 @@ export function createFaceFinder(env: NodeJS.ProcessEnv, platform: NodeJS.Platfo
       needModel()
       return parseFrames(await runHelper({ python, args: [model], video, signal, pythonCouldNotStart, helperFailed }))
     },
-    async check() {},
+    async check(signal) {
+      needModel()
+      // the helper only loads MediaPipe and the model and exits; any failure here is this machine's, not a video's
+      await runHelper({ python, args: ['--check', model], signal, pythonCouldNotStart, helperFailed }).catch((error: unknown) => {
+        if (error instanceof UserError && !(error instanceof SetupError) && signal?.aborted !== true) throw new SetupError(error.message, error.details)
+        throw error
+      })
+    },
   }
 }
 
