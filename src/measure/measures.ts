@@ -147,6 +147,12 @@ export const LOUDNESS: NumberMeasure = {
   kind: 'number', id: 'loudness', name: 'loudness',
   read: (video) => video.lufs,
   show: (value) => `${Math.round(value)} LUFS`, unsure: true, toPreset: toReference('loudness'),
+  compare: {
+    fromStyle: (style) => style.reference?.loudness,
+    // 2 LU either way, whatever the level: loudness is already a log scale
+    tolerance: { scale: () => 1, within: 2 },
+    verdict: { more: ['a bit loud', 'much louder'], less: ['a bit quiet', 'much quieter'] },
+  },
 }
 
 /** Every style captions (its caption look), so captions seen absent are always a difference. */
