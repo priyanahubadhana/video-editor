@@ -33,6 +33,16 @@ export type FramePicks =
 
 /** The best frames for a thumbnail, best first. */
 export function pickFrames(frames: readonly SampledFrame[]): FramePicks {
-  void frames
-  return { kind: 'none', reason: '' }
+  const picks = frames.flatMap((frame): FramePick[] => {
+    const [only, ...others] = frame.faces
+    if (only === undefined || others.length > 0) return []
+    const face = inShares(only.box, frame)
+    return [{ seconds: frame.seconds, score: face.width * face.height, face }]
+  })
+  return { kind: 'picked', picks }
+}
+
+/** A box in pixels of the frame as shares of its width and height. */
+function inShares(box: Box, frame: SampledFrame): Box {
+  return { x: box.x / frame.width, y: box.y / frame.height, width: box.width / frame.width, height: box.height / frame.height }
 }
