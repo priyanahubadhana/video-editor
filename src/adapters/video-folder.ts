@@ -1,6 +1,6 @@
 import { lstatSync, readdirSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import type { SkippedVideo } from '../domain/learn-style.ts'
+import type { SkippedVideo } from '../measure/video-measures.ts'
 import { UserError } from '../domain/user-error.ts'
 
 const VIDEO = ['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi']

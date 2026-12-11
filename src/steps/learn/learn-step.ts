@@ -1,11 +1,12 @@
 import { basename } from 'node:path'
 import { readVideoFolder } from '../../adapters/video-folder.ts'
-import { learnStyle, type LearnedPreset, type SkippedVideo, type VideoMeasures } from '../../domain/learn-style.ts'
+import { learnStyle, type LearnedPreset } from '../../domain/learn-style.ts'
+import type { SkippedVideo, VideoMeasures } from '../../measure/video-measures.ts'
 import { STYLES, STYLE_PRESET_VERSION, parseStyle } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { Step, StepEnv } from '../step.ts'
 import { FLAG_HELP, outDirFrom } from '../flags.ts'
-import { measureVideo, skipReason } from './measure-video.ts'
+import { measureVideo, skipReason } from '../../measure/measure-video.ts'
 
 /** What the owner asked for, already checked: the reference videos (only read), the style's name and where its files go. */
 export interface LearnArgs {

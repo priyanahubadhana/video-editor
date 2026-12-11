@@ -4,35 +4,9 @@ import { median, round } from './stats.ts'
 import { MAX_ZOOM_STRENGTH } from './zoom-plan.ts'
 import { CUT_LIMITS, DEFAULT_STYLE, STYLES, STYLE_PRESET_VERSION, parseStyle, type CutNumbers, type Style } from './style.ts'
 import { UserError } from './user-error.ts'
+import type { SkippedVideo, VideoMeasures } from '../measure/video-measures.ts'
 
-/** What was measured in one reference video. A number that could not be seen (no audio, no cuts) is absent. Times in seconds. */
-export interface VideoMeasures {
-  /** The file name, for the report. */
-  readonly name: string
-  readonly seconds: number
-  /** The length of each pause kept at a cut (a shot change inside a silence). */
-  readonly cutPauses: readonly number[]
-  /** How many shot changes the picture has. */
-  readonly shotChanges: number
-  /** How much closer each punch-in at a shot change was (1.12 = 12% closer). */
-  readonly punches: readonly number[]
-  /** Spoken words heard (fillers left out); absent when there is no audio. */
-  readonly words?: number
-  /** Integrated loudness, LUFS; absent when there is no audio. */
-  readonly lufs?: number
-  /** The caption look; absent when no captions were seen. */
-  readonly captions?: CaptionsSeen
-  /** Boxed text that stayed on screen too long to be captions (chapter titles) was seen. */
-  readonly titles?: boolean
-  /** What the video was looked at for and seen not to have: no captions in its frames, or cuts with no punch-in at any; absent when it was not looked for. */
-  readonly absent?: readonly Absence[]
-}
-
-/** Something a video can be seen not to have, which is not the same as not measured. */
-export type Absence = 'captions' | 'zoom'
-
-/** A reference video that was left out, and why, in plain words. */
-export interface SkippedVideo { readonly name: string; readonly reason: string }
+export type { Absence, SkippedVideo, VideoMeasures } from '../measure/video-measures.ts'
 
 /** A style preset as `parseStyle` reads it: only the fields that were learned; the rest come from `extends`. */
 export interface LearnedPreset {

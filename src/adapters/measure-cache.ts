@@ -3,7 +3,7 @@ import { linkSync, lstatSync, mkdirSync, readFileSync, statSync, unlinkSync, wri
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isRecord } from '../domain/is-record.ts'
-import type { VideoMeasures } from '../domain/learn-style.ts'
+import type { VideoMeasures } from '../measure/video-measures.ts'
 
 /** Keeps what was measured in each video between runs, keyed by the video as it is now: a changed video is measured again. */
 export interface MeasureCache {

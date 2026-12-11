@@ -5,7 +5,7 @@ import type { Style } from '../../domain/style.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { FLAG_HELP, outDirFrom, styleFrom, styleHelp, styleUsage } from '../flags.ts'
 import type { Step } from '../step.ts'
-import { UNREADABLE, measureVideo, skipReason } from '../learn/measure-video.ts'
+import { UNREADABLE, measureVideo, skipReason } from '../../measure/measure-video.ts'
 
 /** What the owner asked for, already checked: the video (only read), the style to compare with, and where a report goes if one was asked for. */
 export interface CompareArgs {

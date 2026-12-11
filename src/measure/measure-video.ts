@@ -1,15 +1,21 @@
 import { basename } from 'node:path'
-import type { SilenceOptions } from '../../adapters/ffmpeg.ts'
-import type { WorkFolder } from '../../adapters/output-folder.ts'
-import { pausesAtCuts } from '../../domain/cut-pauses.ts'
-import { readCaption, readCaptions, type CaptionReading, type FrameCaption } from '../../domain/caption-frames.ts'
-import type { Absence, VideoMeasures } from '../../domain/learn-style.ts'
-import type { VideoSize } from '../../domain/video-size.ts'
-import type { Ffmpeg } from '../../adapters/ffmpeg.ts'
-import { readJoin } from '../../domain/punch-in.ts'
-import { markFillers } from '../../domain/words.ts'
-import type { StepEnv } from '../step.ts'
-import { DISK_FULL, SetupError } from '../../domain/user-error.ts'
+import type { Ffmpeg, SilenceOptions } from '../adapters/ffmpeg.ts'
+import type { WorkFolder } from '../adapters/output-folder.ts'
+import type { Transcriber } from '../adapters/whisper.ts'
+import { pausesAtCuts } from '../domain/cut-pauses.ts'
+import { readCaption, readCaptions, type CaptionReading, type FrameCaption } from '../domain/caption-frames.ts'
+import { readJoin } from '../domain/punch-in.ts'
+import { DISK_FULL, SetupError } from '../domain/user-error.ts'
+import type { VideoSize } from '../domain/video-size.ts'
+import { markFillers } from '../domain/words.ts'
+import type { Absence, VideoMeasures } from './video-measures.ts'
+
+/** The tools measuring uses: ffmpeg for the picture and sound, the transcriber for the words, and the stop signal (Ctrl+C). */
+export interface MeasureTools {
+  readonly ffmpeg: Ffmpeg
+  readonly transcriber: Transcriber
+  readonly signal?: AbortSignal
+}
 
 /**
  * A change from one frame to the next scoring over this (scdet, 0 to 100) may be a join. Low on purpose: a 3% punch-in on a smooth picture scores
@@ -20,7 +26,7 @@ export const POSSIBLE_JOIN_SCORE = 0.3
 /** What counts as a pause: under the editor's own noise floor, and long enough to hear (a kept punchy pause is about 0.12 s). */
 const PAUSE: SilenceOptions = { noiseDb: -35, minSilence: 0.05 }
 
-/** How wide the frames compared at a cut are, pixels: enough to see a 1% zoom, small enough to compare quickly. */
+/** How wide the frames compared at a join are, pixels: enough to see a 1% zoom, small enough to compare quickly. */
 const FRAME_WIDTH = 160
 
 /**
@@ -85,8 +91,8 @@ export function skipReason(error: unknown, signal: AbortSignal | undefined): str
   return error instanceof UnusableVideo ? error.reason : UNREADABLE
 }
 
-/** Measures one reference video (only reading it): the joins (new shots, and punch-ins in pauses), the pause kept at each, the punch-in at each, the caption look, words heard and loudness. */
-export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, transcriber, signal }: StepEnv): Promise<VideoMeasures> {
+/** Measures one video (only reading it): the joins (new shots, and punch-ins in pauses), the pause kept at each, the punch-in at each, the caption look, words heard and loudness. */
+export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, transcriber, signal }: MeasureTools): Promise<VideoMeasures> {
   const info = ffmpeg.probe(clip)
   const size = ffmpeg.videoSize(clip)
   if (Math.max(size.width / size.height, size.height / size.width) > MOST_STRETCHED) {
@@ -106,19 +112,19 @@ export async function measureVideo(clip: string, work: WorkFolder, { ffmpeg, tra
     const join = readJoin(before, await ffmpeg.greyFrame(clip, Math.max(0, time - 0.5 * frame), frameSize, signal), inPause(time))
     if (join !== undefined) joins.push({ time, ...join })
   }
-  const cuts = joins.map((join) => join.time)
+  const joinTimes = joins.map((join) => join.time)
   const punches = joins.flatMap((join) => (join.punch === undefined ? [] : [join.punch]))
   const { reading, boxSeen } = await measureCaptions(ffmpeg, clip, info.seconds, size, signal)
-  // cuts seen, none of them a punch-in: the video does not zoom (with no cut at all, there was nothing to tell by)
+  // joins seen, none of them a punch-in: the video does not zoom (with no join at all, there was nothing to tell by)
   const absent: Absence[] = [...(boxSeen || Math.min(size.width, size.height) < SMALLEST_TO_SEE_CAPTIONS ? [] : ['captions' as const]), ...(joins.length > 0 && punches.length === 0 ? ['zoom' as const] : [])]
   const measures = {
-    name: basename(clip), seconds: info.seconds, shotChanges: cuts.length, punches,
+    name: basename(clip), seconds: info.seconds, shotChanges: joinTimes.length, punches,
     ...(reading.kind === 'captions' ? { captions: reading.captions } : {}), ...(reading.kind === 'titles' ? { titles: true } : {}),
     ...(absent.length === 0 ? {} : { absent }),
   }
   if (!audio) return { ...measures, cutPauses: [] }
 
-  const cutPauses = pausesAtCuts(silences, cuts, info)
+  const cutPauses = pausesAtCuts(silences, joinTimes, info)
   const wavName = `audio-${basename(clip)}.wav`
   const wav = work.path(wavName)
   let heard

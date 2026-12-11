@@ -1,7 +1,7 @@
 import type { Ffmpeg } from '../adapters/ffmpeg.ts'
 import type { Transcriber } from '../adapters/whisper.ts'
 import type { MeasureCache } from '../adapters/measure-cache.ts'
-import type { VideoMeasures } from '../domain/learn-style.ts'
+import type { VideoMeasures } from '../measure/video-measures.ts'
 import type { StepEnv } from '../steps/step.ts'
 import type { Word } from '../domain/words.ts'
 import { inTempWorkFolder, produceFrom, type OutputFolder } from '../adapters/output-folder.ts'
