@@ -43,8 +43,8 @@ export interface Ffmpeg {
   greyFrame(clip: string, seconds: number, size: VideoSize, signal?: AbortSignal): Awaitable<GreyFrame>
   /** The frames from `from` for `seconds` seconds, `fps` a second, scaled to `size`, in colour. */
   colourFrames(clip: string, span: { readonly from: number; readonly seconds: number; readonly fps: number }, size: VideoSize, signal?: AbortSignal): Awaitable<RgbFrame[]>
-  /** The picture's look (signalstats: brightness, contrast, saturation, warmth), averaged over frames sampled one a second. */
-  pictureLook(clip: string, signal?: AbortSignal): Awaitable<PictureLook>
+  /** The picture's look (signalstats: brightness, contrast, saturation, warmth), averaged over frames sampled one a second; undefined when no frame was read. */
+  pictureLook(clip: string, signal?: AbortSignal): Awaitable<PictureLook | undefined>
   /** Writes the first audio track of `clip` as a 16 kHz mono WAV at `wav` (a path that does not exist yet; never overwrites). */
   extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
   /**
@@ -269,8 +269,10 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync, read: RunTool
       return andThen(rawFrames(args, width * height * 3, (bytes) => (bytes <= most * width * height * 3 ? undefined : `Cannot read the frames from ${from} s of ${clip}: ffmpeg gave more than the ${most} frames asked for`), signal),
         (frames) => frames.map((pixels) => ({ width, height, pixels })))
     },
-    pictureLook() {
-      return { brightness: 0, contrast: 0, saturation: 0, warmth: 0 }
+    pictureLook(clip, signal) {
+      // one small frame a second is plenty for an average look, and quick to read
+      return andThen(read('ffmpeg', ['-hide_banner', '-nostats', '-i', input(clip), '-an', '-map', '0:v:0', '-vf', 'fps=1,scale=320:-2,format=yuv420p,signalstats,metadata=mode=print', '-f', 'null', '-'], signal),
+        ({ stderr }) => parsePictureLook(stderr))
     },
     async extractAudio(clip, wav, signal) {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', input(clip), '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
@@ -307,6 +309,24 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync, read: RunTool
         rmSync(work, { recursive: true, force: true })
       }
     },
+  }
+}
+
+/** The mean of each signalstats value over the frames printed (8-bit, video range: luma 16 to 235, colour 128 at grey); undefined when none were. */
+export function parsePictureLook(stderr: string): PictureLook | undefined {
+  const mean = (key: string): number | undefined => {
+    const values = [...stderr.matchAll(new RegExp(`lavfi\\.signalstats\\.${key}=(-?[0-9.]+)`, 'g'))].map((match) => Number(match[1]))
+    return values.length === 0 ? undefined : values.reduce((sum, value) => sum + value, 0) / values.length
+  }
+  const [low, average, high, u, v, saturation] = ['YLOW', 'YAVG', 'YHIGH', 'UAVG', 'VAVG', 'SATAVG'].map(mean)
+  if (low === undefined || average === undefined || high === undefined || u === undefined || v === undefined || saturation === undefined) return undefined
+  const share = (value: number): number => Math.min(1, Math.max(0, value))
+  return {
+    brightness: share((average - 16) / 219),
+    contrast: share((high - low) / 219),
+    // the colour difference from grey, against the most an 8-bit picture has (about 128)
+    saturation: share(saturation / 128),
+    warmth: v - u,
   }
 }
 

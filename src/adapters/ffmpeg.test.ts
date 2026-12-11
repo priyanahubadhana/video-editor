@@ -302,13 +302,13 @@ describe('ffmpeg on a full disk', () => {
 
 
 describe('pictureLook', () => {
-  it('reads a flat warm orange picture as mid-bright, flat, strongly coloured and warm (signalstats)', () => {
+  it('reads a flat warm orange picture as mid-bright, flat, strongly coloured and warm (signalstats)', async () => {
     const dir = makeTempDir('picture-look-')
     try {
       const clip = join(dir, 'orange.mp4')
       execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0xD08030:s=160x90:r=25:d=3', '-pix_fmt', 'yuv420p', clip])
 
-      const look = realFfmpeg.pictureLook(clip)
+      const look = await realFfmpeg.pictureLook(clip)
 
       expect(look).toMatchObject({ brightness: expect.closeTo(0.55, 1) as number, contrast: expect.closeTo(0, 1) as number })
       expect(look).toMatchObject({ saturation: expect.toSatisfy((value: number) => value > 0.3) as number, warmth: expect.toSatisfy((value: number) => value > 40) as number })
