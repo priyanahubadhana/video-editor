@@ -1,6 +1,6 @@
 // The thumbnail's layout in the brand look: title parts, the cutout and a variant -> an SVG picture 1280x720 and where everything sits.
 // Pure: no files, no fonts loaded (text is measured with Caveat Bold's advance widths).
-import { attribute, BRAND, letters, paintedBox, picture, wash as washShape } from './brand-art.ts'
+import { arrow, attribute, BRAND, letters, paintedBox, picture, wash as washShape } from './brand-art.ts'
 import { CAVEAT_BOLD } from './caveat-widths.ts'
 import type { HexColour } from './colour.ts'
 import { UserError } from './user-error.ts'
@@ -94,40 +94,84 @@ function placeCutout(cutout: Cutout, area: Rect): Rect {
 /** The wash behind the cutout (kit.js BACK): a torn-edged band from x 700 to past the right edge. */
 const WASH_SHAPE = 'M720 -40 C900 -60 1300 -40 1330 -20 C1340 300 1340 600 1330 760 C1100 780 820 770 700 760 C640 500 660 200 720 -40Z'
 
-/** The fixed seeds of each variant's strokes, so the same input always draws the same picture. */
-const SEEDS = { 1: { box: 71, text: 3 }, 2: { box: 72, text: 5 }, 3: { box: 81, text: 6 } } as const
+/** A box as drawn: its place and text, its edge colour and the fixed seeds of its strokes (the same input always draws the same picture). */
+interface PaintedBox {
+  readonly box: TitleBox
+  readonly edge: HexColour
+  readonly seeds: { readonly box: number; readonly text: number }
+}
 
 /** The title lines drawn centred in their box, baselines spaced as in the templates. */
-function drawBox(box: TitleBox, edge: HexColour, seed: { readonly box: number; readonly text: number }): string {
+function drawBox({ box, edge, seeds }: PaintedBox): string {
   const firstBaseline = box.y + box.fontSize * 1.09
-  return paintedBox(box.x, box.y, box.width, box.height, box.fill, edge, seed.box) +
-    box.lines.map((line, index) => letters(box.x + box.width / 2, firstBaseline + index * box.fontSize * 1.02, line.text, box.fontSize, box.text, seed.text + index)).join('')
+  return paintedBox(box.x, box.y, box.width, box.height, box.fill, edge, seeds.box) +
+    box.lines.map((line, index) => letters(box.x + box.width / 2, firstBaseline + index * box.fontSize * 1.02, line.text, box.fontSize, box.text, seeds.text + index)).join('')
 }
 
 const tooWide = (): UserError => new UserError(`The title does not fit its box on the thumbnail, even at the smallest letters (${MIN_SIZE} px). Use shorter words and run it again.`, 1)
 
-/** A box holding `lines` at `size`, `x` its left edge, its middle at `middleY`. */
-function boxFor(lines: readonly string[], size: number, x: number, middleY: number, maxWidth: number, fill: HexColour, text: HexColour): TitleBox {
+/** The largest size that fits every line in `maxBoxWidth`; refuses the title when none does. */
+function sizeFor(lines: readonly string[], maxBoxWidth: number): number {
+  const size = fitSize(lines, maxBoxWidth)
+  if (size === undefined) throw tooWide()
+  return size
+}
+
+/** A box holding `lines` at `size`, its middle at `middleY`; its left edge at `left`, or its right edge at `right`. */
+function boxFor(lines: readonly string[], size: number, edge: { readonly left: number } | { readonly right: number }, middleY: number, maxWidth: number, fill: HexColour, text: HexColour): TitleBox {
   const measured = lines.map((line) => ({ text: line, width: textWidth(line, size) }))
   const widest = Math.max(...measured.map((line) => line.width))
   const width = Math.round(Math.min(maxWidth, Math.max(MIN_BOX_WIDTH, widest + 2 * SIDE_ROOM)))
   const height = Math.round(size * (1.59 + 1.02 * (lines.length - 1)))
+  const x = 'left' in edge ? edge.left : edge.right - width
   return { x, y: Math.round(middleY - height / 2), width, height, fill, text, fontSize: size, lines: measured }
+}
+
+/** Variants 1 and 2 (template 1): every line in one yellow box on the left. */
+function oneBox(parts: readonly string[], seeds: PaintedBox['seeds']): readonly PaintedBox[] {
+  const left = 40
+  const maxWidth = ONE_BOX_AREA.x + ONE_BOX_AREA.width - left
+  return [{ box: boxFor(parts, sizeFor(parts, maxWidth), { left }, 315, maxWidth, BRAND.yellow, BRAND.ink), edge: BRAND.yellowEdge, seeds }]
+}
+
+/** The left part for the two-box variant (template 2: boxes from x 60 to 890). */
+const TWO_BOX_AREA: Rect = { x: 40, y: 60, width: 870, height: 600 }
+/** Where the cutout may go in the two-box variant (template 2: x 930 to 1280). */
+const TWO_BOX_CUTOUT_AREA: Rect = { x: 910, y: 120, width: 370, height: 600 }
+/** The widest a box of the two-box variant may be. */
+const TWO_BOX_MAX_WIDTH = 720
+
+/** Variant 3 (template 2): the first part in a blue box top-left, the second in a green box lower right, both the same size. */
+function twoBoxes(parts: readonly string[]): readonly PaintedBox[] {
+  const size = sizeFor(parts, TWO_BOX_MAX_WIDTH)
+  const [first = '', second] = parts
+  const boxes: PaintedBox[] = [{ box: boxFor([first], size, { left: 60 }, 210, TWO_BOX_MAX_WIDTH, BRAND.blue, BRAND.violet), edge: BRAND.blueEdge, seeds: { box: 81, text: 6 } }]
+  if (second !== undefined) {
+    const right = TWO_BOX_AREA.x + TWO_BOX_AREA.width - 10
+    boxes.push({ box: boxFor([second], size, { right }, 510, TWO_BOX_MAX_WIDTH, BRAND.green, BRAND.ink), edge: BRAND.greenEdge, seeds: { box: 83, text: 7 } })
+  }
+  return boxes
+}
+
+/** The brush arrow from the first box's right end down to the top of the second (template 2). */
+function arrowBetween(first: TitleBox, second: TitleBox): string {
+  const fromX = first.x + first.width + 20
+  const toX = Math.min(fromX + 100, second.x + second.width - 60)
+  return arrow([fromX, first.y + first.height / 2], [toX, second.y - 8], 82)
 }
 
 /** The thumbnail for `parts` (one or two lines from splitTitle), the cutout and the variant. Throws a UserError when the title cannot fit. */
 export function layoutThumbnail(parts: readonly string[], cutout: Cutout, variant: ThumbVariant): ThumbLayout {
-  const area = ONE_BOX_AREA
-  const left = 40
-  const maxWidth = area.x + area.width - left
-  const size = fitSize(parts, maxWidth)
-  if (size === undefined) throw tooWide()
-  const box = boxFor(parts, size, left, 315, maxWidth, BRAND.yellow, BRAND.ink)
-  const [wash, washEdge] = variant === 2 ? [BRAND.pink, BRAND.pinkEdge] : [BRAND.lavender, BRAND.lavenderEdge]
-  const placed = placeCutout(cutout, ONE_BOX_CUTOUT_AREA)
+  const painted = variant === 3 ? twoBoxes(parts) : oneBox(parts, variant === 1 ? { box: 71, text: 3 } : { box: 72, text: 5 })
+  const [titleArea, cutoutArea] = variant === 3 ? [TWO_BOX_AREA, TWO_BOX_CUTOUT_AREA] : [ONE_BOX_AREA, ONE_BOX_CUTOUT_AREA]
+  const [wash, washEdge] = variant === 1 ? [BRAND.lavender, BRAND.lavenderEdge] : [BRAND.pink, BRAND.pinkEdge]
+  const placed = placeCutout(cutout, cutoutArea)
+  const boxes = painted.map(({ box }) => box)
+  const [first, second] = boxes
   const none: Rect = { x: 0, y: 0, width: 0, height: 0 }
   const body = washShape(WASH_SHAPE, wash, washEdge, 0, 0, 0.95) +
     `<image x="${placed.x.toFixed(1)}" y="${placed.y.toFixed(1)}" width="${placed.width.toFixed(1)}" height="${placed.height.toFixed(1)}" preserveAspectRatio="none" href="${attribute(cutout.href)}"/>` +
-    drawBox(box, BRAND.yellowEdge, SEEDS[variant])
-  return { svg: picture(WIDTH, HEIGHT, body), geometry: { width: WIDTH, height: HEIGHT, titleArea: area, boxes: [box], wash, cutout: placed, clearCorner: none } }
+    painted.map(drawBox).join('') +
+    (first !== undefined && second !== undefined ? arrowBetween(first, second) : '')
+  return { svg: picture(WIDTH, HEIGHT, body), geometry: { width: WIDTH, height: HEIGHT, titleArea, boxes, wash, cutout: placed, clearCorner: none } }
 }
