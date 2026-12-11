@@ -247,3 +247,11 @@ describe('learnStyle words at a time', () => {
     expect(report).toContain('Unsure (the videos disagree by more than 25%): caption words at a time (2 to 5).')
   })
 })
+
+describe('learnStyle reference numbers', () => {
+  it('keeps the pace, time between cuts, loudness and words at a time it measured in the preset, for compare', () => {
+    const { preset } = learnStyle('mine', [video({ seconds: 60, shotChanges: 30, words: 150, lufs: -14.2, captions: captions({ wordsPerLine: 3 }) })])
+
+    expect(parseStyle(JSON.stringify(preset), 'style.json').reference).toEqual({ cutEvery: 2, pace: 150, loudness: -14.2, landscapeWordsPerLine: 3 })
+  })
+})
