@@ -90,16 +90,32 @@ function search(wide: GreyFrame, close: GreyFrame, centre: Guess, span: number, 
   return best
 }
 
+/** At most this many looks in one walk (each look already lowers the mismatch, so a walk ends long before). */
+const MOST_LOOKS = 20
+
+/** `search` around `start`, then again around each better guess it finds, until a look finds nothing better: a wrong first guess walks back. */
+function walk(wide: GreyFrame, close: GreyFrame, start: Guess, span: number, sStep: number, fSpan: number, fStep: number): { readonly guess: Guess; readonly error: number } {
+  let best = search(wide, close, start, span, sStep, fSpan, fStep, 1)
+  for (let look = 1; look < MOST_LOOKS; look++) {
+    const next = search(wide, close, best.guess, span, sStep, fSpan, fStep, 1)
+    if (next.error >= best.error) break
+    best = next
+  }
+  return best
+}
+
 /** How much closer the picture after a cut is than the one before (1.12 = 12% closer, either way round); undefined when the cut is not a punch-in. Pure. */
 export function punchIn(before: GreyFrame, after: GreyFrame): number | undefined {
   const still = mismatch(before, after, { strength: 1, x: 0.5, y: 0.5 }, 1)
   // a punch-in (after is closer) or a punch-out (before was closer): the same zoom, seen from the other side
   const ways: readonly (readonly [GreyFrame, GreyFrame])[] = [[before, after], [after, before]]
   const fits = ways.map(([wide, close]) => {
-    // a coarse look over every strength and focus on frames half the size, then a fine one around the best on every pixel
-    // (skipping pixels instead aliases with sharp edges: it read a 6% zoom as 6.8%)
-    const coarse = search(shrink(wide, 2), shrink(close, 2), { strength: 1, x: 0.5, y: 0.5 }, MAX_STRENGTH, 0.01, 0.4, 0.1, 1)
-    return search(wide, close, coarse.guess, 0.01, 0.001, 0.05, 0.025, 1)
+    // coarse to fine: every strength and focus on frames a quarter the size, then closer around the best at half size, then on every pixel,
+    // each closer look walking on while it finds better (a quarter-size look can trade a wrong focus for a wrong zoom)
+    // (each look shrinks the frames by averaging, not by skipping pixels: skipping aliases with sharp edges and read a 6% zoom as 6.8%)
+    const quarter = search(shrink(wide, 4), shrink(close, 4), { strength: 1, x: 0.5, y: 0.5 }, MAX_STRENGTH, 0.02, 0.4, 0.1, 1)
+    const half = walk(shrink(wide, 2), shrink(close, 2), quarter.guess, 0.01, 0.005, 0.025, 0.0125)
+    return walk(wide, close, half.guess, 0.002, 0.001, 0.00625, 0.00625)
   })
   const best = fits.reduce((a, b) => (b.error < a.error ? b : a))
   return best.guess.strength >= MIN_STRENGTH && best.error <= still * EXPLAINED ? best.guess.strength : undefined
