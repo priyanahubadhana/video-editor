@@ -253,4 +253,15 @@ describe('edit', () => {
     expect((error as UserError).message).toBe('--words does nothing with the style plain: it has no captions. Leave --words out, or pick a style with captions.')
     expect(readdirSync(dir).sort()).toEqual(['plain.style.json', 'words.txt'])
   })
+
+  it('refuses --fix with a style that has no captions, in plain words', () => {
+    const dir = tempDir()
+    const preset = join(dir, 'plain.style.json')
+    writeFileSync(preset, JSON.stringify({ id: 'plain', version: 1, noCaptions: true }))
+    writeFileSync(join(dir, 'fixes.txt'), 'wrong => right\n')
+
+    const error = (() => { try { command(editStep).prepare([join(dir, 'talk.mov'), '--style', preset, '--fix', join(dir, 'fixes.txt')]) } catch (caught) { return caught } })()
+
+    expect((error as UserError).message).toBe('--fix does nothing with the style plain: it has no captions. Leave --fix out, or pick a style with captions.')
+  })
 })
