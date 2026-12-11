@@ -267,3 +267,82 @@ describe('learnStyle picture look', () => {
     expect(report).toContain('- Picture look: brightness 50%, contrast 70%, saturation 25%, warmth +8 (warm). In this report only: the editor has no colour grade step yet.')
   })
 })
+
+describe('learnStyle from videos seen with no captions', () => {
+  it('writes a preset with no captions (not the built-in\'s caption look) that the editor reads as one', () => {
+    const { preset } = learnStyle('mine', [video({ cutPauses: [0.4], shotChanges: 10, absent: ['captions'] })])
+
+    expect(parseStyle(JSON.stringify(preset), 'style.json').noCaptions).toBe(true)
+  })
+})
+
+describe('learnStyle report from videos seen with no captions', () => {
+  it('says "Captions: none", not that the caption look comes from the built-in', () => {
+    const { report } = learnStyle('mine', [video({ cutPauses: [0.4], shotChanges: 10, absent: ['captions'] })])
+
+    expect(report).toContain('- Captions: none (the videos show no captions, so your edits get none).')
+  })
+})
+
+describe('learnStyle from mixed references', () => {
+  it('takes the punch-in only from the videos that punch in, when most do (no median with the ones that do not)', () => {
+    const { preset } = learnStyle('mine', [
+      video({ name: 'a.mp4', cutPauses: [0.4], shotChanges: 10, punches: [1.2] }),
+      video({ name: 'b.mp4', cutPauses: [0.4], shotChanges: 10, punches: [1.3] }),
+      video({ name: 'c.mp4', cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] }),
+    ])
+
+    expect(preset.zoom?.strength).toBe(1.25)
+  })
+
+  it('says how many of the videos punch in, when only some do', () => {
+    const { report } = learnStyle('mine', [
+      video({ name: 'a.mp4', cutPauses: [0.4], shotChanges: 10, punches: [1.2] }),
+      video({ name: 'b.mp4', cutPauses: [0.4], shotChanges: 10, punches: [1.3] }),
+      video({ name: 'c.mp4', cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] }),
+    ])
+
+    expect(report).toContain('- Punch-in zoom at cuts: 1.25 (25% closer; seen in 2 of 3 videos).')
+  })
+
+  it('learns no punch-in when most videos cut without one, and says how many', () => {
+    const { preset, report } = learnStyle('mine', [
+      video({ name: 'a.mp4', cutPauses: [0.4], shotChanges: 10, punches: [1.2] }),
+      video({ name: 'b.mp4', cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] }),
+      video({ name: 'c.mp4', cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] }),
+    ])
+
+    expect(preset.zoom?.strength).toBe(1)
+    expect(report).toContain('- Punch-in zoom at cuts: none (2 of 3 videos cut without zooming in).')
+  })
+
+  it('learns no captions when most videos show none, and says how many', () => {
+    const { preset, report } = learnStyle('mine', [
+      video({ name: 'a.mp4', captions: captions() }),
+      video({ name: 'b.mp4', absent: ['captions'] }),
+      video({ name: 'c.mp4', absent: ['captions'] }),
+    ])
+
+    expect(parseStyle(JSON.stringify(preset), 'style.json').noCaptions).toBe(true)
+    expect(report).toContain('- Captions: none (2 of 3 videos show no captions, so your edits get none).')
+  })
+
+  it('keeps the caption look of the videos that caption when most do, saying how many', () => {
+    const { preset, report } = learnStyle('mine', [
+      video({ name: 'a.mp4', captions: captions() }),
+      video({ name: 'b.mp4', captions: captions() }),
+      video({ name: 'c.mp4', absent: ['captions'] }),
+    ])
+
+    expect(preset.noCaptions).toBeUndefined()
+    expect(report).toContain('- Captions (seen in 2 of 3 videos): 3 words at a time, 83% down the screen')
+  })
+})
+
+describe('learnStyle report when the videos cut without zooming in', () => {
+  it('does not call the punch-in unsure or taken from the built-in: the style has none', () => {
+    const { report } = learnStyle('mine', [video({ cutPauses: [0.4], shotChanges: 10, absent: ['zoom'] })])
+
+    expect(report).not.toMatch(/not learned.*punch-in zoom/)
+  })
+})

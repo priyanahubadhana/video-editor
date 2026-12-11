@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { CaptionsSeen } from './caption-frames.ts'
 import type { VideoMeasures } from './learn-style.ts'
-import { CALM_STYLE, type Style } from './style.ts'
+import { CALM_STYLE, parseStyle, type Style } from './style.ts'
+import { learnStyle } from './learn-style.ts'
 import { compare, compareText } from './compare-style.ts'
 
 /** A 30 s video with three cuts and nothing else seen, with the given pauses kept at its cuts. */
@@ -141,5 +142,36 @@ describe('compare against a learned style', () => {
     const { rows } = compare({ ...video([0.4]), captions: seenCaptions({ wordsPerLine: 7 }) }, LEARNED)
 
     expect(rows.find((row) => row.what === 'words per line')).toMatchObject({ style: '3', video: '7', verdict: 'captions much longer' })
+  })
+})
+
+describe('compare against a style with no captions', () => {
+  it('scores a video seen with no captions as a match on every caption row', () => {
+    const { rows, score } = compare({ ...video([0.4, 0.4]), punches: [1.06], absent: ['captions'] }, { ...CALM_STYLE, noCaptions: true })
+
+    expect(rows.filter((row) => row.what.startsWith('caption')).map((row) => [row.style, row.video, row.verdict])).toEqual(Array.from({ length: 4 }, () => ['no captions', 'no captions', 'close']))
+    expect(score).toBe(100)
+  })
+})
+
+describe('compare a video with no captions against the style learned from it', () => {
+  it('scores at least 95: every row the video shows, captions none included, is close', () => {
+    const plain: VideoMeasures = { name: 'plain.mp4', seconds: 60, cutPauses: [0.3, 0.3, 0.3], shotChanges: 20, punches: [1.1, 1.1], words: 150, lufs: -16, absent: ['captions'] }
+    const learned = parseStyle(JSON.stringify(learnStyle('plain', [plain]).preset), 'plain.style.json')
+
+    const { score } = compare(plain, learned)
+
+    expect(score).toBeGreaterThanOrEqual(95)
+  })
+})
+
+describe('compare a video with captions against a style with no captions', () => {
+  it('scores every caption row as a difference: the style has no captions, this video has them', () => {
+    const { rows } = compare({ ...video([0.4]), captions: seenCaptions() }, { ...CALM_STYLE, noCaptions: true })
+
+    const captionRows = rows.filter((row) => row.what.startsWith('caption') || row.what === 'words per line')
+    expect(captionRows.map((row) => row.what)).toEqual(['caption height', 'caption size', 'words per line', 'caption box colour', 'caption text colour'])
+    expect(captionRows.map((row) => [row.style, row.verdict, row.closeness])).toEqual(Array.from({ length: 5 }, () => ['no captions', 'the style has no captions; this video has them', 0]))
+    expect(captionRows.find((row) => row.what === 'caption height')?.video).toBe('83% down')
   })
 })

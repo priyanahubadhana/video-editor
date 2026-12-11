@@ -26,20 +26,30 @@ const closeness = (off: number): number => Math.max(0, Math.min(1, 1 - (Math.abs
 const SAME_COLOUR = 10
 
 /** The row for a video seen not to have what the style has (scored 0, saying what to add), or seen not to have what the style has not either (close). */
-function absentRow(what: string, style: string, { video, add }: WhenAbsent, styleHasIt: boolean): CompareRow {
-  return styleHasIt ? { what, style, video, verdict: add, closeness: 0 } : { what, style, video, verdict: 'close', closeness: 1 }
+function absentRow(what: string, wanted: string, { video, add, styleHasIt }: WhenAbsent, style: Style): CompareRow {
+  return styleHasIt(style) ? { what, style: wanted, video, verdict: add, closeness: 0 } : { what, style: video, video, verdict: 'close', closeness: 1 }
+}
+
+/** The row for a video that has what the style says it has not (scored 0); undefined when the style has it, or its own value already tells the difference. */
+function unwantedRow(what: string, video: string | undefined, gone: WhenAbsent | undefined, style: Style): CompareRow | undefined {
+  if (gone?.unwanted === undefined || video === undefined || gone.styleHasIt(style)) return undefined
+  return { what, style: gone.video, video, verdict: gone.unwanted, closeness: 0 }
 }
 
 /** A number against the style's: close inside the tolerance, then "a bit" or "much" more or less. Undefined when the style gives nothing to compare with. */
 function numberRow(measure: NumberMeasure, reading: VideoReading, absent: readonly Absence[], style: Style): CompareRow | undefined {
   const compare = measure.compare
-  const wanted = compare?.fromStyle(style)
-  if (compare === undefined || wanted === undefined) return undefined
+  if (compare === undefined) return undefined
   const what = measure.what ?? measure.name
   const video = numberIn(reading, measure)
   const gone = measure.whenAbsent
+  // a style with none of it has no number to compare with, so this comes before asking it for one
+  const unwanted = unwantedRow(what, video === undefined ? undefined : measure.show(video), gone, style)
+  if (unwanted !== undefined) return unwanted
+  const wanted = compare.fromStyle(style)
+  if (wanted === undefined) return undefined
   // seen not to have it comes first: a video with no zoom reads as no punch-in, which learn keeps but compare tells as missing
-  if (gone !== undefined && absent.includes(gone.absence)) return absentRow(what, measure.show(wanted), gone, gone.styleHasIt(wanted))
+  if (gone !== undefined && absent.includes(gone.absence)) return absentRow(what, measure.show(wanted), gone, style)
   if (video === undefined) return { what, style: measure.show(wanted), video: 'not seen', verdict: 'not seen' }
   const off = (video - wanted) / compare.tolerance.scale(wanted) / compare.tolerance.within
   const verdict = Math.abs(off) <= 1 ? 'close' : (off > 0 ? compare.verdict.more : compare.verdict.less)[Math.abs(off) > MANY_TOLERANCES ? 1 : 0]
@@ -52,7 +62,9 @@ function colourRow(measure: ColourMeasure, reading: VideoReading, absent: readon
   const wanted = measure.compare.fromStyle(style)
   const video = colourIn(reading, measure)
   const gone = measure.whenAbsent
-  if (video === undefined && gone !== undefined && absent.includes(gone.absence)) return absentRow(what, wanted, gone, true)
+  const unwanted = unwantedRow(what, video, gone, style)
+  if (unwanted !== undefined) return unwanted
+  if (video === undefined && gone !== undefined && absent.includes(gone.absence)) return absentRow(what, wanted, gone, style)
   if (video === undefined) return { what, style: wanted, video: 'not seen', verdict: 'not seen' }
   const off = deltaE(wanted, video) / SAME_COLOUR
   return { what, style: wanted, video, verdict: off <= 1 ? 'close' : `${what} differs`, closeness: closeness(off) }

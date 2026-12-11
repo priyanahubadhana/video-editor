@@ -23,6 +23,7 @@
 - **Shot change**: a frame where the picture changes a lot from the one before (ffmpeg scdet). In a reference video each one that is a new shot, or a punch-in in a pause, is a join.
 - **Punch-in**: a sudden zoom in at a join (the zoom step's strength); "no zoom" when a video's joins are all hard cuts.
 - **Caption look**: the caption colours (box, text) and, per layout (landscape, Shorts), its height, text size and words at a time.
+- **No captions**: a style that burns none (`"noCaptions": true` in a preset); learn writes it when most reference videos were seen without captions.
 - **Titles**: boxed text that stays on screen more than 3 s (a chapter title); not read as captions.
 - **Picture look**: a video's brightness, contrast, saturation and warmth (signalstats), in the learn report only.
 - **Measure**: one entry of the measuring table (src/measure/measures.ts): how to read it from a video, where it goes in a preset, the style's own value, how to show it, how far off is close and what to say when it is not. learn and compare share it.

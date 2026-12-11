@@ -41,12 +41,17 @@ function bind<Options, Result extends { readonly videoPath: string }>(stage: Sta
   }
 }
 
-/** The stages of an edit, in order: cut, then zoom, then caption (so the captions are never zoomed). Each finds what it needs next to the video before it (the zoom reads the cut list saved beside the cut video). */
+/**
+ * The stages of an edit, in order: cut, then zoom, then caption (so the captions are never zoomed); no caption stage for a style with no captions.
+ * Each finds what it needs next to the video before it (the zoom reads the cut list saved beside the cut video).
+ */
 function stagesFor({ outDir, style, extraWords, fixes }: EditArgs): readonly BoundStage[] {
   return [
     bind(cutStage, { settings: cutSettingsOf(style), outDir }),
     bind(zoomStage, { outDir, focus: DEFAULT_FOCUS, strength: style.zoom.strength }),
-    bind(captionStage, { outDir, look: style.caption, terms: style.terms, ...(extraWords === undefined ? {} : { extraWords }), ...(fixes === undefined ? {} : { fixes }) }),
+    ...(style.noCaptions === true ? [] : [
+      bind(captionStage, { outDir, look: style.caption, terms: style.terms, ...(extraWords === undefined ? {} : { extraWords }), ...(fixes === undefined ? {} : { fixes }) }),
+    ]),
   ]
 }
 

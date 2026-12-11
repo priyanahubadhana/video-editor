@@ -1,4 +1,3 @@
-import { readVideo } from '../measure/measures.ts'
 import type { SkippedVideo, VideoMeasures } from '../measure/video-measures.ts'
 import { aggregate } from './learn/aggregate.ts'
 import { learnedPreset, type LearnedPreset } from './learn/preset.ts'
@@ -12,7 +11,7 @@ export interface LearnedStyle { readonly preset: LearnedPreset; readonly report:
 
 /** Turns the measures of the reference videos into a preset and a report: each video read through the measuring table, the readings taken together, then the preset and the report made of them. Pure. */
 export function learnStyle(id: string, videos: readonly VideoMeasures[], skipped: readonly SkippedVideo[] = []): LearnedStyle {
-  const learned = aggregate(videos.map(readVideo))
+  const learned = aggregate(videos)
   const { preset, base } = learnedPreset(id, learned)
   return { preset, report: learnReport({ id, videos, skipped, learned, preset, base }) }
 }

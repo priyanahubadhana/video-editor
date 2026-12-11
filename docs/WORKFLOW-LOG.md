@@ -133,3 +133,8 @@ Format: step · what happened · problem → fix → did it work · severity (hi
 - A real-ffmpeg adapter test (pictureLook) was first written sync; the real reader is async (Awaitable). Fixed in the same red/green step.
 - Full suite at the end: 4 step tests timed out at 5 s (compare: "never overwrites", "two compares at once"; learn: "two runs at once", "checks the transcriber once"). Each measures the fake calm reference twice, and the punch-in search (readJoin) takes about 0.8 s a join on this machine after its restart mid-session, so two measurements take 5.1-5.6 s. The same 4 fail on the base a8a65bd in a throwaway worktree, so not this ticket; they passed earlier in the same session. Suggest: a ticket to make the punch-in search cheaper (or the fake reference smaller), not a longer timeout.
 
+
+### Learn 08 (no captions)
+- The ticket's "a style can say no captions" left the preset shape open; the obvious `"caption": "none"` broke typecheck in existing tests that read `preset.caption.landscape`, so a top-level `"noCaptions": true` was used instead (one red commit redone). A line in the ticket on the preset shape would have saved the round.
+- "pictureLook counted in the time estimate" cannot be done without changing an existing test: learn-step.test.ts pins the exact line "2 videos, 60 min of video to measure: this takes roughly 15 to 60 min.", and any added term changes it. Stopped on that item. Measured on a 60 s 1080p synthetic clip: pictureLook 2.9 s (5% of the length), the whole learn 37.5 s (0.63x), inside the 0.25-1x the estimate already says.
+- Two new tests passed on their first run (self-compare >= 95; most videos caption); each proven by breaking the code by hand and restoring. Still no tool for "break, see red, restore".

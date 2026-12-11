@@ -30,8 +30,12 @@ export interface WhenAbsent {
   readonly video: string
   /** The verdict when the style has the thing. */
   readonly add: string
-  /** Whether the style has the thing, from its value (a style with no zoom is close to a video with none). */
-  readonly styleHasIt: (styleValue: number) => boolean
+  /** Whether the style has the thing (a style with no zoom, or no captions, is close to a video with none). */
+  readonly styleHasIt: (style: Style) => boolean
+  /** The verdict when the video has the thing and the style has not (scored 0); absent when the style's own value already says it (no zoom is a strength of 1). */
+  readonly unwanted?: string
+  /** What a learned preset holds when most of the videos were seen without it. */
+  readonly lacking: PresetPart
 }
 
 /** A piece of a preset: the sections a learned value fills (merged section by section). */
@@ -109,7 +113,7 @@ export const PUNCH: NumberMeasure = {
   show: (value) => `${Math.round(value * 100)}% closer`, showInReport: (value) => String(round(1 + value)),
   unsure: true, builtInWhenUnseen: true,
   toPreset: (closer) => ({ zoom: { strength: round(clamp(1 + closer, 1, MAX_ZOOM_STRENGTH)) } }),
-  whenAbsent: { absence: 'zoom', video: 'no zoom', add: 'add punch-in zooms', styleHasIt: (closer) => closer > 0 },
+  whenAbsent: { absence: 'zoom', video: 'no zoom', add: 'add punch-in zooms', styleHasIt: (style) => style.zoom.strength > 1, lacking: { zoom: { strength: 1 } } },
   compare: {
     fromStyle: (style) => style.zoom.strength - 1,
     tolerance: { scale: (closer) => Math.max(closer, 0.02), within: 0.2 },
@@ -155,8 +159,8 @@ export const LOUDNESS: NumberMeasure = {
   },
 }
 
-/** Every style captions (its caption look), so captions seen absent are always a difference. */
-const NO_CAPTIONS: WhenAbsent = { absence: 'captions', video: 'no captions', add: 'add captions', styleHasIt: () => true }
+/** A style captions (its caption look) unless it says it has none. */
+const NO_CAPTIONS: WhenAbsent = { absence: 'captions', video: 'no captions', add: 'add captions', unwanted: 'the style has no captions; this video has them', styleHasIt: (style) => style.noCaptions !== true, lacking: { noCaptions: true } }
 
 /** The caption measures of one layout: its height, text size and words at a time. */
 function captionMeasures(layout: Layout): { readonly height: NumberMeasure; readonly size: NumberMeasure; readonly wordsPerLine: NumberMeasure } {
@@ -235,6 +239,12 @@ export const BRIGHTNESS = lookMeasure('brightness', percent)
 export const CONTRAST = lookMeasure('contrast', percent)
 export const SATURATION = lookMeasure('saturation', percent)
 export const WARMTH = lookMeasure('warmth', signed)
+
+/** Whether a video shows each thing that can be seen absent: captions read in its frames, a punch-in at a join. */
+export const SHOWS: Readonly<Record<Absence, (video: VideoMeasures) => boolean>> = {
+  captions: (video) => video.captions !== undefined,
+  zoom: (video) => video.punches.length > 0,
+}
 
 /** Every measure, in the order the report lists them and compare shows its rows. */
 export const MEASURES: readonly Measure[] = [
