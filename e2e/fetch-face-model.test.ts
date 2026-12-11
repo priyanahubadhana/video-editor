@@ -136,4 +136,15 @@ describe('scripts/fetch-face-model.mjs', () => {
     expect(run.stderr).toBe(`The face model could not be downloaded from ${url}: it took longer than 1 s. Check the internet connection and run this again.\n`)
     expect(readdirSync(dir)).toEqual([])
   })
+
+  it('refuses a download bigger than any model could be (10 MB), saving nothing', async () => {
+    const dir = tempDir()
+    const url = await serve(Buffer.alloc(10 * 1024 * 1024 + 1))
+
+    const run = await fetchModel('--url', url, '--sha256', sha256(MODEL_BYTES), '--to', dir)
+
+    expect(run.code).toBe(1)
+    expect(run.stderr).toBe(`The file at ${url} is bigger than 10 MB, far bigger than the face model. Nothing was saved.\n`)
+    expect(readdirSync(dir)).toEqual([])
+  })
 })
