@@ -72,4 +72,16 @@ describe('createFaceFinder', () => {
     expect((failure as UserError).exitCode).toBe(2)
     expect((failure as UserError).message).toBe('MediaPipe is not installed. Install it with: pip install mediapipe')
   })
+
+  it('says plainly (exit 2) that the OpenGL ES libraries MediaPipe loads on Linux are missing, and how to install them', async () => {
+    const dir = tempDir()
+    const video = makeVideoOnlyClip(dir, 'clip.mp4', 1)
+    const python = writeFakePython(dir, { output: '', exitCode: 1, stderr: 'OSError: libEGL.so.1: cannot open shared object file: No such file or directory\n' })
+
+    const failure = await createFaceFinder({ VE_PYTHON: python, VE_FACE_MODEL: fakeFaceModel(dir) }).findFaces(video).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(UserError)
+    expect((failure as UserError).exitCode).toBe(2)
+    expect((failure as UserError).message).toBe('MediaPipe needs the OpenGL ES libraries (libEGL, libGLESv2), which this computer is missing. On Ubuntu or Debian: sudo apt install libegl1 libgles2')
+  })
 })
