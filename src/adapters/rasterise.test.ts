@@ -3,7 +3,10 @@ import { deltaE } from '../domain/colour.ts'
 import { layoutThumbnail } from '../domain/thumb-layout.ts'
 import { placeholderCutout } from '../testing/placeholder-cutout.ts'
 import { decodePng, isPng } from '../testing/png-pixels.ts'
-import { rasterise } from './rasterise.ts'
+import { rasterise, rasteriseOpaque } from './rasterise.ts'
+
+/** The PNG's colour type from its IHDR: 2 full colour, 3 a palette, 6 full colour with alpha. */
+const colourType = (png: Buffer): number => png.readUInt8(25)
 
 describe('rasterise (resvg with the brand fonts)', () => {
   it('draws each variant as a 1280x720 PNG under 2 MB with the bottom-right 140x60 plain wash', () => {
@@ -36,5 +39,16 @@ describe('rasterise (resvg with the brand fonts)', () => {
     }
     // Two lines of 128 px Caveat cover several percent of the box; with no font loaded resvg draws no text at all.
     expect(ink).toBeGreaterThan(0.03 * box.width * box.height)
+  }, 60_000)
+
+  it('draws a thumbnail opaque: a full-colour PNG with no alpha channel, the same picture as with one', () => {
+    const { svg } = layoutThumbnail(['Claude edits', 'my videos'], placeholderCutout(), 1)
+
+    const png = rasteriseOpaque(svg)
+
+    expect(colourType(png)).toBe(2)
+    const opaque = decodePng(png)
+    const withAlpha = decodePng(rasterise(svg))
+    for (const [x, y] of [[10, 10], [400, 300], [900, 500], [1270, 710]] as const) expect(opaque.at(x, y)).toBe(withAlpha.at(x, y))
   }, 60_000)
 })

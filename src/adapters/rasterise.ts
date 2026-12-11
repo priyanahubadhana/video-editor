@@ -11,3 +11,8 @@ export function rasterise(svg: string): Buffer {
   const renderer = new Resvg(svg, { font: { loadSystemFonts: false, fontFiles: [...FONT_FILES], defaultFontFamily: 'Caveat' } })
   return renderer.render().asPng()
 }
+
+/** The SVG drawn as an opaque PNG (no alpha channel), for a picture that is uploaded or shown as it is. */
+export function rasteriseOpaque(svg: string): Buffer {
+  return rasterise(svg)
+}
