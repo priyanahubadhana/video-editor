@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { basename, extname, resolve } from 'node:path'
 import type { CutoutFrame } from '../../adapters/cutout.ts'
 import type { WorkFolder } from '../../adapters/output-folder.ts'
-import { rasterise } from '../../adapters/rasterise.ts'
+import { rasteriseOpaque } from '../../adapters/rasterise.ts'
 import type { Box } from '../../domain/frame-picker.ts'
 import { pickFrames } from '../../domain/frame-picker.ts'
 import { layoutThumbnail, type ThumbVariant } from '../../domain/thumb-layout.ts'
@@ -37,8 +37,8 @@ export interface ThumbFile {
 }
 
 const VARIANTS: readonly ThumbVariant[] = [1, 2, 3]
-/** YouTube refuses a thumbnail of 2 MB or more. */
-const MAX_BYTES = 2 * 1024 * 1024
+/** YouTube refuses a thumbnail of 2 MB or more, and means 2,000,000 bytes. */
+const MAX_BYTES = 2_000_000
 /** With no face found, the framed photo is taken at these shares of the video's length. */
 const NO_FACE_MOMENTS: readonly number[] = [0.25, 0.5, 0.75]
 const ARTIFACTS = ['1.png', '2.png', '3.png', 'check.png'] as const
@@ -76,13 +76,13 @@ export async function runThumb(video: string, { outDir, title: given }: ThumbOpt
         const moment = moments[i % moments.length] as CutoutFrame
         const cutout = await cutoutMaker.cutOut(moment, work, signal)
         signal?.throwIfAborted()
-        const png = rasterise(layoutThumbnail(parts, cutout, variant).svg)
-        if (png.length >= MAX_BYTES) throw new UserError(`Thumbnail ${variant} came out at ${(png.length / 1024 / 1024).toFixed(1)} MB, over YouTube's 2 MB limit.`, 2)
+        // over the limit the thumbnail comes in 256 colours instead of failing the run
+        const png = rasteriseOpaque(layoutThumbnail(parts, cutout, variant).svg, MAX_BYTES)
         writeFileSync(partials.partialPath(ARTIFACTS[i] ?? '1.png'), png, { flag: 'wx' })
         pngs.push(png)
         shown.push({ variant, seconds: moment.seconds, face: moment.face ?? null })
       }
-      writeFileSync(partials.partialPath('check.png'), rasterise(thumbsCheck(pngs.map(asImage)).svg), { flag: 'wx' })
+      writeFileSync(partials.partialPath('check.png'), rasteriseOpaque(thumbsCheck(pngs.map(asImage)).svg), { flag: 'wx' })
       return { source: resolve(video), title, thumbnails: shown } satisfies ThumbFile
     })
     return { videoPath: video, thumbnails: [made.files['1.png'], made.files['2.png'], made.files['3.png']], checkPath: made.files['check.png'], title }
