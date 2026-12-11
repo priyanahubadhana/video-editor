@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { spoken } from '../testing/words.ts'
 import { chooseTitle, splitTitle } from './thumb-title.ts'
 
 describe('chooseTitle with --title', () => {
@@ -32,5 +33,13 @@ describe('chooseTitle with a long word and short ones', () => {
 describe('splitTitle', () => {
   it('splits a title into two parts of the most even length, never in the middle of a word', () => {
     expect(splitTitle('Productivity is key')).toEqual(['Productivity', 'is key'])
+  })
+})
+
+describe('chooseTitle without --title', () => {
+  it('takes the 3 most-said words, ties to the one said first, and shows them in the order they were first spoken', () => {
+    const words = spoken(['video', 'editing', 'editing', 'video', 'tools', 'tools', 'tools', 'camera'])
+
+    expect(chooseTitle(undefined, words)).toBe('video editing tools')
   })
 })
