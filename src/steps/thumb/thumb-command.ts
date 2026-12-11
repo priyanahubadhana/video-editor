@@ -3,6 +3,7 @@
 import { writeFileSync } from 'node:fs'
 import { basename, extname, resolve } from 'node:path'
 import type { CutoutFrame } from '../../adapters/cutout.ts'
+import type { WorkFolder } from '../../adapters/output-folder.ts'
 import { rasterise } from '../../adapters/rasterise.ts'
 import type { Box } from '../../domain/frame-picker.ts'
 import { pickFrames } from '../../domain/frame-picker.ts'
@@ -10,6 +11,7 @@ import { layoutThumbnail, type ThumbVariant } from '../../domain/thumb-layout.ts
 import { chooseTitle, splitTitle } from '../../domain/thumb-title.ts'
 import { thumbsCheck } from '../../domain/thumbs-check.ts'
 import { UserError } from '../../domain/user-error.ts'
+import type { Word } from '../../domain/words.ts'
 import type { Stage, StepEnv } from '../step.ts'
 
 /** Where to put the thumbnails, and the title words (the transcript's main words when absent). */
@@ -43,21 +45,29 @@ const ARTIFACTS = ['1.png', '2.png', '3.png', 'check.png'] as const
 
 const asImage = (png: Buffer): { href: string; width: number; height: number } => ({ href: `data:image/png;base64,${png.toString('base64')}`, width: 1280, height: 720 })
 
+/** What is said in `video`, for a title when the owner gave none. */
+async function listen(video: string, work: WorkFolder, { ffmpeg, transcriber, signal }: StepEnv): Promise<Word[]> {
+  if (!ffmpeg.hasAudio(video)) throw new UserError(`${video} has no audio track, so there are no words to make a title from. Give one with --title "..." (up to 4 words).`, 1)
+  const wav = work.path('audio.wav')
+  await ffmpeg.extractAudio(video, wav, signal)
+  return transcriber.transcribe(wav, signal)
+}
+
 /** Finds the face moments, cuts the person out at each, lays out the three variants and writes them with the check picture as `<name>.thumb.*` in the output folder. */
 export async function runThumb(video: string, { outDir, title: given }: ThumbOptions, env: StepEnv): Promise<ThumbResult> {
   const { faceFinder, cutoutMaker, signal } = env
   if (faceFinder === undefined || cutoutMaker === undefined) throw new Error('The thumb step needs the face finder and the cutout maker in its StepEnv')
   const output = env.outputFolder(outDir)
   output.assertWritable()
-  const title = chooseTitle(given, [])
-  const parts = splitTitle(title)
-  const picks = pickFrames(await faceFinder.findFaces(video, signal))
-  if (picks.kind === 'none') env.log?.(`${picks.reason} The thumbnails show the picture in a painted frame instead.`)
-  const moments: readonly CutoutFrame[] = picks.kind === 'picked'
-    ? picks.picks.map((pick) => ({ video, seconds: pick.seconds, face: pick.face }))
-    : NO_FACE_MOMENTS.map((share) => ({ video, seconds: share * env.ffmpeg.probe(video).seconds, face: undefined }))
-
   return output.withWorkFolder(async (work) => {
+    const title = chooseTitle(given, given === undefined ? await listen(video, work, env) : [])
+    const parts = splitTitle(title)
+    const picks = pickFrames(await faceFinder.findFaces(video, signal))
+    if (picks.kind === 'none') env.log?.(`${picks.reason} The thumbnails show the picture in a painted frame instead.`)
+    // a picked result holds at least one pick
+    const moments: readonly CutoutFrame[] = picks.kind === 'picked'
+      ? picks.picks.map((pick) => ({ video, seconds: pick.seconds, face: pick.face }))
+      : NO_FACE_MOMENTS.map((share) => ({ video, seconds: share * env.ffmpeg.probe(video).seconds, face: undefined }))
     const made = await output.produce({ base: basename(video, extname(video)), step: 'thumb', artifacts: ARTIFACTS }, async (partials) => {
       const pngs: Buffer[] = []
       const shown: ThumbFile['thumbnails'][number][] = []
