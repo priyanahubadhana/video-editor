@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { realOutputFolder } from '../../adapters/output-folder.ts'
-import { fakeCutoutMaker, fakeEnv, fakeFaceFinder, oneFaceFrames } from '../../testing/fakes.ts'
+import { fakeCutoutMaker, fakeEnv, fakeFaceFinder, fakeFfmpeg, oneFaceFrames } from '../../testing/fakes.ts'
 import { decodePng } from '../../testing/png-pixels.ts'
 import { useTempDirs } from '../../testing/run-cli.ts'
 import type { StepEnv } from '../step.ts'
@@ -32,5 +32,22 @@ describe('runThumb', () => {
       expect([pixels.width, pixels.height]).toEqual([1280, 720])
     }
     expect(readdirSync(out).sort()).toEqual(['talk.thumb.1.png', 'talk.thumb.2.png', 'talk.thumb.3.png', 'talk.thumb.check.png', 'talk.thumb.json'])
+  }, 60_000)
+})
+
+describe('runThumb without a face', () => {
+  const tempDir = useTempDirs('thumb-noface-')
+
+  it('with no face in the video, uses the framed photo at a quarter, half and three quarters of the video, and says why', async () => {
+    const out = join(tempDir(), 'out')
+    const cutoutMaker = fakeCutoutMaker()
+    const lines: string[] = []
+    const env: StepEnv = { ...fakeEnv({ output: realOutputFolder(out), ffmpeg: fakeFfmpeg({ probe: () => ({ seconds: 20, fps: 25 }) }) }), faceFinder: fakeFaceFinder([]), cutoutMaker, log: (line) => { lines.push(line) } }
+
+    const result = await runThumb('room.mp4', { outDir: out, title: 'Empty room' }, env)
+
+    expect(cutoutMaker.frames).toEqual([5, 10, 15].map((seconds) => ({ video: 'room.mp4', seconds, face: undefined })))
+    expect(result.thumbnails).toHaveLength(3)
+    expect(lines).toContain('No face was found in the video, so no frame could be picked for the thumbnail. The thumbnails show the picture in a painted frame instead.')
   }, 60_000)
 })
