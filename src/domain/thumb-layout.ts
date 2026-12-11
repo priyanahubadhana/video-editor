@@ -3,6 +3,7 @@
 import { BRAND } from './brand-art.ts'
 import { CAVEAT_BOLD } from './caveat-widths.ts'
 import type { HexColour } from './colour.ts'
+import { UserError } from './user-error.ts'
 
 /** Which of the three thumbnails: 1 lavender wash, 2 pink wash, 3 the two-box template. */
 export type ThumbVariant = 1 | 2 | 3
@@ -79,6 +80,8 @@ function fitSize(lines: readonly string[], maxBoxWidth: number): number | undefi
   return size >= MIN_SIZE ? size : undefined
 }
 
+const tooWide = (): UserError => new UserError(`The title does not fit its box on the thumbnail, even at the smallest letters (${MIN_SIZE} px). Use shorter words and run it again.`, 1)
+
 /** A box holding `lines` at `size`, `x` its left edge, its middle at `middleY`. */
 function boxFor(lines: readonly string[], size: number, x: number, middleY: number, maxWidth: number, fill: HexColour, text: HexColour): TitleBox {
   const measured = lines.map((line) => ({ text: line, width: textWidth(line, size) }))
@@ -95,7 +98,8 @@ export function layoutThumbnail(parts: readonly string[], cutout: Cutout, varian
   const area = ONE_BOX_AREA
   const left = 40
   const maxWidth = area.x + area.width - left
-  const size = fitSize(parts, maxWidth) ?? MIN_SIZE
+  const size = fitSize(parts, maxWidth)
+  if (size === undefined) throw tooWide()
   const box = boxFor(parts, size, left, 315, maxWidth, BRAND.yellow, BRAND.ink)
   const none: Rect = { x: 0, y: 0, width: 0, height: 0 }
   return { svg: '', geometry: { width: WIDTH, height: HEIGHT, titleArea: area, boxes: [box], wash: BRAND.lavender, cutout: none, clearCorner: none } }
