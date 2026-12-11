@@ -18,4 +18,8 @@ describe('pickFrames', () => {
 
     expect(result).toEqual({ kind: 'picked', picks: [{ seconds: 0.5, score: expect.any(Number), face: { x: 0.4, y: 0.2, width: 0.2, height: 0.4 } }] })
   })
+
+  it('picks nothing from a video with no face, and says so plainly', () => {
+    expect(pickFrames([frame(0), frame(0.5), frame(1)])).toEqual({ kind: 'none', reason: 'No face was found in the video, so no frame could be picked for the thumbnail.' })
+  })
 })
