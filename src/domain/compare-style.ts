@@ -1,4 +1,4 @@
-import { deltaE } from './delta-e.ts'
+import { deltaE } from './colour.ts'
 import { learnStyle, type LearnedCaption, type VideoMeasures } from './learn-style.ts'
 import type { Style } from './style.ts'
 

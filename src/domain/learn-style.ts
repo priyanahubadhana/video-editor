@@ -1,4 +1,6 @@
-import type { CaptionDoubt, CaptionsSeen, Rgb } from './caption-frames.ts'
+import type { CaptionDoubt, CaptionsSeen } from './caption-frames.ts'
+import { colourName, hex, type Rgb } from './colour.ts'
+import { median, round } from './stats.ts'
 import { MAX_ZOOM_STRENGTH } from './zoom-plan.ts'
 import { CUT_LIMITS, DEFAULT_STYLE, STYLES, STYLE_PRESET_VERSION, parseStyle, type CutNumbers, type Style } from './style.ts'
 import { UserError } from './user-error.ts'
@@ -221,23 +223,6 @@ function titleLines(videos: readonly VideoMeasures[]): string[] {
   return names.length === 0 ? [] : [`- Titles seen in ${names.join(', ')} (text that stays more than 3 s is a title, not a caption).`]
 }
 
-/** A colour's plain name, for the report: white, cream, dark, grey, or a hue (dark or light when it is). */
-function colourName(colour: string): string {
-  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16))
-  const high = Math.max(r, g, b)
-  const low = Math.min(r, g, b)
-  const light = (0.299 * r + 0.587 * g + 0.114 * b) / 255
-  if (light > 0.8 && high - low < 50 && r - b >= 12) return 'cream'
-  if (high - low < 30) return light > 0.85 ? 'white' : light < 0.25 ? 'dark' : 'grey'
-  const hue = high === r ? (60 * ((g - b) / (high - low)) + 360) % 360 : high === g ? 60 * ((b - r) / (high - low)) + 120 : 60 * ((r - g) / (high - low)) + 240
-  const name = [[15, 'red'], [45, 'orange'], [70, 'yellow'], [170, 'green'], [200, 'teal'], [260, 'blue'], [300, 'purple'], [345, 'pink'], [360, 'red']] as const
-  const found = name.find(([limit]) => hue < limit)?.[1] ?? 'red'
-  return light < 0.3 ? `dark ${found}` : light > 0.8 ? `light ${found}` : found
-}
-
-/** A colour as #RRGGBB. */
-const hex = ({ r, g, b }: Rgb): string => `#${[r, g, b].map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0').toUpperCase()).join('')}`
-
 /** The median of values that are there (callers pass at least one). */
 const middle = (values: readonly number[]): number => median(values) ?? 0
 
@@ -288,13 +273,3 @@ function closestInPace(padding: number): Style {
 
 const isNumber = (value: number | undefined): value is number => value !== undefined
 
-/** The middle value (the mean of the two middle ones for an even count); undefined for none. */
-function median(values: readonly number[]): number | undefined {
-  if (values.length === 0) return undefined
-  const sorted = [...values].sort((a, b) => a - b)
-  const middle = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? sorted[middle] : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2
-}
-
-/** Two decimals: what a preset needs, and what a person reads. */
-const round = (value: number): number => Math.round(value * 100) / 100
