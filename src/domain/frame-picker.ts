@@ -46,8 +46,18 @@ export function pickFrames(frames: readonly SampledFrame[]): FramePicks {
     const centred = 1 - Math.abs(box.x + box.width / 2 - 0.5)
     return { seconds: frame.seconds, score: box.width * box.height * sharpness * centred * eyesLevel(face), face: box }
   })
-  return { kind: 'picked', picks: picks.sort((a, b) => b.score - a.score || a.seconds - b.seconds) }
+  const best: FramePick[] = []
+  for (const pick of picks.sort((a, b) => b.score - a.score || a.seconds - b.seconds)) {
+    if (best.length === PICKS) break
+    if (best.every((kept) => Math.abs(kept.seconds - pick.seconds) >= MIN_GAP_SECONDS)) best.push(pick)
+  }
+  return { kind: 'picked', picks: best }
 }
+
+/** How many frames a thumbnail set needs (one per variant). */
+const PICKS = 3
+/** The least time between two picks, so the variants show different moments. */
+const MIN_GAP_SECONDS = 3
 
 const CROWDED = 'Every frame with a face showed more than one face, so no frame could be picked for the thumbnail.'
 const NO_FACE = 'No face was found in the video, so no frame could be picked for the thumbnail.'
