@@ -137,4 +137,20 @@ describe('createCutoutMaker', () => {
     expect(row.some((colour) => deltaE(colour, '#F7F0E1') < 6)).toBe(true)
     expect(row.filter((colour) => deltaE(colour, '#FF0000') < 30)).toEqual([])
   })
+
+  it('only reads a video in inbox/: the raw clip is left byte for byte and nothing is written beside it', async () => {
+    const dir = tempDir()
+    const inbox = join(dir, 'inbox')
+    mkdirSync(inbox)
+    const video = makeVideoOnlyClip(inbox, 'raw.mp4', 2)
+    const before = readFileSync(video)
+    const python = writeFakePython(dir, { output: '', outputBytes: smallPng(30, 40) })
+    const maker = createCutoutMaker({ VE_PYTHON: python, VE_CUTOUT_MODEL: fakeCutoutModel(dir) })
+
+    await maker.cutOut({ video, seconds: 1, face }, workFolderIn(tempDir()))
+    await maker.cutOut({ video, seconds: 1, face: undefined }, workFolderIn(tempDir()))
+
+    expect(readdirSync(inbox)).toEqual(['raw.mp4'])
+    expect(readFileSync(video).equals(before)).toBe(true)
+  })
 })
