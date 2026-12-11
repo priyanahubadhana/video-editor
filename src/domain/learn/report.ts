@@ -29,6 +29,7 @@ export function learnReport(input: ReportInput): string {
     '',
     ...foundLines(input),
     `- Built on: ${base.id}, the closest built-in style in pace.`,
+    ...spreadLines(input),
     '',
     ...unsureLines(input),
     '',
@@ -63,12 +64,24 @@ const isUnsure = ({ perVideo, value }: LearnedNumber): boolean => (Math.max(...p
 /** A number as the report's lists show it. */
 const showInReport = (measure: NumberMeasure, value: number): string => (measure.showInReport ?? measure.show)(value)
 
+/** Every learned number's lowest and highest value across the videos, so a reader sees how much they agree; none from one video. */
+function spreadLines({ videos, learned }: ReportInput): string[] {
+  if (videos.length < 2) return []
+  const spreads = numberMeasures().flatMap((measure) => {
+    const found = learned.number(measure)
+    return found === undefined ? [] : [`${measure.name} ${showInReport(measure, Math.min(...found.perVideo))} to ${showInReport(measure, Math.max(...found.perVideo))}`]
+  })
+  return spreads.length === 0 ? [] : ['', `Across the videos (lowest to highest): ${spreads.join(', ')}.`]
+}
+
+const numberMeasures = (): NumberMeasure[] => MEASURES.filter((measure): measure is NumberMeasure => measure.kind === 'number')
+
 /**
  * The report's last lines: each number the videos disagree on, with their lowest and highest values; each preset number no video showed,
  * which the preset takes from the built-in style (never shown as learned); and each video whose caption reading looks odd.
  */
 function unsureLines({ videos, learned, base }: ReportInput): string[] {
-  const numbers = MEASURES.filter((measure): measure is NumberMeasure => measure.kind === 'number')
+  const numbers = numberMeasures()
   const unsure = numbers.flatMap((measure) => {
     const found = learned.number(measure)
     return measure.unsure && found !== undefined && isUnsure(found)
