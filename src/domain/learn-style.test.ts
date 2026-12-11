@@ -267,3 +267,11 @@ describe('learnStyle picture look', () => {
     expect(report).toContain('- Picture look: brightness 50%, contrast 70%, saturation 25%, warmth +8 (warm). In this report only: the editor has no colour grade step yet.')
   })
 })
+
+describe('learnStyle from videos seen with no captions', () => {
+  it('writes a preset with no captions (not the built-in\'s caption look) that the editor reads as one', () => {
+    const { preset } = learnStyle('mine', [video({ cutPauses: [0.4], shotChanges: 10, absent: ['captions'] })])
+
+    expect(parseStyle(JSON.stringify(preset), 'style.json').noCaptions).toBe(true)
+  })
+})
