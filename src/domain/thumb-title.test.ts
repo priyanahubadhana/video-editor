@@ -59,3 +59,11 @@ describe('chooseTitle without --title and nothing to take', () => {
     )
   })
 })
+
+describe('chooseTitle without --title and long words', () => {
+  it('skips words too long for a line, so the made title always fits', () => {
+    const words = spoken(['internationalization', 'internationalization', 'code', 'tests'])
+
+    expect(chooseTitle(undefined, words)).toBe('code tests')
+  })
+})
