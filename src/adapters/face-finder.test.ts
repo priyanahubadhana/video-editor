@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { writeFakePython } from '../testing/fake-transcriber.ts'
+import { writeFakePython, writeHangingPython } from '../testing/fake-transcriber.ts'
+import { waitForFile } from '../testing/wait-for-file.ts'
 import { makeVideoOnlyClip } from '../testing/make-clip.ts'
 import { useTempDirs } from '../testing/run-cli.ts'
 import { SetupError, UserError } from '../domain/user-error.ts'
@@ -118,5 +119,22 @@ describe('createFaceFinder', () => {
     expect(failure).toBeInstanceOf(UserError)
     expect((failure as UserError).exitCode).toBe(2)
     expect((failure as UserError).message).toBe(`ffmpeg could not read the video ${video}.`)
+  })
+
+  it('stops the helper when the stop signal fires, and says it was stopped', async () => {
+    const dir = tempDir()
+    const video = makeVideoOnlyClip(dir, 'clip.mp4', 2)
+    const python = writeHangingPython(dir)
+    const stop = new AbortController()
+
+    const finding = createFaceFinder({ VE_PYTHON: python, VE_FACE_MODEL: fakeFaceModel(dir) }).findFaces(video, stop.signal).catch((error: unknown) => error)
+    await waitForFile(join(dir, 'hanging.pid'))
+    stop.abort()
+    const failure = await finding
+
+    expect(failure).toBeInstanceOf(UserError)
+    expect((failure as UserError).message).toBe('Looking for faces was stopped before it finished.')
+    const pid = Number(readFileSync(join(dir, 'hanging.pid'), 'utf8'))
+    expect(() => process.kill(pid, 0)).toThrow()
   })
 })
