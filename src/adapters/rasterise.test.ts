@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { deltaE } from '../domain/colour.ts'
+import { layoutThumbnail } from '../domain/thumb-layout.ts'
+import { placeholderCutout } from '../testing/placeholder-cutout.ts'
+import { decodePng, isPng } from '../testing/png-pixels.ts'
+import { rasterise } from './rasterise.ts'
+
+describe('rasterise (resvg with the brand fonts)', () => {
+  it('draws each variant as a 1280x720 PNG under 2 MB with the bottom-right 140x60 plain wash', () => {
+    const cutout = placeholderCutout()
+    for (const variant of [1, 2, 3] as const) {
+      const { geometry, svg } = layoutThumbnail(['Claude edits', 'my videos'], cutout, variant)
+      const png = rasterise(svg)
+      expect(isPng(png)).toBe(true)
+      expect(png.length).toBeLessThan(2 * 1024 * 1024)
+      const pixels = decodePng(png)
+      expect([pixels.width, pixels.height]).toEqual([1280, 720])
+      // Plain: every pixel of the corner looks like the wash itself, so no cutout, ink or text is there. The wash's own grain and torn
+      // edge reach about 13.3 from its flat colour (measured on the plain top-right corner); the grey cutout is 33 to 39 away.
+      const { x, y, width, height } = geometry.clearCorner
+      let worst = 0
+      for (let row = y; row < y + height; row++) {
+        for (let column = x; column < x + width; column++) worst = Math.max(worst, deltaE(pixels.at(column, row), geometry.wash))
+      }
+      expect(worst).toBeLessThan(18)
+    }
+  }, 60_000)
+  it('letters the title in the brand font without the system fonts (ink inside the title box)', () => {
+    const { geometry, svg } = layoutThumbnail(['Claude edits', 'my videos'], placeholderCutout(), 1)
+    const pixels = decodePng(rasterise(svg))
+    const [box] = geometry.boxes
+    if (box === undefined) throw new Error('a title box expected')
+    let ink = 0
+    for (let row = box.y + 20; row < box.y + box.height - 20; row++) {
+      for (let column = box.x + 20; column < box.x + box.width - 20; column++) if (deltaE(pixels.at(column, row), box.text) < 25) ink++
+    }
+    // Two lines of 128 px Caveat cover several percent of the box; with no font loaded resvg draws no text at all.
+    expect(ink).toBeGreaterThan(0.03 * box.width * box.height)
+  }, 60_000)
+})
