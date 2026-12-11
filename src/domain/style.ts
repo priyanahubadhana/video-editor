@@ -161,7 +161,7 @@ export function parseStyle(text: string, fileName: string): Style {
     return Object.fromEntries(ids.flatMap((id) => (Object.hasOwn(raw, id) ? [[id, number(`reference.${id}`, REFERENCE_LIMITS[id].min, REFERENCE_LIMITS[id].max)(raw[id])]] : [])))
   }
 
-  const root = object(data, 'the preset', ['id', 'version', 'extends', 'cut', 'zoom', 'caption', 'terms', 'reference'])
+  const root = object(data, 'the preset', ['id', 'version', 'extends', 'cut', 'zoom', 'caption', 'noCaptions', 'terms', 'reference'])
   if (!Object.hasOwn(root, 'version')) return fail('version', `is missing; add "version": ${STYLE_PRESET_VERSION}`)
   if (root.version !== STYLE_PRESET_VERSION) return fail('version', `${JSON.stringify(root.version)} is not one this editor reads (it reads version ${STYLE_PRESET_VERSION}); a newer editor may have written this preset`)
   const builtIns = [...STYLES.keys()].join(', ').replace(/, ([^,]*)$/, ' or $1')

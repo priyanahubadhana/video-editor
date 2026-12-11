@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { UserError } from './user-error.ts'
 import { SAMPLE_STYLE, sampleStyleText } from '../testing/sample-style.ts'
-import { NORMAL_STYLE, parseStyle, PUNCHY_STYLE, STYLES } from './style.ts'
+import { CALM_STYLE, NORMAL_STYLE, parseStyle, PUNCHY_STYLE, STYLES } from './style.ts'
 
 describe('parseStyle', () => {
   it('reads a preset file into a Style: cut numbers, zoom strength, caption look and the channel words', () => {
@@ -84,5 +84,11 @@ describe('parseStyle of the reference numbers a learned style carries', () => {
     const preset = '{ "id": "mine", "version": 1, "reference": { "pace": 150, "cutEvery": 2.1, "loudness": -14, "landscapeWordsPerLine": 3 } }'
 
     expect(parseStyle(preset, 'mine.json').reference).toEqual({ pace: 150, cutEvery: 2.1, loudness: -14, landscapeWordsPerLine: 3 })
+  })
+})
+
+describe('parseStyle of a style with no captions', () => {
+  it('reads "noCaptions": true as a style that burns no captions, the rest from the built-in it extends', () => {
+    expect(parseStyle('{ "id": "mine", "version": 1, "extends": "calm", "noCaptions": true }', 'mine.json')).toEqual({ ...CALM_STYLE, id: 'mine', noCaptions: true })
   })
 })
