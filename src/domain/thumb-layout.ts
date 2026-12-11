@@ -84,11 +84,9 @@ function fitSize(lines: readonly string[], maxBoxWidth: number): number | undefi
   return size >= MIN_SIZE ? size : undefined
 }
 
-/** The cutout's room in the one-box variants: from 30 px right of the title box (never left of x 680) to CUTOUT_RIGHT, from y 80 to the bottom. */
-function oneBoxCutoutArea(box: TitleBox | undefined): Rect {
-  const x = Math.max(680, box === undefined ? 0 : box.x + box.width + 30)
-  return { x, y: 80, width: CUTOUT_RIGHT - x, height: HEIGHT - 80 }
-}
+/** The cutout's room in the one-box variants: from x 680 (template 1's wash edge) to CUTOUT_RIGHT, from y 80 to the bottom.
+ * A wide title box may reach over the cutout's top-left, which is mostly see-through beside the head; the box is drawn on top. */
+const ONE_BOX_CUTOUT_AREA: Rect = { x: 680, y: 80, width: CUTOUT_RIGHT - 680, height: HEIGHT - 80 }
 
 /** The cutout as large as fits `area`, standing on its bottom edge, centred across it. */
 function placeCutout(cutout: Cutout, area: Rect): Rect {
@@ -179,7 +177,7 @@ function arrowBetween(first: TitleBox, second: TitleBox): string {
 export function layoutThumbnail(parts: readonly string[], cutout: Cutout, variant: ThumbVariant): ThumbLayout {
   const painted = variant === 3 ? twoBoxes(parts) : oneBox(parts, variant === 1 ? { box: 71, text: 3 } : { box: 72, text: 5 })
   const boxes = painted.map(({ box }) => box)
-  const [titleArea, cutoutArea] = variant === 3 ? twoBoxAreas(boxes) : [ONE_BOX_AREA, oneBoxCutoutArea(boxes[0])]
+  const [titleArea, cutoutArea] = variant === 3 ? twoBoxAreas(boxes) : [ONE_BOX_AREA, ONE_BOX_CUTOUT_AREA]
   const [wash, washEdge] = variant === 1 ? [BRAND.lavender, BRAND.lavenderEdge] : [BRAND.pink, BRAND.pinkEdge]
   const placed = placeCutout(cutout, cutoutArea)
   const [first, second] = boxes
