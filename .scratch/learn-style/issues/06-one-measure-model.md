@@ -11,3 +11,4 @@
 - [ ] GLOSSARY.md terms added; "join" used consistently
 - [ ] verify journey `learn` (closed loop) + `compare`
 - [ ] No behaviour change in existing tests (compare-tests clean)
+- [ ] Learn report: when the videos were measured with no zoom (`absent: ['zoom']`), say "Punch-in zoom at cuts: none" (not "not seen") and write a preset with no punch-in instead of borrowing calm's 1.06 (found by the ticket 05 reviewer, src/domain/learn-style.ts:107)
