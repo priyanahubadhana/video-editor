@@ -36,6 +36,9 @@ function unwantedRow(what: string, video: string | undefined, gone: WhenAbsent |
   return { what, style: gone.video, video, verdict: gone.unwanted, closeness: 0 }
 }
 
+/** What the Style column says for a field: the style's value, or the plain word when the style does without the thing (its unused look is not shown). */
+const styleShows = (gone: WhenAbsent | undefined, style: Style, value: string): string => (gone !== undefined && !gone.styleHasIt(style) ? gone.video : value)
+
 /** A number against the style's: close inside the tolerance, then "a bit" or "much" more or less. Undefined when the style gives nothing to compare with. */
 function numberRow(measure: NumberMeasure, reading: VideoReading, absent: readonly Absence[], style: Style): CompareRow | undefined {
   const compare = measure.compare
@@ -50,7 +53,7 @@ function numberRow(measure: NumberMeasure, reading: VideoReading, absent: readon
   if (wanted === undefined) return undefined
   // seen not to have it comes first: a video with no zoom reads as no punch-in, which learn keeps but compare tells as missing
   if (gone !== undefined && absent.includes(gone.absence)) return absentRow(what, measure.show(wanted), gone, style)
-  if (video === undefined) return { what, style: measure.show(wanted), video: 'not seen', verdict: 'not seen' }
+  if (video === undefined) return { what, style: styleShows(gone, style, measure.show(wanted)), video: 'not seen', verdict: 'not seen' }
   const off = (video - wanted) / compare.tolerance.scale(wanted) / compare.tolerance.within
   const verdict = Math.abs(off) <= 1 ? 'close' : (off > 0 ? compare.verdict.more : compare.verdict.less)[Math.abs(off) > MANY_TOLERANCES ? 1 : 0]
   return { what, style: measure.show(wanted), video: measure.show(video), verdict, closeness: closeness(off) }
@@ -65,7 +68,7 @@ function colourRow(measure: ColourMeasure, reading: VideoReading, absent: readon
   const unwanted = unwantedRow(what, video, gone, style)
   if (unwanted !== undefined) return unwanted
   if (video === undefined && gone !== undefined && absent.includes(gone.absence)) return absentRow(what, wanted, gone, style)
-  if (video === undefined) return { what, style: wanted, video: 'not seen', verdict: 'not seen' }
+  if (video === undefined) return { what, style: styleShows(gone, style, wanted), video: 'not seen', verdict: 'not seen' }
   const off = deltaE(wanted, video) / SAME_COLOUR
   return { what, style: wanted, video, verdict: off <= 1 ? 'close' : `${what} differs`, closeness: closeness(off) }
 }
