@@ -119,4 +119,14 @@ describe('runThumb with a video of no known length', () => {
     expect((failure as UserError).message).toBe('Could not tell how long room.mp4 is, so no moment could be taken for the thumbnails. Check that the video plays, or re-save it and try again.')
     expect(existsSync(out) ? readdirSync(out) : []).toEqual([])
   }, 60_000)
+
+  it('a length of 0 s reads the same: no moment can be taken', async () => {
+    const out = join(tempDir(), 'out')
+    const env: StepEnv = { ...fakeEnv({ output: realOutputFolder(out), ffmpeg: fakeFfmpeg({ probe: () => ({ seconds: 0, fps: 25 }) }) }), faceFinder: fakeFaceFinder([]), cutoutMaker: fakeCutoutMaker() }
+
+    const failure = await runThumb('room.mp4', { outDir: out, title: 'Empty room' }, env).catch((error: unknown) => error)
+
+    expect((failure as UserError).message).toBe('Could not tell how long room.mp4 is, so no moment could be taken for the thumbnails. Check that the video plays, or re-save it and try again.')
+    expect(existsSync(out) ? readdirSync(out) : []).toEqual([])
+  }, 60_000)
 })
