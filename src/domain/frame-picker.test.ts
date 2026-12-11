@@ -22,4 +22,13 @@ describe('pickFrames', () => {
   it('picks nothing from a video with no face, and says so plainly', () => {
     expect(pickFrames([frame(0), frame(0.5), frame(1)])).toEqual({ kind: 'none', reason: 'No face was found in the video, so no frame could be picked for the thumbnail.' })
   })
+
+  it('drops frames with two or more faces, and says so plainly when every face frame had more than one', () => {
+    const two = frame(0.5, face(100, 100, 200), face(600, 100, 200))
+    const three = frame(1, face(50, 100, 100), face(400, 100, 100), face(800, 100, 100))
+
+    expect(pickFrames([frame(0), two, three])).toEqual({
+      kind: 'none', reason: 'Every frame with a face showed more than one face, so no frame could be picked for the thumbnail.',
+    })
+  })
 })
