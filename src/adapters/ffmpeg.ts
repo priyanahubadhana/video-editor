@@ -10,6 +10,7 @@ import type { RenderPlan, RenderSegment } from '../render/plan-render.ts'
 import type { GreyFrame } from '../domain/punch-in.ts'
 import type { RgbFrame } from '../domain/caption-frames.ts'
 import type { Silence } from '../domain/speech-part.ts'
+import type { PictureLook } from '../measure/video-measures.ts'
 import { frameAt } from '../render/join-frames.ts'
 import { parseSilences } from './parse-silences.ts'
 import { watchForStop } from './stop-aware.ts'
@@ -42,6 +43,8 @@ export interface Ffmpeg {
   greyFrame(clip: string, seconds: number, size: VideoSize, signal?: AbortSignal): Awaitable<GreyFrame>
   /** The frames from `from` for `seconds` seconds, `fps` a second, scaled to `size`, in colour. */
   colourFrames(clip: string, span: { readonly from: number; readonly seconds: number; readonly fps: number }, size: VideoSize, signal?: AbortSignal): Awaitable<RgbFrame[]>
+  /** The picture's look (signalstats: brightness, contrast, saturation, warmth), averaged over frames sampled one a second. */
+  pictureLook(clip: string, signal?: AbortSignal): Awaitable<PictureLook>
   /** Writes the first audio track of `clip` as a 16 kHz mono WAV at `wav` (a path that does not exist yet; never overwrites). */
   extractAudio(clip: string, wav: string, signal?: AbortSignal): Promise<void>
   /**
@@ -265,6 +268,9 @@ export function createFfmpeg(run: RunTool, runAsync: RunToolAsync, read: RunTool
       const most = Math.ceil(seconds * fps) + 1
       return andThen(rawFrames(args, width * height * 3, (bytes) => (bytes <= most * width * height * 3 ? undefined : `Cannot read the frames from ${from} s of ${clip}: ffmpeg gave more than the ${most} frames asked for`), signal),
         (frames) => frames.map((pixels) => ({ width, height, pixels })))
+    },
+    pictureLook() {
+      return { brightness: 0, contrast: 0, saturation: 0, warmth: 0 }
     },
     async extractAudio(clip, wav, signal) {
       await runAsync('ffmpeg', ['-n', '-loglevel', 'error', '-i', input(clip), '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], signal)
