@@ -1,7 +1,7 @@
 // The one place SVG becomes PNG: resvg, with only the brand fonts (assets/brand), never the system's.
 import { fileURLToPath } from 'node:url'
 import { Resvg } from '@resvg/resvg-js'
-import { encodeRgbPng } from './png-encode.ts'
+import { encodePalettePng, encodeRgbPng } from './png-encode.ts'
 
 /** The brand fonts the thumbnails use (OFL, see assets/brand/README.md). */
 const FONT_FILES: readonly string[] = ['Caveat-Bold.ttf', 'AtkinsonHyperlegible-Bold.ttf']
@@ -13,8 +13,8 @@ export function rasterise(svg: string): Buffer {
   return renderer.render().asPng()
 }
 
-/** The SVG drawn as an opaque PNG (no alpha channel; anything see-through lies on white), for a picture that is uploaded or shown as it is. */
-export function rasteriseOpaque(svg: string, _maxBytes = Infinity): Buffer {
+/** The SVG drawn as an opaque PNG (no alpha channel; anything see-through lies on white), for a picture that is uploaded or shown as it is: full colour, or 256 colours when full colour is `maxBytes` or more. */
+export function rasteriseOpaque(svg: string, maxBytes = Infinity): Buffer {
   const rendered = new Resvg(svg, { font: { loadSystemFonts: false, fontFiles: [...FONT_FILES], defaultFontFamily: 'Caveat' } }).render()
   const rgba = rendered.pixels
   const rgb = new Uint8Array(rendered.width * rendered.height * 3)
@@ -25,5 +25,11 @@ export function rasteriseOpaque(svg: string, _maxBytes = Infinity): Buffer {
     rgb[q + 1] = (rgba[p + 1] ?? 0) + clear
     rgb[q + 2] = (rgba[p + 2] ?? 0) + clear
   }
-  return encodeRgbPng({ width: rendered.width, height: rendered.height, rgb })
+  const image = { width: rendered.width, height: rendered.height, rgb }
+  const full = encodeRgbPng(image)
+  if (full.length < maxBytes) return full
+  // 256 colours is one byte a pixel: 1280x720 is at most about 0.93 MB however busy, so this always fits YouTube's 2,000,000 bytes
+  const palette = encodePalettePng(image)
+  if (palette.length >= maxBytes) throw new Error(`A ${image.width}x${image.height} picture came out at ${palette.length} bytes even with 256 colours, over the limit of ${maxBytes}.`)
+  return palette
 }
