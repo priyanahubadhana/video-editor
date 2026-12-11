@@ -81,13 +81,20 @@ export type CommandTable = Readonly<Record<string, Command>>
 /** Reads the words after the command name against the step's flag table. Pure. */
 export function parseStepArgs<Args extends { readonly outDir: string }>(step: Step<Args, unknown>, words: readonly string[]): Args {
   const flagHelp = step.flags()
+  const switches = step.switches?.() ?? {}
   const positional: string[] = []
   const flags = new Map<string, string>()
   for (let i = 0; i < words.length; i++) {
     const word = words[i] ?? ''
     if (!word.startsWith('--') && positional.length < step.positionals) { positional.push(word); continue }
+    if (Object.hasOwn(switches, word)) {
+      // a switch is there or not: it is kept with an empty value
+      if (flags.has(word)) throw new UserError(`${word} given twice`, 1)
+      flags.set(word, '')
+      continue
+    }
     if (!Object.hasOwn(flagHelp, word)) {
-      throw new UserError(`Unknown option "${word}". Valid flags: ${Object.keys(flagHelp).join(', ')}`, 1)
+      throw new UserError(`Unknown option "${word}". Valid flags: ${[...Object.keys(flagHelp), ...Object.keys(switches)].join(', ')}`, 1)
     }
     const value = words[i + 1]
     if (value === undefined || value.startsWith('--')) throw new UserError(flagHelp[word] ?? '', 1)
