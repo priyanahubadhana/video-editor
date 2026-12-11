@@ -39,10 +39,11 @@ export function pickFrames(frames: readonly SampledFrame[]): FramePicks {
     const face = inShares(only.box, frame)
     return [{ seconds: frame.seconds, score: face.width * face.height, face }]
   })
-  if (picks.length === 0) return { kind: 'none', reason: NO_FACE }
+  if (picks.length === 0) return { kind: 'none', reason: frames.some((frame) => frame.faces.length > 1) ? CROWDED : NO_FACE }
   return { kind: 'picked', picks }
 }
 
+const CROWDED = 'Every frame with a face showed more than one face, so no frame could be picked for the thumbnail.'
 const NO_FACE = 'No face was found in the video, so no frame could be picked for the thumbnail.'
 
 /** A box in pixels of the frame as shares of its width and height. */
