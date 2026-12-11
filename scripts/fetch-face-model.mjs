@@ -23,6 +23,9 @@ const MODELS = [
     sha256: '191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b',
   },
 ]
+/** No model is near this size (each is about 250 KB): a bigger answer is the wrong file. */
+const MAX_MB = 10
+const MAX_BYTES = MAX_MB * 1024 * 1024
 const { values } = parseArgs({
   options: {
     url: { type: 'string' },
@@ -66,7 +69,20 @@ async function fetchModel({ name, label, url, sha256: expected }) {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(Number(values.timeout) * 1000) })
     if (!response.ok) return `The ${label} could not be downloaded from ${url} (the server said ${response.status}). Run this again later.`
-    bytes = Buffer.from(await response.arrayBuffer())
+    // read piece by piece, giving up past the cap, so a wrong or endless answer never fills the memory or the disk
+    const tooBig = `The file at ${url} is bigger than ${MAX_MB} MB, far bigger than the ${label}. Nothing was saved.`
+    if (Number(response.headers.get('content-length') ?? 0) > MAX_BYTES) {
+      await response.body?.cancel()
+      return tooBig
+    }
+    const pieces = []
+    let size = 0
+    for await (const piece of response.body ?? []) {
+      size += piece.length
+      if (size > MAX_BYTES) return tooBig
+      pieces.push(piece)
+    }
+    bytes = Buffer.concat(pieces)
   } catch (error) {
     if (error instanceof Error && error.name === 'TimeoutError') return `The ${label} could not be downloaded from ${url}: it took longer than ${values.timeout} s. Check the internet connection and run this again.`
     return `The ${label} could not be downloaded from ${url} (${error instanceof Error ? error.message : String(error)}). Check the internet connection and run this again.`
