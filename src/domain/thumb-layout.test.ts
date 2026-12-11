@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { BRAND } from './brand-art.ts'
 import { UserError } from './user-error.ts'
 import { layoutThumbnail, type Cutout, type Rect } from './thumb-layout.ts'
 
@@ -31,5 +32,16 @@ describe('layoutThumbnail', () => {
     const refuse = (): unknown => layoutThumbnail(['Weekend Workflow', 'wins'], CUTOUT, 1)
     expect(refuse).toThrow(UserError)
     expect(refuse).toThrow(/does not fit/)
+  })
+  it('puts the cutout on the right, on a lavender wash for variant 1 and a pink wash for variant 2', () => {
+    const washes = ([1, 2] as const).map((variant) => {
+      const { geometry } = layoutThumbnail(['Claude edits', 'my videos'], CUTOUT, variant)
+      expect(geometry.cutout.x).toBeGreaterThanOrEqual(geometry.width / 2)
+      expect(geometry.cutout.height).toBeGreaterThan(geometry.height / 2)
+      expect(inside(geometry.cutout, { x: 0, y: 0, width: geometry.width, height: geometry.height })).toBe(true)
+      expect(geometry.cutout.width / geometry.cutout.height).toBeCloseTo(CUTOUT.width / CUTOUT.height, 2)
+      return geometry.wash
+    })
+    expect(washes).toEqual([BRAND.lavender, BRAND.pink])
   })
 })
