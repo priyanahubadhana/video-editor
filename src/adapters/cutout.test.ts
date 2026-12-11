@@ -1,0 +1,52 @@
+import { execFileSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { Resvg } from '@resvg/resvg-js'
+import { describe, expect, it } from 'vitest'
+import { writeFakePython } from '../testing/fake-transcriber.ts'
+import { makeVideoOnlyClip } from '../testing/make-clip.ts'
+import { useTempDirs } from '../testing/run-cli.ts'
+import type { WorkFolder } from './output-folder.ts'
+import { createCutoutMaker } from './cutout.ts'
+
+/** A file standing in for the selfie segmenter model (the fake interpreter never reads it). */
+const fakeCutoutModel = (dir: string): string => {
+  const model = join(dir, 'selfie.tflite')
+  writeFileSync(model, 'not a model')
+  return model
+}
+
+/** A work folder over `dir`, kept after the test so it can be looked at. */
+const workFolderIn = (dir: string): WorkFolder => ({
+  path: (name) => join(dir, name),
+  writeText(name, text) { writeFileSync(join(dir, name), text, { flag: 'wx' }); return join(dir, name) },
+  remove: () => {},
+})
+
+/** A small RGBA PNG, as the helper prints one. */
+const smallPng = (width: number, height: number): Buffer =>
+  new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><circle cx="${width / 2}" cy="${height / 2}" r="${width / 3}" fill="#808080"/></svg>`).render().asPng()
+
+const face = { x: 0.4, y: 0.2, width: 0.2, height: 0.3 }
+
+describe('createCutoutMaker', () => {
+  const tempDir = useTempDirs('cutout-')
+
+  it('pipes the full-size frame at the given seconds into scripts/cut-out.py (VE_PYTHON, model in VE_CUTOUT_MODEL, face box) and saves the PNG it prints in the work folder', async () => {
+    const dir = tempDir()
+    const video = makeVideoOnlyClip(dir, 'clip.mp4', 3)
+    const png = smallPng(30, 40)
+    const python = writeFakePython(dir, { output: '', outputBytes: png })
+    const model = fakeCutoutModel(dir)
+    const work = tempDir()
+
+    const cutout = await createCutoutMaker({ VE_PYTHON: python, VE_CUTOUT_MODEL: model }).cutOut({ video, seconds: 1.2, face }, workFolderIn(work))
+
+    expect(cutout).toMatchObject({ width: 30, height: 40, href: `data:image/png;base64,${png.toString('base64')}` })
+    expect(JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8'))).toEqual([expect.stringMatching(/scripts[\\/]cut-out\.py$/), model, '0.4', '0.2', '0.2', '0.3'])
+    const frame = execFileSync('ffmpeg', ['-loglevel', 'error', '-ss', '1.2', '-i', video, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'ppm', '-'])
+    expect(readFileSync(join(dir, 'fake-python.stdin')).equals(frame)).toBe(true)
+    expect(cutout.path.startsWith(work)).toBe(true)
+    expect(readFileSync(cutout.path).equals(png)).toBe(true)
+  })
+})
