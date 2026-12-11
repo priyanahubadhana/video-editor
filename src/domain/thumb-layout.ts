@@ -1,5 +1,7 @@
 // The thumbnail's layout in the brand look: title parts, the cutout and a variant -> an SVG picture 1280x720 and where everything sits.
 // Pure: no files, no fonts loaded (text is measured with Caveat Bold's advance widths).
+import { BRAND } from './brand-art.ts'
+import { CAVEAT_BOLD } from './caveat-widths.ts'
 import type { HexColour } from './colour.ts'
 
 /** Which of the three thumbnails: 1 lavender wash, 2 pink wash, 3 the two-box template. */
@@ -49,11 +51,38 @@ export interface ThumbLayout {
   readonly geometry: ThumbGeometry
 }
 
+const WIDTH = 1280
+const HEIGHT = 720
+/** The largest title size (brand kit: Caveat Bold 116 to 128 px). */
+const MAX_SIZE = 128
+/** The left part for the one-box variants: the template's box sits at x 50, up to where the wash starts. */
+const ONE_BOX_AREA: Rect = { x: 40, y: 40, width: 720, height: 640 }
+/** Room left and right of the text inside a box at its natural width (the template: 65 px). */
+const SIDE_ROOM = 65
+const MIN_BOX_WIDTH = 460
+
+/** How wide `text` is in Caveat Bold at `size` px (characters the table lacks count as half an em). */
+function textWidth(text: string, size: number): number {
+  let em = 0
+  for (const ch of text) em += CAVEAT_BOLD[ch] ?? 0.5
+  return em * size
+}
+
+/** A box holding `lines` at `size`, `x` its left edge, its middle at `middleY`. */
+function boxFor(lines: readonly string[], size: number, x: number, middleY: number, maxWidth: number, fill: HexColour, text: HexColour): TitleBox {
+  const measured = lines.map((line) => ({ text: line, width: textWidth(line, size) }))
+  const widest = Math.max(...measured.map((line) => line.width))
+  const width = Math.round(Math.min(maxWidth, Math.max(MIN_BOX_WIDTH, widest + 2 * SIDE_ROOM)))
+  const height = Math.round(size * (1.59 + 1.02 * (lines.length - 1)))
+  return { x, y: Math.round(middleY - height / 2), width, height, fill, text, fontSize: size, lines: measured }
+}
+
 /** The thumbnail for `parts` (one or two lines from splitTitle), the cutout and the variant. Throws a UserError when the title cannot fit. */
 export function layoutThumbnail(parts: readonly string[], cutout: Cutout, variant: ThumbVariant): ThumbLayout {
-  void parts
   void cutout
   void variant
+  const area = ONE_BOX_AREA
+  const box = boxFor(parts, MAX_SIZE, 50, 315, area.x + area.width - 50, BRAND.yellow, BRAND.ink)
   const none: Rect = { x: 0, y: 0, width: 0, height: 0 }
-  return { svg: '', geometry: { width: 0, height: 0, titleArea: none, boxes: [], wash: '#000000', cutout: none, clearCorner: none } }
+  return { svg: '', geometry: { width: WIDTH, height: HEIGHT, titleArea: area, boxes: [box], wash: BRAND.lavender, cutout: none, clearCorner: none } }
 }
