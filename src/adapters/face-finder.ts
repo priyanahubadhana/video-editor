@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { isRecord } from '../domain/is-record.ts'
 import type { Box, Face, Point, SampledFrame } from '../domain/frame-picker.ts'
-import { UserError } from '../domain/user-error.ts'
+import { SetupError, UserError } from '../domain/user-error.ts'
 
 /** The one place that looks for faces in a video: ffmpeg samples the frames and pipes them into the MediaPipe helper (scripts/find-faces.py). */
 export interface FaceFinder {
@@ -25,6 +26,9 @@ export function createFaceFinder(env: NodeJS.ProcessEnv, platform: NodeJS.Platfo
   const model = resolve(REPO, env.VE_FACE_MODEL ?? 'models/blaze_face_short_range.tflite')
   return {
     async findFaces(video) {
+      if (!existsSync(model)) {
+        throw new SetupError(`The face model file is missing (${model}). Get it with: node scripts/fetch-face-model.mjs (it downloads blaze_face_short_range.tflite into the models folder), or set VE_FACE_MODEL to where it is.`)
+      }
       const sampler = spawn('ffmpeg', ['-nostdin', '-loglevel', 'error', '-i', inputPath(video), '-map', '0:v:0', '-vf', SAMPLE_FILTER, '-f', 'image2pipe', '-c:v', 'ppm', '-'], { stdio: ['ignore', 'pipe', 'pipe'] })
       const helper = spawn(python, [SCRIPT, model], { stdio: ['pipe', 'pipe', 'pipe'] })
       sampler.stdout.pipe(helper.stdin)
