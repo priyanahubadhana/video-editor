@@ -7,6 +7,6 @@
 - [ ] `edit --thumbnails` runs it on the edited video
 - [ ] Verify journey `thumb` (real run, size, corner clear, under 2 MB) with a --sabotage
 - [ ] Proof picture copied to /mnt/project-files/video-editor/proof/thumbnails.png
-- [ ] Corner rule reworded (from the cutout proof, 11 Dec): the bottom-right 140x60 keeps no title, face or other text, but the person's body may run under it (YouTube's time stamp covers it); no square notch cut out of the shoulder
+- [ ] No square notch cut out of the shoulder (from the cutout proof, 11 Dec): place and size the cutout so the person ends left of the bottom-right 140x60 corner, which stays plain wash (ticket 03's corner test stays unchanged)
 - [ ] A frame where the segmenter finds no person falls back to the framed picture (not exit 2)
 - [ ] scripts/__pycache__/ git-ignored
