@@ -43,4 +43,10 @@ describe('pickFrames', () => {
 
     expect(result.kind === 'picked' && result.picks.map((pick) => [pick.seconds, pick.score])).toEqual([[5, expect.closeTo(0.08, 9)], [0.5, expect.closeTo(0.02, 9)]])
   })
+
+  it('ranks a face in the middle of the picture above the same face at the edge', () => {
+    const result = pickFrames([frame(0.5, face(0, 100, 200)), frame(5, face(400, 100, 200))])
+
+    expect(result.kind === 'picked' && result.picks.map((pick) => pick.seconds)).toEqual([5, 0.5])
+  })
 })
