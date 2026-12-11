@@ -44,4 +44,15 @@ describe('layoutThumbnail', () => {
     })
     expect(washes).toEqual([BRAND.lavender, BRAND.pink])
   })
+  it('variant 3 is the two-box template: one part per box, the second lower and further right, on a pink wash', () => {
+    const { geometry } = layoutThumbnail(['1 prompt', 'a full app'], CUTOUT, 3)
+    expect(geometry.boxes.map((box) => box.lines.map((line) => line.text))).toEqual([['1 prompt'], ['a full app']])
+    const [first, second] = geometry.boxes
+    if (first === undefined || second === undefined) throw new Error('two boxes expected')
+    for (const box of [first, second]) expect(inside(box, geometry.titleArea)).toBe(true)
+    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height)
+    expect(second.x + second.width).toBeGreaterThan(first.x + first.width)
+    expect(geometry.cutout.x).toBeGreaterThanOrEqual(geometry.titleArea.x + geometry.titleArea.width)
+    expect(geometry.wash).toBe(BRAND.pink)
+  })
 })
