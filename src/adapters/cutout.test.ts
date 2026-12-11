@@ -82,4 +82,16 @@ describe('createCutoutMaker', () => {
     expect((failure as SetupError).message).toBe(`The cutout model file is missing (${model}). Get it with: node scripts/fetch-face-model.mjs (it downloads selfie_segmenter.tflite into the models folder), or set VE_CUTOUT_MODEL to where it is.`)
     expect(existsSync(join(dir, 'fake-python.args'))).toBe(false)
   })
+
+  it('check runs cut-out.py with --check and the model, and turns a Python without MediaPipe into a SetupError with the pip command', async () => {
+    const dir = tempDir()
+    const python = writeFakePython(dir, { output: '', exitCode: 1, stderr: "ModuleNotFoundError: No module named 'mediapipe'\n" })
+    const model = fakeCutoutModel(dir)
+
+    const failure = await createCutoutMaker({ VE_PYTHON: python, VE_CUTOUT_MODEL: model }).check().catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SetupError)
+    expect((failure as SetupError).message).toBe('MediaPipe is not installed. Install it with: pip install mediapipe')
+    expect(existsSync(join(dir, 'fake-python.args')) && JSON.parse(readFileSync(join(dir, 'fake-python.args'), 'utf8'))).toEqual([expect.stringMatching(/scripts[\\/]cut-out\.py$/), '--check', model])
+  })
 })
