@@ -53,6 +53,13 @@ async function listen(video: string, work: WorkFolder, { ffmpeg, transcriber, si
   return transcriber.transcribe(wav, signal)
 }
 
+/** The video's length in seconds, or a plain sentence when the probe could not tell it. */
+function lengthOf(video: string, { ffmpeg }: StepEnv): number {
+  const { seconds } = ffmpeg.probe(video)
+  if (!Number.isFinite(seconds)) throw new UserError(`Could not tell how long ${video} is, so no moment could be taken for the thumbnails. Check that the video plays, or re-save it and try again.`, 1)
+  return seconds
+}
+
 /** Finds the face moments, cuts the person out at each, lays out the three variants and writes them with the check picture as `<name>.thumb.*` in the output folder. */
 export async function runThumb(video: string, { outDir, title: given }: ThumbOptions, env: StepEnv): Promise<ThumbResult> {
   const { faceFinder, cutoutMaker, signal } = env
@@ -67,7 +74,7 @@ export async function runThumb(video: string, { outDir, title: given }: ThumbOpt
     // a picked result holds at least one pick
     const moments: readonly CutoutFrame[] = picks.kind === 'picked'
       ? picks.picks.map((pick) => ({ video, seconds: pick.seconds, face: pick.face }))
-      : NO_FACE_MOMENTS.map((share) => ({ video, seconds: share * env.ffmpeg.probe(video).seconds, face: undefined }))
+      : NO_FACE_MOMENTS.map((share) => ({ video, seconds: share * lengthOf(video, env), face: undefined }))
     const made = await output.produce({ base: basename(video, extname(video)), step: 'thumb', artifacts: ARTIFACTS }, async (partials) => {
       const pngs: Buffer[] = []
       const shown: ThumbFile['thumbnails'][number][] = []
