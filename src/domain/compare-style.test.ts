@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { CaptionsSeen } from './caption-frames.ts'
 import type { VideoMeasures } from './learn-style.ts'
-import { CALM_STYLE, type Style } from './style.ts'
+import { CALM_STYLE, parseStyle, type Style } from './style.ts'
+import { learnStyle } from './learn-style.ts'
 import { compare, compareText } from './compare-style.ts'
 
 /** A 30 s video with three cuts and nothing else seen, with the given pauses kept at its cuts. */
@@ -150,5 +151,16 @@ describe('compare against a style with no captions', () => {
 
     expect(rows.filter((row) => row.what.startsWith('caption')).map((row) => [row.style, row.video, row.verdict])).toEqual(Array.from({ length: 4 }, () => ['no captions', 'no captions', 'close']))
     expect(score).toBe(100)
+  })
+})
+
+describe('compare a video with no captions against the style learned from it', () => {
+  it('scores at least 95: every row the video shows, captions none included, is close', () => {
+    const plain: VideoMeasures = { name: 'plain.mp4', seconds: 60, cutPauses: [0.3, 0.3, 0.3], shotChanges: 20, punches: [1.1, 1.1], words: 150, lufs: -16, absent: ['captions'] }
+    const learned = parseStyle(JSON.stringify(learnStyle('plain', [plain]).preset), 'plain.style.json')
+
+    const { score } = compare(plain, learned)
+
+    expect(score).toBeGreaterThanOrEqual(95)
   })
 })
