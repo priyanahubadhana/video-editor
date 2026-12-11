@@ -54,7 +54,7 @@ function foundLines({ videos, learned, preset, base }: ReportInput): string[] {
         : `- Punch-in zoom at cuts: ${strength} (${Math.round((strength - 1) * 100)}% closer${someOf(learned.presence('zoom').has, videos.length, '; ')}).`,
     pace === undefined ? '- Speech: not heard.' : `- Speech: about ${Math.round(pace.value)} words a minute.`,
     lufs === undefined ? '- Loudness: not measured (no sound).' : `- Loudness: about ${Math.round(lufs.value)} LUFS (in this report only: the editor has no voice setting yet).`,
-    ...captionLines(preset, videos, base.id),
+    ...captionLines(preset, videos, base.id, learned),
     ...titleLines(videos),
     lookLine(learned),
   ]
@@ -137,8 +137,8 @@ function doubtLine({ name, captions }: VideoMeasures): string[] {
 }
 
 /** The report's caption lines: what each layout looks like in plain words (read from the preset, rounded as the editor will use it), and what was not learned. */
-function captionLines({ caption, noCaptions }: LearnedPreset, videos: readonly VideoMeasures[], base: string): string[] {
-  if (noCaptions === true) return ['- Captions: none (the videos show no captions, so your edits get none).']
+function captionLines({ caption, noCaptions }: LearnedPreset, videos: readonly VideoMeasures[], base: string, learned: Aggregate): string[] {
+  if (noCaptions === true) return [`- Captions: none (${noneIn(learned.presence('captions').without, videos.length, 'show no captions')}, so your edits get none).`]
   if (caption === undefined) return [`- Captions: none seen, so the caption look comes from ${base} (unsure, not learned). Captions without a box around the words are not read yet.`]
   const { pill, ink } = caption.colours
   const look = (layout: Layout): string[] => {
