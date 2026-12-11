@@ -20,7 +20,6 @@ export interface Aggregate {
 
 /** The videos' measures read through the measuring table and taken together, measure by measure. Pure. */
 export function aggregate(videos: readonly VideoMeasures[]): Aggregate {
-  const readings = videos.map(readVideo)
   const presence = (absence: Absence): Presence => ({
     has: videos.filter((video) => SHOWS[absence](video)).length,
     without: videos.filter((video) => video.absent?.includes(absence) === true).length,
@@ -29,6 +28,10 @@ export function aggregate(videos: readonly VideoMeasures[]): Aggregate {
   const numbers = new Map<string, LearnedNumber>()
   const colours = new Map<string, HexColour>()
   for (const measure of MEASURES) {
+    const absence = measure.whenAbsent?.absence
+    // what most videos lack is not learned at all; what most have is learned only from the videos that have it
+    if (absence !== undefined && lacks(absence)) continue
+    const readings = videos.flatMap((video) => (absence !== undefined && video.absent?.includes(absence) === true ? [] : [readVideo(video)]))
     if (measure.kind === 'number') {
       const perVideo = readings.flatMap((reading) => { const value = numberIn(reading, measure); return value === undefined ? [] : [value] })
       const value = median(perVideo)
