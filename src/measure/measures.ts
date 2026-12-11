@@ -119,9 +119,14 @@ export const PUNCH: NumberMeasure = {
 
 /** The time between joins. */
 export const CUT_EVERY: NumberMeasure = {
-  kind: 'number', id: 'cutEvery', name: 'time between cuts',
+  kind: 'number', id: 'cutEvery', name: 'time between cuts', what: 'cut rate',
   read: (video) => (video.shotChanges > 0 ? video.seconds / video.shotChanges : undefined),
-  show: seconds, unsure: true, toPreset: toReference('cutEvery'),
+  show: (value) => `a cut every ${round(value)} s`, showInReport: seconds, unsure: true, toPreset: toReference('cutEvery'),
+  compare: {
+    fromStyle: (style) => style.reference?.cutEvery,
+    tolerance: { scale: (every) => Math.max(every, 0.1), within: 0.2 },
+    verdict: { more: ['cuts a bit slower', 'cuts much slower'], less: ['cuts a bit faster', 'cuts much faster'] },
+  },
 }
 
 /** Words spoken a minute (fillers left out). */
