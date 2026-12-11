@@ -23,4 +23,13 @@ describe('picking thumbnail frames with real MediaPipe', () => {
     expect(best?.face.x).toBeCloseTo(0.44, 1)
     expect(best?.face.width).toBeCloseTo(0.15, 1)
   }, 60_000)
+
+  it('picks nothing from a video with no face and says why', async () => {
+    const dir = tempDir()
+    const video = makeFaceClip(dir, 'empty-room.mp4', ['none'], 2)
+
+    const result = pickFrames(await createFaceFinder(realFaceEnv()).findFaces(video))
+
+    expect(result).toEqual({ kind: 'none', reason: 'No face was found in the video, so no frame could be picked for the thumbnail.' })
+  }, 60_000)
 })
