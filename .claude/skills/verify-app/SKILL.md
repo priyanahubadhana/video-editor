@@ -1,5 +1,5 @@
 ---
-name: verify
+name: verify-app
 description: "Drive the video-editor `cut` CLI (node src/cli.ts cut <clip> [--style calm|normal|punchy] [--noise dB] [--out folder]) on a synthetic spoken-word clip and prove it works: silences removed, speech kept, audio and video in sync, raw footage untouched. Use after changing anything under src/ or e2e/, or when asked to confirm a cut in the real app rather than only in tests."
 ---
 
@@ -8,7 +8,7 @@ description: "Drive the video-editor `cut` CLI (node src/cli.ts cut <clip> [--st
 Surface: a short-lived Node 22 CLI. It reads a raw clip, runs ffmpeg, writes `<out>/<name>.cut.mp4` and `<name>.cut.json`. Everything goes through one helper, `scripts/verify.mjs` (run from the repo root; Node built-ins only, no shell, same on Windows). Terms (raw clip, cut list, join, style) are in `GLOSSARY.md`. Never-ever rule 3 applies: raw footage in `inbox/` is the owner's original. This skill never reads a real `inbox/` for writing; it works on a temp copy or a made-up clip.
 
 ```
-V=.claude/skills/verify/scripts/verify.mjs
+V=.claude/skills/verify-app/scripts/verify.mjs
 node $V doctor                  # read-only; run first, and whenever anything looks odd
 node $V make-talk [--from <clip>]   # builds the work folder + clip (a --from clip is copied, never used in place)
 node $V journey cut-styles      # scripted journeys (see features/): cut-styles, captions, zooms, edit, learn, compare

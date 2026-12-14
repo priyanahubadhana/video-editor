@@ -4,7 +4,7 @@ Maintained source for verifying what a user of `node src/cli.ts cut` sees. Read 
 
 ## Baseline preconditions
 
-- Repo root is the cwd for `node .claude/skills/verify/scripts/verify.mjs` (called `$V` below).
+- Repo root is the cwd for `node .claude/skills/verify-app/scripts/verify.mjs` (called `$V` below).
 - `node $V doctor` prints `DOCTOR OK`.
 - `node $V make-talk` has made the work folder; its path and `inbox/talk.mp4` checksum are printed and kept in `.scratch-out/verify/current.json`.
 - Run one render at a time (CLAUDE.md). Real `inbox/` is never written; never pass `--out` inside any `inbox` folder except in the refusal test, which uses the temp one.

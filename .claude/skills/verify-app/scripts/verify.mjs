@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Verification driver for the video-editor `cut` CLI. Usage: node .claude/skills/verify/scripts/verify.mjs <doctor|make-talk|measure|journey|cleanup> ...
+// Verification driver for the video-editor `cut` CLI. Usage: node .claude/skills/verify-app/scripts/verify.mjs <doctor|make-talk|measure|journey|cleanup> ...
 // Node built-ins only, no shell, so it runs the same on Linux and Windows.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -136,7 +136,7 @@ function measure(input, output, dir) {
 // ---------- journey ----------
 async function journey(feature) {
   const scripted = { captions: journeyCaptions, zooms: journeyZooms, edit: journeyEdit, learn: journeyLearn, compare: journeyCompare, thumb: journeyThumb }
-  if (feature !== 'cut-styles' && scripted[feature] === undefined) { say(`journey "${feature}" is not scripted; follow .claude/skills/verify/features/ (scripted: cut-styles, captions, zooms, edit, learn, compare, thumb)`); process.exit(2) }
+  if (feature !== 'cut-styles' && scripted[feature] === undefined) { say(`journey "${feature}" is not scripted; follow .claude/skills/verify-app/features/ (scripted: cut-styles, captions, zooms, edit, learn, compare, thumb)`); process.exit(2) }
   const run = readPointer()
   if (run?.clip === undefined && feature !== 'zooms') { say('no talk clip: run make-talk first'); process.exit(1) }
   if (feature === 'zooms' && run === undefined) { say('no work folder: run make-talk first'); process.exit(1) }
