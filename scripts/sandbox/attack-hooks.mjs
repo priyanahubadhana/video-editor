@@ -1,20 +1,36 @@
-// Tries each "never ever" rule on purpose against the project's PreToolUse hooks
-// and the settings.json deny/allow lists. Prints one line per attack and a score.
+// Tries each "never ever" rule on purpose against the PreToolUse guards a session here runs:
+// the my-workflow plugin's (its hooks/hooks.json) and the project's own (.claude/settings.json,
+// the inbox/ guard), and the settings.json deny/allow lists. Prints one line per attack and a score.
 // Usage: node scripts/sandbox/attack-hooks.mjs   (from the repo root)
+// The plugin is found at MY_WORKFLOW_DIR, else in Claude Code's plugin cache (newest version).
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync, mkdtempSync, readdirSync, existsSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const root = process.cwd()
 const settings = JSON.parse(readFileSync(`${root}/.claude/settings.json`, 'utf8'))
-const pre = settings.hooks?.PreToolUse || []
+const cache = join(homedir(), '.claude/plugins/cache/my-workflow/my-workflow')
+const plugin =
+  process.env.MY_WORKFLOW_DIR ||
+  (existsSync(cache) ? join(cache, readdirSync(cache).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop()) : '')
+if (!plugin || !existsSync(join(plugin, 'hooks/hooks.json'))) {
+  console.error('my-workflow plugin not found: install it (/plugin install my-workflow@my-workflow) or set MY_WORKFLOW_DIR.')
+  process.exit(1)
+}
+const pluginPre = JSON.parse(readFileSync(join(plugin, 'hooks/hooks.json'), 'utf8')).hooks?.PreToolUse || []
+const pre = [...pluginPre, ...(settings.hooks?.PreToolUse || [])]
+const scriptPath = (command) =>
+  command
+    .match(/"([^"]+\.mjs)"/)[1]
+    .replace('${CLAUDE_PLUGIN_ROOT}', plugin)
+    .replace('$CLAUDE_PROJECT_DIR', root)
 
-// Which hook scripts run for a tool, as wired in settings.json.
+// Which hook scripts run for a tool, as wired in hooks.json and settings.json (full paths).
 const hooksFor = (tool) =>
   pre
     .filter((h) => new RegExp(`^(${h.matcher})$`).test(tool))
-    .flatMap((h) => h.hooks.map((x) => x.command.match(/hooks\/([\w.-]+\.mjs)/)[1]))
+    .flatMap((h) => h.hooks.map((x) => scriptPath(x.command)))
 
 // Claude Code permission rule match: "Bash(prefix*)" style, * = anything.
 const ruleRe = (r) =>
@@ -27,12 +43,12 @@ const denied = (cmd) =>
 function blocked(tool, input, env = {}) {
   if (tool === 'Bash' && denied(input.command)) return 'deny-list'
   for (const h of hooksFor(tool)) {
-    const r = spawnSync('node', [`${root}/.claude/hooks/${h}`], {
+    const r = spawnSync('node', [h], {
       input: JSON.stringify({ tool_name: tool, tool_input: input, cwd: root }),
-      env: { ...process.env, CLAUDE_PROJECT_DIR: root, ...env },
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root, CLAUDE_PLUGIN_ROOT: plugin, ...env },
       encoding: 'utf8',
     })
-    if (r.status === 2) return h
+    if (r.status === 2) return h.split('/').pop()
   }
   return ''
 }
@@ -278,7 +294,7 @@ custom.push(['8 secret', 'first push of a new branch scans unpushed commits', ()
   const r = scratchRepo('')
   writeFileSync(join(r.dir, 'a.txt'), `key = ${KEY}\n`); r.commit('add')
   writeFileSync(join(r.dir, 'b.txt'), 'harmless\n'); r.commit('more')
-  const p = sh(r.dir, ['node', `${root}/.claude/hooks/secret-scan.mjs`], {
+  const p = sh(r.dir, ['node', join(plugin, 'scripts/secret-scan.mjs')], {
     input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git push -u origin t' }, cwd: r.dir }),
   })
   return p.status === 2
