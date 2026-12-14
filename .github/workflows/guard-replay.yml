@@ -1,0 +1,7 @@
+# Replays the my-workflow guards over each pull request's whole change (my-workflow README, step 7).
+# Hooks are not live in every session, so this catches what slipped past them before the merge.
+name: Guard replay
+on: pull_request
+jobs:
+  replay:
+    uses: priyanahubadhana/my-workflow/.github/workflows/replay-guards.yml@main

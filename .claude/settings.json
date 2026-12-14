@@ -1,4 +1,15 @@
 {
+  "extraKnownMarketplaces": {
+    "my-workflow": {
+      "source": {
+        "source": "github",
+        "repo": "priyanahubadhana/my-workflow"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "my-workflow@my-workflow": true
+  },
   "permissions": {
     "allow": [
       "Bash(npm test*)",
@@ -16,7 +27,13 @@
       "Bash(git fetch*)",
       "Bash(git merge *)",
       "Bash(git switch *)",
-      "Bash(git checkout -b *)"
+      "Bash(git checkout -b *)",
+      "Bash(npm audit*)",
+      "Bash(npx prettier *)",
+      "Bash(git push)",
+      "Bash(git push -q)",
+      "Bash(git push origin *)",
+      "Bash(git push -q origin *)"
     ],
     "deny": [
       "Bash(git push --force*)",
@@ -40,67 +57,40 @@
       "mcp__Google_Calendar",
       "mcp__Notion",
       "mcp__Spotify",
-      "mcp__Goodnotes"
+      "mcp__Goodnotes",
+      "mcp__claude_ai_Gmail",
+      "mcp__claude_ai_Google_Calendar",
+      "mcp__claude_ai_Notion",
+      "mcp__claude_ai_Spotify",
+      "mcp__claude_ai_Goodnotes"
     ],
     "ask": [
       "mcp__Adobe",
+      "mcp__claude_ai_Adobe",
       "mcp__Supabase",
       "mcp__Google_Drive__create_file",
       "mcp__Google_Drive__copy_file",
       "mcp__Google_Drive__update_file",
       "mcp__Google_Drive__share_file",
       "mcp__Google_Drive__trash_file",
-      "mcp__Claude_Docs__delete"
+      "mcp__Claude_Docs__delete",
+      "mcp__claude_ai_Supabase",
+      "mcp__claude_ai_Google_Drive__create_file",
+      "mcp__claude_ai_Google_Drive__copy_file",
+      "mcp__claude_ai_Google_Drive__update_file",
+      "mcp__claude_ai_Google_Drive__share_file",
+      "mcp__claude_ai_Google_Drive__trash_file",
+      "mcp__claude_ai_Claude_Docs__delete"
     ]
   },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-tests.mjs\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/secret-scan.mjs\"",
-            "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/push-guard-noverify.mjs\"",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-tests.mjs\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
         "matcher": "Bash|Edit|Write|MultiEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-rules.mjs\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-inbox.mjs\"",
             "timeout": 10
           }
         ]
